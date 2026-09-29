@@ -1,7 +1,7 @@
 # 1. Base image
-FROM node:20-alpine AS base
+FROM node:20-alpine3.21 AS base
 WORKDIR /app
-RUN apk add --no-cache libc6-compat
+RUN apk update && apk upgrade --no-cache && apk add --no-cache libc6-compat
 
 # 2. Dependencies
 FROM base AS deps
