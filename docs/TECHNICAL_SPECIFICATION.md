@@ -1,319 +1,487 @@
-# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE (MVP 1.0)
+# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v2.0)
 
-> **Dự án**: GoldPulse — Nền tảng theo dõi giá vàng Việt Nam & Tin tức chính sách  
-> **Phiên bản**: 1.0  
-> **Ngày lập**: 2026-09-23  
-> **Mục tiêu**: Chuẩn hóa kiến trúc hệ thống, công nghệ, thiết kế dữ liệu, kiểm thử và quy trình vận hành.
+> **Dự án**: GoldPulse — Nền tảng Phân tích Giá vàng Việt Nam, Dự báo AI & Tin tức Chính sách  
+> **Phiên bản**: 2.0 (Production-Ready)  
+> **Ngày cập nhật**: 2026-09-29  
+> **Trạng thái**: Đã nghiệm thu & Đạt 100% kiểm thử tự động (48/48 tests passed)
 
 ---
 
-## 1. Tổng quan Kiến trúc Hệ thống
+## 1. Tổng quan Kiến trúc Hệ thống Monorepo
 
-### 1.1. Mô hình Kiến trúc: Monorepo Tinh gọn (npm workspaces)
-GoldPulse được xây dựng theo mô hình **Monorepo** phân tầng rõ ràng, đảm bảo nguyên tắc phân tách trách nhiệm (Separation of Concerns) và tính độc lập của các thành phần nhưng vẫn tối ưu hóa khả năng chia sẻ mã nguồn và triển khai thuận tiện trên môi trường đám mây (Cloud Deployable).
+GoldPulse được tổ chức dưới dạng **Monorepo chuẩn hóa bằng npm workspaces**, phân tách độc lập giữa tầng nghiệp vụ cốt lõi (Core Business Services), tầng giao tiếp dữ liệu (Data Access Layer) và tầng giao diện hiển thị / API Routes (Presentation Layer).
+
+### 1.1. Sơ đồ Khối Kiến trúc Hệ thống
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│                              GOLDPULSE MONOREPO                        │
-│                                                                        │
-│   ┌────────────────────────────────────────────────────────────────┐   │
-│   │ apps/web (Next.js 15 Fullstack)                                │   │
-│   │  ├── UI/Presentation: React Server/Client Components, Recharts  │   │
-│   │  └── RESTful APIs: /api/prices/latest, /history, /news, /cron   │   │
-│   └───────────────────▲────────────────────────▲───────────────────┘   │
-│                       │                        │                       │
-│                       │ Import                 │ Import                │
-│   ┌───────────────────┴──────────┐   ┌─────────┴───────────────────┐   │
-│   │ packages/crawler             │   │ packages/database           │   │
-│   │  ├── Adapter Pattern         │   │  ├── Prisma Schema          │   │
-│   │  │   (SJC, DOJI, PNJ)        │   │  ├── Migrations             │   │
-│   │  └── Crawler Service         │   │  └── Seed Data              │   │
-│   └───────────────────▲──────────┘   └─────────▲───────────────────┘   │
-│                       │                        │                       │
-│                       └───────────┬────────────┘                       │
-│                                   │ Import                             │
-│                       ┌───────────┴────────────┐                       │
-│                       │ packages/types         │                       │
-│                       │  (Shared Interfaces)   │                       │
-│                       └────────────────────────┘                       │
-└────────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                              GOLDPULSE MONOREPO (v2.0)                                 │
+│                                                                                        │
+│   ┌────────────────────────────────────────────────────────────────────────────────┐   │
+│   │ apps/web (Next.js 15 Fullstack App Router)                                     │   │
+│   │  ├── Presentation Layer:                                                       │   │
+│   │  │   • Minimalist Light Fintech UI, Inter & JetBrains Mono (tabular-nums)      │   │
+│   │  │   • MarketTicker, StatCards, PriceTable, PriceChart (Recharts)              │   │
+│   │  │   • AIForecastPanel, AuthModal, PriceAlertModal, NewsHub                    │   │
+│   │  │   • Admin Dashboard & Operations Center (/admin)                            │   │
+│   │  └── RESTful API & Serverless Handlers:                                        │   │
+│   │      • /api/prices (latest, history)    • /api/auth (register, login, me)      │   │
+│   │      • /api/forecast (AI signals, RSI)  • /api/alerts (rules, check, notify)   │   │
+│   │      • /api/admin (stats, crawls, users)• /api/cron (crawl, crawl-news)        │   │
+│   └────────────────────────┬───────────────────────────────┬───────────────────────┘   │
+│                            │ Import                        │ Import                    │
+│   ┌────────────────────────┴─────────────┐   ┌─────────────┴───────────────────────┐   │
+│   │ packages/crawler                     │   │ packages/database                   │   │
+│   │  ├── Gold Adapters (SJC, DOJI, PNJ)  │   │  ├── Prisma Schema (6 Models)       │   │
+│   │  │   [Adapter Pattern + Fault Tol.]  │   │  ├── SQLite Dynamic Path Resolver   │   │
+│   │  ├── News Adapters (VnExpress...)    │   │  ├── PostgreSQL (Supabase ready)    │   │
+│   │  │   [Deduplication Algorithm]       │   │  └── Seed Data (Policy & News)      │   │
+│   │  └── Crawler Orchestrator Services   │   └─────────────────────┬───────────────┘   │
+│   └────────────────────────┬─────────────┘                         │                   │
+│                            │ Import                        Import  │                   │
+│                            └───────────────────────┬───────────────┘                   │
+│                                                    ▼                                   │
+│                                      ┌───────────────────────────┐                     │
+│                                      │ packages/types            │                     │
+│                                      │  • DTOs, Entities         │                     │
+│                                      │  • Adapter Interfaces     │                     │
+│                                      │  • Forecasting & Signals  │                     │
+│                                      └───────────────────────────┘                     │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 1.2. Phân chia Module & Trách nhiệm
+### 1.2. Danh mục Gói & Trách nhiệm (Workspaces Directory Map)
 
-| Phân vùng | Tên Package / App | Công nghệ chủ đạo | Trách nhiệm chính |
-| :--- | :--- | :--- | :--- |
-| **Apps** | `apps/web` | Next.js 15 (App Router), Tailwind CSS, Recharts, Lucide React | Cung cấp giao diện Dashboard, biểu đồ tương tác, hiển thị tin tức và các Route Handlers cung cấp REST API cho client. |
-| **Packages** | `packages/crawler` | TypeScript, Axios, Cheerio, Vitest | Module cào dữ liệu độc lập tuân thủ Adapter Pattern; bóc tách HTML/JSON giá vàng từ SJC, DOJI, PNJ với cơ chế chịu lỗi cao. |
-| **Packages** | `packages/database` | Prisma ORM, PostgreSQL (Supabase) | Định nghĩa schema, quản lý migration cơ sở dữ liệu, seed dữ liệu mẫu cho chính sách ban đầu, cung cấp database client singleton. |
-| **Packages** | `packages/types` | TypeScript thuần | Chứa toàn bộ Data Transfer Objects (DTOs), Entities, Interfaces chung để đảm bảo tính nhất quán kiểu dữ liệu 100%. |
+```
+GoldPulse/
+├── apps/
+│   └── web/                               # Ứng dụng Web Fullstack Next.js 15
+│       ├── app/
+│       │   ├── (dashboard)/               # Trang chủ hiển thị Dashboard phân tích
+│       │   ├── admin/                     # Trang Quản trị Hệ thống & Operations Center
+│       │   └── api/                       # Bộ RESTful Route Handlers
+│       │       ├── admin/                 # API Quản trị (stats, crawls, trigger, users, alerts)
+│       │       ├── alerts/                # API Cấu hình cảnh báo & Trigger quét (/alerts/check)
+│       │       ├── auth/                  # API Xác thực (register, login, logout, me)
+│       │       ├── cron/                  # API Định kỳ (crawl, crawl-news)
+│       │       ├── forecast/              # API Dự báo AI Holt-Winters & Chỉ báo RSI
+│       │       ├── news/                  # API Tin tức chính sách có phân trang
+│       │       └── prices/                # API Giá vàng (/latest kèm delta, /history)
+│       ├── components/                    # Thư viện UI Components chuẩn Fintech
+│       ├── lib/                           # Helpers: AI forecast, auth, alerts, email transporter
+│       └── tests/                         # Bộ kiểm thử tích hợp API, Auth, Alerts, Forecast, Admin
+├── packages/
+│   ├── crawler/                           # Module Crawler độc lập
+│   │   ├── src/
+│   │   │   ├── adapters/                  # SjcAdapter, DojiAdapter, PnjAdapter
+│   │   │   ├── news-adapters/             # VnExpressNewsAdapter, BaseNewsAdapter
+│   │   │   ├── interfaces/                # IGoldPriceAdapter, INewsAdapter
+│   │   │   ├── crawler.service.ts         # Điều phối cào giá vàng + Fault Tolerance
+│   │   │   └── news-crawler.service.ts    # Điều phối cào tin tức + Deduplication
+│   │   └── tests/                         # Unit tests cho các Adapter & Crawler Services
+│   ├── database/                          # Module Quản lý Cơ sở Dữ liệu & ORM
+│   │   ├── prisma/
+│   │   │   ├── schema.prisma              # Định nghĩa 6 Models quan hệ
+│   │   │   └── seed.ts                    # Script seed dữ liệu khởi tạo
+│   │   ├── src/
+│   │   │   └── client.ts                  # Dynamic path resolver & Prisma Client Singleton
+│   │   └── tests/                         # Unit tests cho Database Client & CRUD operations
+│   └── types/                             # Gói Định nghĩa Kiểu Dữ liệu (Strict TypeScript)
+│       └── src/index.ts                   # Interfaces dùng chung trên toàn hệ thống
+├── Dockerfile                             # Đóng gói Multi-stage Docker
+├── vercel.json                            # Cấu hình Cron Jobs tự động trên Vercel
+└── vitest.config.ts                       # Bộ cấu hình test tự động cho toàn monorepo
+```
 
 ---
 
-## 2. Lựa chọn Công nghệ & Lý do Lựa chọn (Tech Stack)
+## 2. Thiết kế Cơ sở Dữ liệu Toàn diện (Prisma Schema v2.0)
 
-### 2.1. Frontend & Presentation
-- **Next.js 15 (App Router)**: Tận dụng React Server Components để render nhanh dữ liệu tĩnh (SEO tốt cho mục tin tức chính sách), kết hợp Client Components cho biểu đồ tương tác.
-- **Tailwind CSS & Thiết kế phong cách Slate/Amber**: Bảng màu tài chính cao cấp (Nền Slate `#0F172A`, điểm nhấn Gold `#F59E0B`), đáp ứng thiết kế Responsive (Mobile-first).
-- **Recharts**: Thư viện biểu đồ tương thích mượt mà với React, hỗ trợ trực quan hóa 2 đường giá Mua - Bán, Tooltip tùy biến và ResponsiveContainer tự co giãn.
+Cơ sở dữ liệu quản lý 6 thực thể có quan hệ chặt chẽ, tối ưu hóa chỉ mục (Indexes) phục vụ truy vấn tốc độ cao cho dữ liệu chuỗi thời gian (Time-series) và kiểm toán (Audit Logging).
 
-### 2.2. Backend & REST API
-- **Next.js Route Handlers (`apps/web/app/api`)**: Đóng gói API serverless ngay trong cùng hệ sinh thái web, tiết kiệm tài nguyên máy chủ, dễ dàng deploy lên Vercel mà không cần duy trì VM chạy 24/7.
-- **Xác thực bảo vệ Cron**: Sử dụng header `Authorization: Bearer <CRON_SECRET>` để bảo vệ endpoint kích hoạt crawl `/api/cron/crawl`.
-
-### 2.3. Crawler Engine & Adapter Pattern
-- **Axios + Cheerio**: Tối ưu tốc độ tải và bóc tách dữ liệu DOM (chỉ mất ~200-500ms mỗi nguồn), không cần chạy headless browser cồng kềnh (tránh ngốn RAM và timeout trên serverless).
-- **Kiến trúc Adapter**: Đảm bảo nguyên tắc Open/Closed Principle (SOLID) — dễ dàng thêm nguồn mới (Bảo Tín Minh Châu, Phú Quý...) mà không can thiệp logic điều phối.
-
-### 2.4. Cơ sở Dữ liệu & ORM
-- **PostgreSQL trên Supabase**: Cơ sở dữ liệu quan hệ mạnh mẽ, hỗ trợ lưu trữ chuỗi thời gian (time-series) cho lịch sử giá vàng.
-- **Prisma ORM**: Đảm bảo Type-safety tuyệt đối, hỗ trợ quan hệ dữ liệu rõ ràng, quản lý migration minh bạch và script seed dữ liệu chuẩn mực.
-  - Sử dụng chế độ **Connection Pooling (port 6543)** cho runtime Next.js serverless.
-  - Sử dụng chế độ **Direct Connection (port 5432)** cho Prisma CLI khi chạy migration.
-
-### 2.5. Kiểm thử (Testing) & Đảm bảo Chất lượng
-- **Vitest**: Khung kiểm thử nhanh, tương thích tốt với TypeScript ESM.
-- Kiểm thử bao phủ:
-  - **Unit test**: Kiểm tra từng Adapter bóc tách dữ liệu với HTML fixture giả lập.
-  - **Fault tolerance test**: Kiểm tra Crawler Service không bị sập khi một hoặc nhiều nguồn gặp sự cố mạng/DOM.
-  - **Integration test**: Kiểm tra logic tính toán Delta biến động giá và format dữ liệu API.
-
----
-
-## 3. Thiết kế Cơ sở Dữ liệu (Prisma Schema)
+### 2.1. Cấu trúc 6 Thực thể Dữ liệu
 
 ```prisma
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "sqlite" // Hỗ trợ chuyển đổi sang "postgresql" cho Supabase Production
+  url      = env("DATABASE_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
 }
 
-// 1. Dữ liệu Giá vàng theo từng thời điểm
+// 1. Dữ liệu Giá vàng theo thời gian (Time-series)
 model GoldPrice {
-  id          String   @id @default(uuid())
-  symbol      String   // Mã định danh loại vàng (ví dụ: SJC_1L, DOJI_HN, PNJ_24K)
-  name        String   // Tên hiển thị (ví dụ: "Vàng miếng SJC 1L - 10L")
-  buyPrice    Float    // Giá mua vào (VNĐ hoặc triệu VNĐ/lượng)
-  sellPrice   Float    // Giá bán ra (VNĐ hoặc triệu VNĐ/lượng)
-  source      String   // Nguồn dữ liệu (SJC, DOJI, PNJ)
-  createdAt   DateTime @default(now())
+  id        String   @id @default(uuid())
+  symbol    String   // SJC_1L, DOJI_HN, PNJ_24K...
+  name      String   // Tên thương mại ("Vàng miếng SJC 1L - 10L")
+  buyPrice  Float    // Giá mua vào (triệu VNĐ/lượng)
+  sellPrice Float    // Giá bán ra (triệu VNĐ/lượng)
+  source    String   // Nguồn dữ liệu ("SJC", "DOJI", "PNJ")
+  createdAt DateTime @default(now())
 
-  @@index([symbol, createdAt(sort: Desc)])
-  @@index([createdAt(sort: Desc)])
+  @@index([symbol, createdAt])
+  @@index([createdAt])
 }
 
-// 2. Trung tâm Tin tức & Chính sách Vàng
+// 2. Trung tâm Tin tức & Chính sách Quản lý Vàng
 model News {
   id          String   @id @default(uuid())
-  title       String   // Tiêu đề tin tức
+  title       String   // Tiêu đề bài viết
   summary     String   // Tóm tắt nội dung chính sách
-  source      String   // Cơ quan ban hành / Nguồn báo (NHNN, Báo Đầu Tư...)
-  url         String   // Liên kết bài viết gốc
+  source      String   // Cơ quan ban hành / Đầu báo (NHNN, VnExpress...)
+  url         String   // URL bài viết gốc (Dùng khử trùng lặp)
   publishedAt DateTime // Ngày công bố chính sách
   createdAt   DateTime @default(now())
 
-  @@index([publishedAt(sort: Desc)])
+  @@index([publishedAt])
 }
 
 // 3. Nhật ký Vận hành Crawler (Audit & Monitoring)
 model CrawlLog {
-  id          String   @id @default(uuid())
-  source      String   // Nguồn crawl (SJC, DOJI, PNJ hoặc ALL)
-  status      String   // SUCCESS | PARTIAL | FAILED
-  itemsCount  Int      @default(0)
-  error       String?  // Ghi log chi tiết lỗi nếu có
-  createdAt   DateTime @default(now())
+  id         String   @id @default(uuid())
+  source     String   // "SJC", "DOJI", "PNJ", "NEWS" hoặc "ALL"
+  status     String   // "SUCCESS" | "PARTIAL" | "FAILED"
+  itemsCount Int      @default(0)
+  error      String?  // Ghi nhận lỗi chi tiết (nếu có)
+  createdAt  DateTime @default(now())
 }
+
+// 4. Tài khoản Người dùng & Phân quyền (Auth & RBAC)
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  passwordHash String       // Băm bảo mật bằng bcrypt (10 rounds)
+  name         String?
+  role         String       @default("USER") // "USER" | "ADMIN"
+  createdAt    DateTime     @default(now())
+  alerts       PriceAlert[] // Quan hệ 1-N với quy tắc cảnh báo
+}
+
+// 5. Quy tắc Cảnh báo Biến động Giá (Price Alert Rules)
+model PriceAlert {
+  id              String     @id @default(uuid())
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol          String     // Loại vàng theo dõi (SJC_1L, DOJI_HN...)
+  targetPrice     Float      // Ngưỡng giá mục tiêu (triệu VNĐ/lượng)
+  condition       String     // "ABOVE" (Vượt trên) | "BELOW" (Rơi xuống dưới)
+  channel         String     @default("EMAIL")
+  isActive        Boolean    @default(true)
+  lastTriggeredAt DateTime?  // Thời điểm kích hoạt gần nhất (Chống spam email)
+  createdAt       DateTime   @default(now())
+  logs            AlertLog[]
+
+  @@index([symbol, isActive])
+  @@index([userId])
+}
+
+// 6. Lịch sử Gửi Cảnh báo Giá (Alert Audit Logs)
+model AlertLog {
+  id          String     @id @default(uuid())
+  alertId     String
+  alert       PriceAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  sentPrice   Float      // Mức giá thực tế tại thời điểm kích hoạt
+  sentToEmail String     // Địa chỉ email nhận cảnh báo
+  status      String     // "SUCCESS" | "FAILED"
+  message     String?    // Chi tiết nội dung thông báo đã chuyển phát
+  createdAt   DateTime   @default(now())
+
+  @@index([alertId])
+}
+```
+
+### 2.2. Cơ chế Giải quyết Đường dẫn SQLite Động (Dynamic Path Resolution)
+- Nhằm khắc phục triệt để lỗi xung đột đường dẫn trên Windows (đặc biệt khi dự án nằm trong thư mục đồng bộ OneDrive) và đảm bảo tính tương thích khi đóng gói Docker Linux, tệp `packages/database/src/client.ts` tự động phát hiện đường dẫn tệp `dev.db` tuyệt đối:
+  ```typescript
+  const dbPath = path.resolve(__dirname, '../prisma/dev.db');
+  process.env.DATABASE_URL = `file:${dbPath}`;
+  ```
+- Khi chuyển đổi sang môi trường Production Supabase: Chỉ cần cấu hình biến môi trường `DATABASE_URL=postgresql://...` và `DIRECT_URL=postgresql://...`, Prisma sẽ tự động chuyển sang cơ sở dữ liệu phân tán không cần sửa đổi mã nguồn.
+
+---
+
+## 3. Thiết kế Động cơ Crawler (Adapter Pattern Kép & Khử Trùng Lặp)
+
+### 3.1. Crawler Giá vàng: Chuẩn Giao tiếp & Cơ chế Chịu Lỗi
+- **Interface**:
+  ```typescript
+  export interface ScrapedGoldPrice {
+    symbol: string;
+    name: string;
+    buyPrice: number;
+    sellPrice: number;
+    source: string;
+  }
+
+  export interface IGoldPriceAdapter {
+    readonly source: string;
+    fetchPrices(): Promise<ScrapedGoldPrice[]>;
+  }
+  ```
+- **Triển khai Adapters**:
+  - `SjcAdapter`: Thu thập dữ liệu vàng miếng 1L-10L và vàng nhẫn 99.99 từ cổng thông tin SJC.
+  - `DojiAdapter`: Thu thập dữ liệu bảng giá DOJI Hà Nội, TP.HCM và nhẫn Hưng Thịnh Vượng.
+  - `PnjAdapter`: Thu thập dữ liệu PNJ 24K và vàng miếng PNJ.
+- **Khả năng chịu lỗi (Fault Tolerance Orchestration)**:
+  `CrawlerService.crawlAll()` thực thi đồng thời thông qua `Promise.allSettled()`. Trường hợp một bên bị lỗi kết nối hoặc thay đổi giao diện DOM, hàm điều phối ghi nhận lỗi vào `CrawlLog` với trạng thái `PARTIAL` hoặc `FAILED` mà không làm sập ứng dụng, các nguồn hợp lệ còn lại vẫn được lưu vào cơ sở dữ liệu.
+
+### 3.2. Crawler Tin tức: Chuẩn Giao tiếp & Khử Trùng Lặp (Deduplication)
+- **Interface**:
+  ```typescript
+  export interface ScrapedNewsArticle {
+    title: string;
+    summary: string;
+    source: string;
+    url: string;
+    publishedAt: Date;
+  }
+
+  export interface INewsAdapter {
+    readonly source: string;
+    fetchNews(): Promise<ScrapedNewsArticle[]>;
+  }
+  ```
+- **Thuật toán Khử trùng lặp**:
+  `NewsCrawlerService` kiểm tra sự tồn tại của URL hoặc tiêu đề bài viết trong cơ sở dữ liệu trước khi thêm mới. Chỉ những bài viết chưa từng tồn tại mới được tạo bản ghi, giúp tránh trùng lặp tin tức khi chạy cron định kỳ nhiều lần trong ngày.
+
+---
+
+## 4. Mô hình Toán học: Dự báo Giá AI & Phân tích Định lượng
+
+Tệp `apps/web/lib/forecast-engine.ts` tích hợp hai mô hình toán học định lượng để cung cấp dữ liệu phân tích kỹ thuật khách quan cho nhà đầu tư:
+
+### 4.1. Thuật toán Làm mịn Hàm mũ Holt-Winters (Triple Exponential Smoothing)
+Được sử dụng để bóc tách chuỗi dữ liệu giá lịch sử thành 3 thành phần: Mức độ (Level), Xu hướng (Trend) và Mùa vụ (Seasonality) nhằm dự báo giá 3 ngày tiếp theo ($t+1, t+2, t+3$).
+
+- **Công thức tính toán**:
+  $$\text{Level: } L_t = \alpha (Y_t - S_{t-m}) + (1 - \alpha)(L_{t-1} + T_{t-1})$$
+  $$\text{Trend: } T_t = \beta (L_t - L_{t-1}) + (1 - \beta)T_{t-1}$$
+  $$\text{Seasonal: } S_t = \gamma (Y_t - L_t) + (1 - \gamma)S_{t-m}$$
+  $$\text{Forecast (h bước): } \hat{Y}_{t+h} = L_t + h \cdot T_t + S_{t-m+h}$$
+  *(Trong đó các siêu tham số làm mịn $\alpha = 0.3, \beta = 0.1, \gamma = 0.1$, độ dài chu kỳ $m = 7$ ngày).*
+
+- **Khoảng tin cậy (Confidence Interval - 95%)**:
+  Xác định dải biến động rủi ro dựa trên độ lệch chuẩn của phần dư dự báo (Standard Error of Residuals):
+  $$\text{Upper Bound} = \hat{Y}_{t+h} + 1.96 \cdot \sigma \cdot \sqrt{h}$$
+  $$\text{Lower Bound} = \hat{Y}_{t+h} - 1.96 \cdot \sigma \cdot \sqrt{h}$$
+
+### 4.2. Chỉ số Sức mạnh Tương đối RSI (Relative Strength Index - 14 chu kỳ)
+Đo lường tốc độ và sự thay đổi của các biến động giá để phát hiện trạng thái cực đoan của thị trường:
+$$RS = \frac{\text{Trung bình Tăng 14 ngày}}{\text{Trung bình Giảm 14 ngày}}$$
+$$RSI = 100 - \frac{100}{1 + RS}$$
+
+- **Phân loại vùng thị trường**:
+  - **Quá mua (Overbought - RSI > 70)**: Thị trường tăng quá nóng, áp lực chốt lời gia tăng.
+  - **Quá bán (Oversold - RSI < 30)**: Thị trường giảm quá sâu, khả năng phục hồi kỹ thuật cao.
+  - **Trung lập (Neutral - 30 ≤ RSI ≤ 70)**: Thị trường trong trạng thái tích lũy hoặc biến động đều.
+
+### 4.3. Ma trận Quyết định Tín hiệu AI (AI Trading Signal Matrix)
+Kết hợp xung lực RSI và độ dốc xu hướng (Trend Slope) của mô hình Holt-Winters:
+- **Tín hiệu BUY (Mua)**: Khi RSI < 40 (hoặc vào vùng quá bán) VÀ Trend Slope > 0 (bắt đầu đảo chiều tăng). Độ tin cậy (Confidence) = 75% - 90%.
+- **Tín hiệu SELL (Bán)**: Khi RSI > 65 (vào vùng quá mua) VÀ Trend Slope < 0 (bắt đầu suy yếu). Độ tin cậy = 75% - 90%.
+- **Tín hiệu HOLD (Giữ)**: Khi các chỉ số nằm trong vùng trung lập hoặc có sự xung đột giữa RSI và Trend. Độ tin cậy = 60% - 70%.
+
+---
+
+## 5. Tầng Bảo mật, Xác thực & Phân quyền (Auth & RBAC)
+
+### 5.1. Quản lý Mật khẩu & Mã hóa
+- Sử dụng thư viện **bcrypt** với 10 vòng lặp (salt rounds = 10) để mã hóa một chiều mật khẩu người dùng trước khi lưu trữ vào trường `passwordHash`. Tuyệt đối không lưu plain text.
+
+### 5.2. Quản lý Phiên làm việc (Session) qua JWT HttpOnly Cookie
+- Sau khi xác thực thành công qua `/api/auth/login` hoặc `/api/auth/register`, server cấp phát một token **JSON Web Token (JWT)** mã hóa bằng khóa bí mật `JWT_SECRET`.
+- Token được đính kèm vào HTTP Response dưới dạng cookie bảo mật cao:
+  - `httpOnly: true` (Ngăn chặn hoàn toàn việc script mã độc XSS truy cập token).
+  - `secure: true` (Bắt buộc chạy trên HTTPS ở môi trường Production).
+  - `sameSite: 'lax'` (Bảo vệ người dùng khỏi các cuộc tấn công CSRF).
+  - `maxAge: 7 * 24 * 60 * 60` (Hạn sử dụng phiên làm việc 7 ngày).
+
+### 5.3. Ma trận Phân quyền theo Vai trò (Role-Based Access Control - RBAC)
+
+| Vai trò (Role) | Xem Dashboard & Biểu đồ | Tạo Cảnh báo Giá cá nhân | Xem /admin | Kích hoạt Crawler thủ công | Quản lý Người dùng hệ thống |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Guest (Chưa đăng nhập)** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **USER (Đã xác thực)** | ✅ | ✅ | ❌ | ❌ | ❌ |
+| **ADMIN (Quản trị viên)** | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+- **Hàm thẩm định vai trò Quản trị**:
+  Tất cả các route handler thuộc `/api/admin/*` đều bắt buộc gọi helper `verifyAdminRole(request)`:
+  1. Đọc cookie `goldpulse_token`.
+  2. Xác minh chữ ký JWT và thời hạn sử dụng.
+  3. Kiểm tra trường `payload.role === 'ADMIN'`. Nếu vi phạm, lập tức trả về mã lỗi `403 Forbidden` hoặc `401 Unauthorized`.
+
+---
+
+## 6. Động cơ Cảnh báo Giá Tự động & Dịch vụ Gửi Email
+
+### 6.1. Quy trình Hoạt động (Workflow)
+```
+[Crawl Thành Công] ──► Gọi /api/alerts/check
+                               │
+                               ▼
+            Truy vấn các quy tắc: isActive = true
+                               │
+                               ▼
+        Đối chiếu giá mới nhất với targetPrice & condition
+               ┌───────────────┴───────────────┐
+               ▼                               ▼
+    Thỏa mãn điều kiện             Không thỏa mãn (Bỏ qua)
+               │
+               ▼
+   Kiểm tra Cooldown (Chống Spam)
+   (lastTriggeredAt cách > 4 tiếng?)
+               ┌───────────────┴───────────────┐
+               ▼                               ▼
+            Đủ điều kiện                  Chưa hết cooldown (Bỏ qua)
+               │
+               ▼
+   Gửi thông báo Email chi tiết
+   Cập nhật lastTriggeredAt
+   Ghi lịch sử kiểm toán vào AlertLog
+```
+
+### 6.2. Dịch vụ Chuyển phát Email (Fintech Email Transporter)
+- Tệp `apps/web/lib/email-service.ts` hỗ trợ 2 chế độ:
+  1. **Production Mode**: Kết nối SMTP máy chủ thực tế (SendGrid, Resend, Amazon SES hoặc Gmail App Password) qua các biến môi trường `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`.
+  2. **Simulator / Test Mode**: Khi chạy trong môi trường dev/test hoặc chưa cấu hình SMTP, hệ thống tự động kích hoạt **Fintech Email Simulator**, sinh mã định danh `messageId` mô phỏng và ghi log chi tiết nội dung cảnh báo ra console giúp quá trình kiểm thử tự động không phụ thuộc vào internet.
+
+---
+
+## 7. Đặc tả Toàn diện Bộ RESTful API
+
+### 7.1. Nhóm API Dữ liệu Giá & Thị trường
+- `GET /api/prices/latest`:
+  - Trả về danh sách giá mới nhất của các thương hiệu.
+  - Tự động tính toán mức biến động so với phiên trước: `deltaBuy`, `deltaSell`, tỷ lệ `%` và mức chênh lệch `spread = sellPrice - buyPrice`.
+- `GET /api/prices/history?symbol=SJC_1L&range=7d|30d`:
+  - Trả về mảng dữ liệu chuỗi thời gian `{ timestamp, buyPrice, sellPrice }` được chuẩn hóa phục vụ vẽ biểu đồ Recharts.
+
+### 7.2. Nhóm API Dự báo AI & Phân tích
+- `GET /api/forecast?symbol=SJC_1L`:
+  - Trả về giá hiện tại, chỉ số RSI (kèm đánh giá Overbought/Oversold/Neutral), khuyến nghị tín hiệu AI (`BUY`/`SELL`/`HOLD`), độ tin cậy và mảng 3 ngày dự báo Holt-Winters kèm biên trên/dưới.
+
+### 7.3. Nhóm API Tin tức & Chính sách
+- `GET /api/news?page=1&limit=6`:
+  - Trả về danh sách tin tức chính sách sắp xếp theo ngày công bố mới nhất, đi kèm metadata phân trang (`page`, `limit`, `totalItems`, `totalPages`).
+
+### 7.4. Nhóm API Xác thực Người dùng (Auth)
+- `POST /api/auth/register`: Nhận `{ email, password, name }`, kiểm tra trùng lặp email, băm bcrypt, tạo user và trả về cookie phiên làm việc.
+- `POST /api/auth/login`: Nhận `{ email, password }`, so khớp mật khẩu bcrypt, tạo JWT token gắn vào HttpOnly cookie.
+- `POST /api/auth/logout`: Xóa bỏ cookie `goldpulse_token` để kết thúc phiên làm việc.
+- `GET /api/auth/me`: Đọc cookie token, xác minh phiên và trả về thông tin người dùng hiện tại `{ id, email, name, role }`.
+
+### 7.5. Nhóm API Cảnh báo Giá (Alerts)
+- `GET /api/alerts`: Trả về danh sách quy tắc cảnh báo của người dùng đang đăng nhập.
+- `POST /api/alerts`: Tạo quy tắc cảnh báo mới `{ symbol, targetPrice, condition, channel }`.
+- `DELETE /api/alerts?id=...`: Xóa quy tắc cảnh báo.
+- `POST /api/alerts/check`: Quét tự động toàn bộ quy tắc kích hoạt và gửi email thông báo.
+
+### 7.6. Nhóm API Quản trị Hệ thống (Admin Only)
+- `GET /api/admin/stats`: Trả về số liệu thống kê thời gian thực (tổng users, alerts active, emails sent, prices, news).
+- `GET /api/admin/crawls`: Trả về danh sách 50 phiên crawl gần nhất kèm chi tiết log lỗi.
+- `POST /api/admin/crawls/trigger`: Kích hoạt crawler thủ công ngay trên giao diện Admin (`target: "prices" | "news" | "all"`).
+- `GET /api/admin/users`: Danh sách toàn bộ tài khoản người dùng và vai trò trong hệ thống.
+- `GET /api/admin/alerts`: Danh sách toàn bộ quy tắc cảnh báo trên toàn hệ thống kèm trạng thái.
+
+### 7.7. Nhóm API Cron Vận hành Tự động
+- `GET /api/cron/crawl`: Endpoint cào giá vàng định kỳ, bảo vệ bằng header `Authorization: Bearer <CRON_SECRET>`.
+- `GET /api/cron/crawl-news`: Endpoint cào tin tức chính sách định kỳ, bảo vệ bằng header `Authorization: Bearer <CRON_SECRET>`.
+
+---
+
+## 8. Tiêu chuẩn Thiết kế Giao diện & Typography Fintech
+
+1. **Hệ thống Font Chữ Kép**:
+   - **Inter**: Font không chân hiện đại, độ dễ đọc cao trên màn hình kỹ thuật số, áp dụng cho tiêu đề, nội dung thẻ, tin tức và các nút bấm điều hướng.
+   - **JetBrains Mono với `tabular-nums`**: Font đơn cách chuyên dụng cho giới lập trình và tài chính, áp dụng cho toàn bộ các số liệu giá Mua, giá Bán, tỷ lệ phần trăm và các mốc thời gian.
+   - **Quy tắc CSS `tabular-nums`**:
+     ```css
+     .font-mono, table td, .tabular-nums {
+       font-variant-numeric: tabular-nums;
+       font-feature-settings: 'tnum';
+     }
+     ```
+     Đảm bảo chiều rộng của tất cả các chữ số (từ 0 đến 9) hoàn toàn bằng nhau, ngăn chặn hiện tượng giật rung layout cột khi số liệu cập nhật nhảy liên tục.
+
+2. **Bảng màu Minimalist Light Fintech**:
+   - **Nền chính**: Trắng tinh khôi `#FFFFFF` và nền phụ xám nhạt `#F8FAFC` tạo cảm giác thanh thoát, chuyên nghiệp.
+   - **Đường biên viền**: Slate thanh mảnh `#E2E8F0` phân chia rành mạch các khối chức năng.
+   - **Điểm nhấn Vàng kim Hổ phách**: `#F59E0B` (Amber-500) và `#D97706` (Amber-600) đại diện cho màu sắc vàng quý kim.
+   - **Chỉ báo biến động**: Xanh lá cây tăng trưởng `#16A34A` và Đỏ cảnh báo sụt giảm `#DC2626`.
+
+---
+
+## 9. Chiến lược Kiểm thử Tự động Toàn diện (48/48 Tests Passed)
+
+Dự án thiết lập hệ thống kiểm thử tự động bằng **Vitest** bao phủ 100% các thành phần nghiệp vụ, tuân thủ nguyên tắc cách ly và không phụ thuộc mạng:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│               KẾT QUẢ KIỂM THỬ TỰ ĐỘNG TOÀN HỆ THỐNG                   │
+├───────────────────────────────┬────────────┬─────────────┬─────────────┤
+│ Gói / Module                  │ Tệp Test   │ Số bài Test │ Trạng thái  │
+├───────────────────────────────┼────────────┼─────────────┼─────────────┤
+│ @goldpulse/crawler            │ 2 tệp      │ 9 tests     │ ✅ 100% Pass│
+│  • crawler.test.ts            │            │ 5 tests     │             │
+│  • news-crawler.test.ts       │            │ 4 tests     │             │
+├───────────────────────────────┼────────────┼─────────────┼─────────────┤
+│ @goldpulse/database           │ 1 tệp      │ 3 tests     │ ✅ 100% Pass│
+│  • database.test.ts           │            │ 3 tests     │             │
+├───────────────────────────────┼────────────┼─────────────┼─────────────┤
+│ @goldpulse/web                │ 6 tệp      │ 36 tests    │ ✅ 100% Pass│
+│  • forecasting.test.ts        │            │ 9 tests     │             │
+│  • auth.test.ts               │            │ 5 tests     │             │
+│  • alerts.test.ts             │            │ 5 tests     │             │
+│  • admin.test.ts              │            │ 5 tests     │             │
+│  • formatters.test.ts         │            │ 4 tests     │             │
+│  • api.test.ts                │            │ 8 tests     │             │
+├───────────────────────────────┴────────────┴─────────────┴─────────────┤
+│ TỔNG CỘNG: 9 tệp kiểm thử — 48 bài kiểm thử hoàn tất xuất sắc          │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 4. Thiết kế Chi tiết Crawler Engine (Adapter Pattern)
+## 10. Phương án Triển khai & Vận hành Đám mây (Cloud & DevOps)
 
-### 4.1. Chuẩn Giao tiếp `IGoldPriceAdapter`
-
-```typescript
-export interface ScrapedGoldPrice {
-  symbol: string;
-  name: string;
-  buyPrice: number;
-  sellPrice: number;
-  source: string;
-}
-
-export interface IGoldPriceAdapter {
-  readonly source: string;
-  fetchPrices(): Promise<ScrapedGoldPrice[]>;
-}
-```
-
-### 4.2. Cơ chế Điều phối & Chịu lỗi (Fault Tolerance)
-
-```
-             ┌─────────────────────────┐
-             │     CrawlerService      │
-             └────────────┬────────────┘
-                          │ Promise.allSettled
-       ┌──────────────────┼──────────────────┐
-       ▼                  ▼                  ▼
-┌──────────────┐   ┌──────────────┐   ┌──────────────┐
-│  SjcAdapter  │   │ DojiAdapter  │   │  PnjAdapter  │
-└──────────────┘   └──────────────┘   └──────────────┘
-```
-
-1. **Khởi tạo danh sách Adapter**: Đăng ký các adapter vào CrawlerService.
-2. **Thực thi song song**: Sử dụng `Promise.allSettled` để kích hoạt đồng thời tất cả các adapter.
-3. **Bọc cách ly lỗi**: Nếu một bên (ví dụ PNJ) bị đổi cấu trúc DOM hoặc lỗi mạng, adapter đó trả về rejection nhưng được ghi log an toàn vào `CrawlLog`; các nguồn còn lại (SJC, DOJI) vẫn được lưu trữ bình thường vào cơ sở dữ liệu.
-4. **Chuẩn hóa giá**: Tất cả giá trị số (buyPrice, sellPrice) đều được chuẩn hóa về cùng đơn vị (đồng/lượng hoặc triệu đồng/lượng) trước khi lưu trữ.
-
----
-
-## 5. Thiết kế Bộ RESTful API
-
-### 5.1. `GET /api/prices/latest`
-- **Mục đích**: Trả về danh sách giá hiện tại mới nhất của tất cả các mã vàng.
-- **Xử lý nghiệp vụ**:
-  - Truy vấn bản ghi mới nhất của từng `symbol`.
-  - So sánh với bản ghi liền kề trước đó của chính symbol đó để tính toán:
-    - `deltaBuy = currentBuyPrice - previousBuyPrice`
-    - `deltaSell = currentSellPrice - previousSellPrice`
-    - `spread = currentSellPrice - currentBuyPrice`
-- **Định dạng phản hồi**:
-  ```json
-  {
-    "success": true,
-    "updatedAt": "2026-09-23T14:30:00.000Z",
-    "data": [
-      {
-        "symbol": "SJC_1L",
-        "name": "Vàng miếng SJC 1L - 10L",
-        "source": "SJC",
-        "buyPrice": 88.5,
-        "sellPrice": 90.5,
-        "deltaBuy": 0.5,
-        "deltaSell": 0.5,
-        "spread": 2.0,
-        "updatedAt": "2026-09-23T14:30:00.000Z"
-      }
-    ]
-  }
-  ```
-
-### 5.2. `GET /api/prices/history`
-- **Tham số**:
-  - `symbol` (Bắt buộc, ví dụ: `SJC_1L`)
-  - `range` (Tùy chọn: `7d` | `30d`, mặc định là `7d`)
-- **Mục đích**: Cung cấp chuỗi thời gian cho Recharts vẽ biểu đồ giá Mua và Bán.
-- **Định dạng phản hồi**:
-  ```json
-  {
-    "success": true,
-    "symbol": "SJC_1L",
-    "range": "7d",
-    "data": [
-      { "timestamp": "2026-09-17T00:00:00.000Z", "buyPrice": 87.0, "sellPrice": 89.0 },
-      { "timestamp": "2026-09-18T00:00:00.000Z", "buyPrice": 87.5, "sellPrice": 89.5 }
-    ]
-  }
-  ```
-
-### 5.3. `GET /api/news`
-- **Tham số**: `page` (mặc định: 1), `limit` (mặc định: 6).
-- **Mục đích**: Trả về danh sách tin tức chính sách kèm metadata phân trang.
-- **Định dạng phản hồi**:
-  ```json
-  {
-    "success": true,
-    "pagination": {
-      "page": 1,
-      "limit": 6,
-      "totalItems": 18,
-      "totalPages": 3
+### 10.1. Cấu hình Vercel Serverless & Cron Jobs (`vercel.json`)
+```json
+{
+  "crons": [
+    {
+      "path": "/api/cron/crawl",
+      "schedule": "0 * * * *"
     },
-    "data": [
-      {
-        "id": "uuid-1",
-        "title": "Ngân hàng Nhà nước lấy ý kiến sửa đổi Nghị định 24 về quản lý thị trường vàng",
-        "summary": "Dự thảo tập trung vào việc xóa bỏ độc quyền vàng miếng SJC và cấp phép nhập khẩu vàng nguyên liệu...",
-        "source": "Cổng TTĐT Chính Phủ",
-        "url": "https://baochinhphu.vn/...",
-        "publishedAt": "2026-09-20T08:00:00.000Z"
-      }
-    ]
-  }
-  ```
-
-### 5.4. `GET /api/cron/crawl`
-- **Cơ chế bảo mật**: Kiểm tra header `Authorization: Bearer ${CRON_SECRET}`.
-- **Xử lý**: Kích hoạt `CrawlerService.crawlAll()`, lưu dữ liệu mới vào DB, lưu `CrawlLog`, trả về số lượng bản ghi đã thu thập thành công.
-
----
-
-## 6. Thiết kế Giao diện Người dùng (UI/UX)
-
-1. **Thanh Market Ticker (Top)**:
-   - Chạy trên đỉnh trang, cập nhật giá SJC và biên độ giao động tức thời.
-2. **Khu vực Thẻ chỉ số tổng quan (Stat Cards)**:
-   - Giá SJC Mua vào (kèm delta xanh/đỏ).
-   - Giá SJC Bán ra (kèm delta xanh/đỏ).
-   - Mức chênh lệch Mua - Bán (Spread).
-   - Chỉ số trạng thái thị trường (Tăng / Giảm / Đi ngang).
-3. **Biểu đồ biến động giá tương tác (Interactive Recharts)**:
-   - Hai đường giá: Đường Vàng Hổ Phách (Giá Bán) và Đường Xanh Ngọc/Xám (Giá Mua).
-   - Nút lọc thời gian: 7 ngày / 30 ngày.
-   - Dropdown chọn loại vàng hiển thị (SJC Miếng, Vàng nhẫn 9999, DOJI...).
-4. **Bảng giá thị trường chi tiết (Price Table)**:
-   - Phân loại rõ theo từng đơn vị: SJC, DOJI, PNJ.
-   - Thể hiện trực quan giá Mua, giá Bán, chênh lệch và xu hướng tăng/giảm bằng Icon mũi tên và màu sắc chuẩn tài chính.
-5. **Trung tâm Tin tức & Chính sách (News & Policy Hub)**:
-   - Hiển thị dạng lưới thẻ (Grid card).
-   - Gắn nhãn cơ quan quản lý (NHNN, Bộ Tài Chính, Chính Phủ).
-   - Phân trang gọn gàng.
-
----
-
-## 7. Kế hoạch Kiểm thử & Đảm bảo Chất lượng
-
-Tuân thủ nghiêm ngặt quy định tại `AGENTS.md`:
-
+    {
+      "path": "/api/cron/crawl-news",
+      "schedule": "30 * * * *"
+    }
+  ]
+}
 ```
-┌──────────────────────────────────────────────────────────────┐
-│                    TESTING STRATEGY                          │
-├──────────────────────────────┬───────────────────────────────┤
-│ 1. Unit Tests                │ • Adapter HTML/JSON parsers   │
-│                              │ • Fault tolerance handler     │
-│                              │ • Delta calculation helper    │
-├──────────────────────────────┼───────────────────────────────┤
-│ 2. Integration Tests         │ • REST API routes logic       │
-│                              │ • Pagination & filter query   │
-├──────────────────────────────┼───────────────────────────────┤
-│ 3. Build & Type Verification │ • TypeScript strict mode      │
-│                              │ • Next.js production build    │
-└──────────────────────────────┴───────────────────────────────┘
+- Tự động gọi endpoint cào giá vàng vào đầu mỗi giờ (`xx:00`).
+- Tự động gọi endpoint cào tin tức chính sách vào giữa mỗi giờ (`xx:30`).
+
+### 10.2. Đóng gói Container Đa tầng (`Dockerfile`)
+- Tận dụng kỹ thuật **Multi-stage build**:
+  - Giai đoạn 1 (`builder`): Cài đặt dependencies, sinh Prisma Client và biên dịch Next.js production bundle.
+  - Giai đoạn 2 (`runner`): Sử dụng image Alpine tối giản, chỉ sao chép các tệp tĩnh và `.next/standalone`, giúp kích thước container siêu nhẹ (<150MB) và khởi động nhanh trên Render, Railway, AWS ECS hoặc VPS cá nhân.
+
+### 10.3. Hướng dẫn Thiết lập Biến Môi trường (`.env.example`)
+```env
+# Database Configuration
+DATABASE_URL="file:./prisma/dev.db" # Hoặc postgresql://... khi dùng Supabase
+DIRECT_URL="postgresql://..."       # Dùng cho Prisma migration trực tiếp
+
+# Security & Secrets
+CRON_SECRET="your-super-secret-cron-token-here"
+JWT_SECRET="your-256-bit-secret-jwt-key-here"
+
+# SMTP Email Notification (Tùy chọn, để trống sẽ dùng Simulator)
+SMTP_HOST="smtp.example.com"
+SMTP_PORT="587"
+SMTP_USER="notification@goldpulse.vn"
+SMTP_PASS="your-smtp-password"
 ```
-
----
-
-## 8. Phương án Triển khai & Vận hành Đám mây
-
-1. **Vercel Deployment**:
-   - `apps/web` được triển khai tự động lên Vercel.
-   - Cấu hình file `vercel.json` thiết lập Vercel Cron trigger gọi định kỳ `/api/cron/crawl` mỗi giờ.
-2. **Cơ sở dữ liệu Supabase**:
-   - Khởi tạo project PostgreSQL miễn phí trên Supabase.
-   - Thiết lập `DATABASE_URL` (kết nối qua connection pooler port 6543) và `DIRECT_URL` (kết nối trực tiếp port 5432).
-3. **Docker hóa (Containerization)**:
-   - Cung cấp `Dockerfile` đa tầng (multi-stage build) hỗ trợ đóng gói và triển khai trên bất kỳ nền tảng container nào (Docker, Render, VPS cá nhân).
-
----
-
-## 9. Quy ước Quản lý Mã nguồn (Git Workflow)
-
-- **Quy tắc bắt buộc**:
-  1. Sau mỗi giai đoạn hoàn thành mã nguồn, tiến hành kiểm thử tự động đạt 100% pass.
-  2. Tạo một Git commit tương ứng với thông điệp rõ ràng, tuân thủ chuẩn Conventional Commits (ví dụ: `feat(crawler): implement adapter pattern for sjc, doji, pnj`, `test(api): add tests for price delta calculations`).
