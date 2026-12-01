@@ -1,0 +1,374 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import {
+  CHAT_MAX_HISTORY_TURNS,
+  CHAT_MAX_MESSAGE_LENGTH,
+  validateChatRequest,
+} from '../lib/validators';
+import {
+  ChatMarketContext,
+  detectTargetSymbol,
+  serializeMarketContextForPrompt,
+} from '../lib/chat-context';
+import {
+  CHAT_DISCLAIMER,
+  DEFAULT_GEMINI_MODEL,
+  generateChatReply,
+  generateLocalFallbackReply,
+} from '../lib/chat-service';
+import { clearRateLimitStore } from '../lib/rate-limit';
+
+function createSampleMarketContext(overrides?: Partial<ChatMarketContext>): ChatMarketContext {
+  return {
+    targetSymbol: 'SJC_1L',
+    updatedAt: '2026-12-01T06:00:00.000Z',
+    prices: [
+      {
+        id: 'p1',
+        symbol: 'SJC_1L',
+        name: 'Vàng miếng SJC 1L - 10L',
+        source: 'SJC',
+        buyPrice: 87.5,
+        sellPrice: 89.5,
+        deltaBuy: 0.5,
+        deltaSell: 0.5,
+        spread: 2.0,
+        updatedAt: '2026-12-01T06:00:00.000Z',
+      },
+      {
+        id: 'p2',
+        symbol: 'DOJI_HN',
+        name: 'Vàng miếng DOJI Hà Nội',
+        source: 'DOJI',
+        buyPrice: 87.3,
+        sellPrice: 89.2,
+        deltaBuy: 0.2,
+        deltaSell: 0.2,
+        spread: 1.9,
+        updatedAt: '2026-12-01T06:00:00.000Z',
+      },
+      {
+        id: 'p3',
+        symbol: 'PNJ_24K',
+        name: 'Vàng nhẫn PNJ 24K',
+        source: 'PNJ',
+        buyPrice: 85.8,
+        sellPrice: 86.9,
+        deltaBuy: -0.1,
+        deltaSell: -0.1,
+        spread: 1.1,
+        updatedAt: '2026-12-01T06:00:00.000Z',
+      },
+    ],
+    worldGold: {
+      xauUsdPrice: 2700,
+      usdVndRate: 25400,
+      convertedVndPerTael: 82.68,
+      sjcSellPrice: 89.5,
+      premiumVnd: 6.82,
+      premiumPercent: 8.25,
+      isLive: true,
+      source: 'Gold-API + Open-ER',
+      updatedAt: '2026-12-01T06:00:00.000Z',
+    },
+    forecast: {
+      success: true,
+      symbol: 'SJC_1L',
+      currentPrice: 89.5,
+      forecastDays: 5,
+      indicators: {
+        rsi: 58.4,
+        sma7: 88.9,
+        sma20: 87.6,
+        trendSignal: 'NEUTRAL',
+        signalReason: 'Giá đang duy trì phía trên SMA-7 và SMA-20 với RSI ở vùng trung tính.',
+        volatility: 1.45,
+      },
+      forecastPoints: [
+        {
+          timestamp: '2026-12-02T00:00:00.000Z',
+          forecastPrice: 89.8,
+          lowerBound: 88.9,
+          upperBound: 90.7,
+          confidence: 0.95,
+        },
+        {
+          timestamp: '2026-12-06T00:00:00.000Z',
+          forecastPrice: 90.6,
+          lowerBound: 89.0,
+          upperBound: 92.2,
+          confidence: 0.95,
+        },
+      ],
+      historicalPoints: [],
+    },
+    news: [
+      {
+        id: 'n1',
+        title: 'NHNN tiếp tục điều hành ổn định thị trường vàng miếng SJC',
+        summary: 'Ngân hàng Nhà nước nhấn mạnh giải pháp thu hẹp chênh lệch giá vàng trong nước và thế giới.',
+        source: 'SBV',
+        url: 'https://sbv.gov.vn/webcenter/portal/vi/menu/trangchu/tin-tuc/1',
+        publishedAt: '2026-12-01T02:00:00.000Z',
+      },
+    ],
+    userAlerts: [],
+    user: null,
+    ...overrides,
+  };
+}
+
+describe('AI Financial Chatbox — Validators & Context Helpers', () => {
+  it('1. validateChatRequest chấp nhận payload hợp lệ và cắt lịch sử theo giới hạn', () => {
+    const longHistory = Array.from({ length: 12 }, (_, idx) => ({
+      role: idx % 2 === 0 ? 'user' : 'assistant',
+      content: `Tin nhắn ${idx}`,
+    }));
+
+    const result = validateChatRequest({
+      message: '  Giá vàng SJC hôm nay thế nào?  ',
+      history: longHistory,
+      selectedSymbol: 'SJC_1L',
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.message).toBe('Giá vàng SJC hôm nay thế nào?');
+      expect(result.value.selectedSymbol).toBe('SJC_1L');
+      expect(result.value.history).toHaveLength(CHAT_MAX_HISTORY_TURNS);
+      expect(result.value.history[0].content).toBe('Tin nhắn 4');
+    }
+  });
+
+  it('2. validateChatRequest từ chối câu hỏi rỗng, quá dài hoặc symbol sai định dạng', () => {
+    expect(validateChatRequest({ message: '   ' }).ok).toBe(false);
+    expect(validateChatRequest({ message: 'a'.repeat(CHAT_MAX_MESSAGE_LENGTH + 1) }).ok).toBe(false);
+    expect(validateChatRequest({ message: 'Giá vàng?', selectedSymbol: 'bad-symbol!' }).ok).toBe(false);
+    expect(validateChatRequest(null).ok).toBe(false);
+  });
+
+  it('3. detectTargetSymbol nhận diện chính xác SJC, DOJI, PNJ, vàng nhẫn', () => {
+    expect(detectTargetSymbol('Giá DOJI hôm nay bao nhiêu?')).toBe('DOJI_HN');
+    expect(detectTargetSymbol('Giá vàng DOJI TP HCM?')).toBe('DOJI_HCM');
+    expect(detectTargetSymbol('Giá vàng PNJ 24K hôm nay')).toBe('PNJ_24K');
+    expect(detectTargetSymbol('Giá vàng nhẫn tròn trơn')).toBe('SJC_NHAN');
+    expect(detectTargetSymbol('Tin tức NHNN mới nhất', 'DOJI_HN')).toBe('DOJI_HN');
+  });
+
+  it('4. serializeMarketContextForPrompt xuất đủ 5 khối dữ liệu grounding', () => {
+    const ctx = createSampleMarketContext({
+      user: { id: 'u1', email: 'user@goldpulse.vn', name: 'An', role: 'USER' },
+      userAlerts: [{ symbol: 'SJC_1L', targetPrice: 91, condition: 'ABOVE' }],
+    });
+    const text = serializeMarketContextForPrompt(ctx);
+
+    expect(text).toContain('GIÁ VÀNG TRONG NƯỚC MỚI NHẤT');
+    expect(text).toContain('89.50');
+    expect(text).toContain('GIÁ VÀNG THẾ GIỚI & CHÊNH LỆCH');
+    expect(text).toContain('DỰ BÁO ĐỊNH LƯỢNG (SJC_1L');
+    expect(text).toContain('TIN TỨC CHÍNH SÁCH MỚI NHẤT');
+    expect(text).toContain('CẢNH BÁO GIÁ CỦA NGƯỜI DÙNG');
+  });
+});
+
+describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
+  it('5. Local Fallback trả lời chính xác giá vàng, thế giới, dự báo, tin tức và cảnh báo', () => {
+    const ctx = createSampleMarketContext({
+      user: { id: 'u1', email: 'investor@goldpulse.vn', name: 'Nhà đầu tư', role: 'USER' },
+      userAlerts: [{ symbol: 'SJC_1L', targetPrice: 92, condition: 'ABOVE' }],
+    });
+
+    const priceReply = generateLocalFallbackReply('So sánh giá SJC, DOJI và PNJ hôm nay', ctx);
+    expect(priceReply).toContain('89.50');
+    expect(priceReply).toContain('DOJI');
+    expect(priceReply).toContain('PNJ');
+
+    const worldReply = generateLocalFallbackReply('Chênh lệch vàng thế giới với SJC là bao nhiêu?', ctx);
+    expect(worldReply).toContain('2700.00 USD/oz');
+    expect(worldReply).toContain('82.68');
+    expect(worldReply).toContain('+6.82');
+
+    const forecastReply = generateLocalFallbackReply('Dự báo xu hướng RSI 5 ngày tới', ctx);
+    expect(forecastReply).toContain('90.60');
+    expect(forecastReply).toContain('RSI(14) = 58.4');
+
+    const newsReply = generateLocalFallbackReply('Tin tức chính sách NHNN mới nhất', ctx);
+    expect(newsReply).toContain('NHNN tiếp tục điều hành ổn định thị trường vàng miếng SJC');
+
+    const alertReply = generateLocalFallbackReply('Xem các cảnh báo giá đang bật của tôi', ctx);
+    expect(alertReply).toContain('investor@goldpulse.vn');
+    expect(alertReply).toContain('92.00');
+  });
+
+  it('6. generateChatReply gọi Gemini API khi có GEMINI_API_KEY và trả mode = gemini', async () => {
+    const ctx = createSampleMarketContext();
+    let capturedUrl = '';
+    let capturedBody = '';
+
+    const mockFetcher = vi.fn(async (url: string, init: RequestInit) => {
+      capturedUrl = url;
+      capturedBody = String(init.body || '');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: 'Hiện tại SJC 1L đang mua vào **87.50** và bán ra **89.50 triệu VNĐ/lượng**.',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    });
+
+    const response = await generateChatReply(
+      {
+        message: 'Giá SJC hôm nay bao nhiêu?',
+        history: [{ role: 'user', content: 'Chào trợ lý' }],
+        context: ctx,
+      },
+      {
+        apiKey: 'test_gemini_key_123',
+        model: DEFAULT_GEMINI_MODEL,
+        fetcher: mockFetcher,
+      }
+    );
+
+    expect(mockFetcher).toHaveBeenCalledTimes(1);
+    expect(capturedUrl).toContain(DEFAULT_GEMINI_MODEL);
+    expect(capturedUrl).toContain('key=test_gemini_key_123');
+    expect(capturedBody).toContain('DỮ LIỆU THỊ TRƯỜNG GOLDPULSE');
+    expect(response.success).toBe(true);
+    expect(response.mode).toBe('gemini');
+    expect(response.model).toBe(DEFAULT_GEMINI_MODEL);
+    expect(response.reply).toContain('89.50');
+    expect(response.disclaimer).toBe(CHAT_DISCLAIMER);
+    expect(response.metrics && response.metrics.length).toBeGreaterThan(0);
+  });
+
+  it('7. generateChatReply tự động fallback sang chế độ nội bộ khi Gemini API lỗi hoặc thiếu key', async () => {
+    const ctx = createSampleMarketContext();
+
+    // Thiếu API key -> chạy local-fallback ngay lập tức
+    const noKeyRes = await generateChatReply(
+      { message: 'Tóm tắt tin tức NHNN mới nhất', context: ctx },
+      { apiKey: '' }
+    );
+    expect(noKeyRes.success).toBe(true);
+    expect(noKeyRes.mode).toBe('local-fallback');
+    expect(noKeyRes.citations).toHaveLength(1);
+    expect(noKeyRes.citations?.[0].source).toBe('SBV');
+
+    // Gemini trả HTTP 500 -> tự động fallback không lỗi
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const failingFetcher = vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: { message: 'Internal error' } }),
+    }));
+
+    const fallbackRes = await generateChatReply(
+      { message: 'Chênh lệch vàng SJC với thế giới?', context: ctx },
+      { apiKey: 'test_key', fetcher: failingFetcher }
+    );
+    warnSpy.mockRestore();
+
+    expect(failingFetcher).toHaveBeenCalledTimes(1);
+    expect(fallbackRes.success).toBe(true);
+    expect(fallbackRes.mode).toBe('local-fallback');
+    expect(fallbackRes.reply).toContain('+6.82');
+  });
+});
+
+describe('API Route POST /api/chat — Integration & Rate Limiting', () => {
+  beforeEach(() => {
+    clearRateLimitStore();
+    vi.restoreAllMocks();
+  });
+
+  it('8. Trả HTTP 400 cho payload không hợp lệ và HTTP 429 khi vượt quá giới hạn tần suất', async () => {
+    const { POST } = await import('../app/api/chat/route');
+
+    const badReq = new Request('http://localhost:3000/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '203.0.113.99',
+      },
+      body: JSON.stringify({ message: '' }),
+    });
+    const badRes = await POST(badReq);
+    expect(badRes.status).toBe(400);
+    const badJson = await badRes.json();
+    expect(badJson.success).toBe(false);
+
+    // Gửi tiếp 14 request nữa (tổng 15) cùng IP -> request thứ 16 phải nhận 429
+    for (let i = 0; i < 14; i++) {
+      await POST(
+        new Request('http://localhost:3000/api/chat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '203.0.113.99',
+          },
+          body: JSON.stringify({ message: '' }),
+        })
+      );
+    }
+
+    const rateLimitedRes = await POST(
+      new Request('http://localhost:3000/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': '203.0.113.99',
+        },
+        body: JSON.stringify({ message: 'Giá SJC?' }),
+      })
+    );
+    expect(rateLimitedRes.status).toBe(429);
+    expect(rateLimitedRes.headers.get('Retry-After')).toBeTruthy();
+  });
+
+  it('9. Trả HTTP 200 kèm headers bảo mật/rate-limit và nội dung trả lời thực tế', async () => {
+    const origKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+
+    try {
+      const { POST } = await import('../app/api/chat/route');
+      const req = new Request('http://localhost:3000/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': '198.51.100.42',
+        },
+        body: JSON.stringify({
+          message: 'Giá vàng SJC hôm nay bao nhiêu?',
+          history: [],
+          selectedSymbol: 'SJC_1L',
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      expect(res.headers.get('X-RateLimit-Limit')).toBe('15');
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.mode).toBe('local-fallback');
+      expect(typeof data.reply).toBe('string');
+      expect(data.reply.length).toBeGreaterThan(20);
+      expect(data.disclaimer).toBe(CHAT_DISCLAIMER);
+    } finally {
+      if (origKey !== undefined) {
+        process.env.GEMINI_API_KEY = origKey;
+      }
+    }
+  });
+});

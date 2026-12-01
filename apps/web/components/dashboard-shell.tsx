@@ -55,6 +55,11 @@ const PriceAlertModal = dynamic(
   { ssr: false }
 );
 
+const AiChatbox = dynamic(
+  () => import('./ai-chatbox').then((mod) => mod.AiChatbox),
+  { ssr: false }
+);
+
 interface DashboardShellProps {
   prices: GoldPriceItem[];
   initialNews: NewsPaginationResponse;
@@ -373,6 +378,12 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
           defaultSymbol={selectedAlertSymbol}
         />
       )}
+
+      {/* Trợ lý AI Tài chính nổi (Lazy-loaded, lưu lịch sử tạm theo phiên trình duyệt) */}
+      <AiChatbox
+        defaultSymbol={selectedAlertSymbol}
+        onOpenAlert={handleOpenAlertForSymbol}
+      />
     </div>
   );
 }

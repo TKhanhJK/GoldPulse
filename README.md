@@ -43,6 +43,7 @@
 | **Lịch sử** | `GET /api/prices/history?symbol=SJC_1L&range=7d\|30d` | Công khai | Chuỗi thời gian theo ngày cho biểu đồ |
 | **Dự báo** | `GET /api/forecast?symbol=SJC_1L&days=5` | Công khai | Dự báo Holt's Linear & chỉ báo RSI/SMA |
 | **Tin tức** | `GET /api/news?page=1&limit=6` | Công khai | Danh sách tin tức chính sách có phân trang |
+| **Trợ lý AI** | `POST /api/chat` | Công khai / User | Hỏi đáp giá vàng, chênh lệch nội-ngoại, dự báo & tin tức (Gemini API + fallback nội bộ) |
 | **Auth** | `POST /api/auth/register`, `login`, `logout`, `GET /api/auth/me` | Cookie JWT | Quản lý tài khoản & phiên đăng nhập |
 | **Cảnh báo** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Quản lý quy tắc cảnh báo của người dùng |
 | **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo và gửi email |

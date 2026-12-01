@@ -255,4 +255,58 @@ export interface RealtimeMarketSnapshot {
   version: string;
 }
 
+// 12. AI Financial Assistant Chatbox DTOs
+export type ChatRole = 'user' | 'assistant';
+
+export type ChatProviderMode = 'gemini' | 'local-fallback';
+
+export interface ChatCitation {
+  title: string;
+  source: string;
+  url: string;
+  publishedAt?: string;
+}
+
+export interface ChatHighlightMetric {
+  label: string;
+  value: string;
+  subtext?: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  role: ChatRole;
+  content: string;
+  createdAt: string;
+  mode?: ChatProviderMode;
+  citations?: ChatCitation[];
+  metrics?: ChatHighlightMetric[];
+  suggestedQuestions?: string[];
+}
+
+export interface ChatHistoryTurn {
+  role: ChatRole;
+  content: string;
+}
+
+export interface ChatRequestPayload {
+  message: string;
+  history?: ChatHistoryTurn[];
+  selectedSymbol?: string;
+}
+
+export interface ChatResponsePayload {
+  success: boolean;
+  reply?: string;
+  mode?: ChatProviderMode;
+  model?: string;
+  citations?: ChatCitation[];
+  metrics?: ChatHighlightMetric[];
+  suggestedQuestions?: string[];
+  disclaimer?: string;
+  generatedAt?: string;
+  error?: string;
+}
+
+
 

@@ -1,8 +1,25 @@
+import type { ChatHistoryTurn } from '@goldpulse/types';
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SYMBOL_REGEX = /^[A-Z0-9_]{2,32}$/;
 
+export const CHAT_MAX_MESSAGE_LENGTH = 500;
+export const CHAT_MAX_HISTORY_TURNS = 8;
+export const CHAT_MAX_HISTORY_CONTENT_LENGTH = 1000;
+
 export type IntParamResult =
   | { ok: true; value: number }
+  | { ok: false; error: string };
+
+export type ChatValidationResult =
+  | {
+      ok: true;
+      value: {
+        message: string;
+        history: ChatHistoryTurn[];
+        selectedSymbol?: string;
+      };
+    }
   | { ok: false; error: string };
 
 /**
@@ -63,3 +80,64 @@ export function parsePositiveIntParam(
 
   return { ok: true, value: parsed };
 }
+
+/**
+ * Kiểm tra và chuẩn hóa payload đầu vào cho API Trợ lý AI Chatbox (/api/chat)
+ */
+export function validateChatRequest(body: unknown): ChatValidationResult {
+  if (!body || typeof body !== 'object') {
+    return { ok: false, error: 'Dữ liệu yêu cầu không hợp lệ' };
+  }
+
+  const record = body as Record<string, unknown>;
+  const rawMessage = record.message;
+
+  if (typeof rawMessage !== 'string' || rawMessage.trim().length === 0) {
+    return { ok: false, error: 'Vui lòng nhập câu hỏi cho trợ lý GoldPulse' };
+  }
+
+  const message = rawMessage.trim();
+  if (message.length > CHAT_MAX_MESSAGE_LENGTH) {
+    return {
+      ok: false,
+      error: `Câu hỏi không được vượt quá ${CHAT_MAX_MESSAGE_LENGTH} ký tự`,
+    };
+  }
+
+  let selectedSymbol: string | undefined;
+  if (record.selectedSymbol !== undefined && record.selectedSymbol !== null && record.selectedSymbol !== '') {
+    if (!isValidGoldSymbol(record.selectedSymbol)) {
+      return { ok: false, error: 'Mã sản phẩm vàng (selectedSymbol) không hợp lệ' };
+    }
+    selectedSymbol = record.selectedSymbol.trim();
+  }
+
+  const history: ChatHistoryTurn[] = [];
+  if (Array.isArray(record.history)) {
+    const recentTurns = record.history.slice(-CHAT_MAX_HISTORY_TURNS);
+    for (const item of recentTurns) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as Record<string, unknown>;
+      if (entry.role !== 'user' && entry.role !== 'assistant') continue;
+      if (typeof entry.content !== 'string') continue;
+
+      const trimmedContent = entry.content.trim();
+      if (!trimmedContent) continue;
+
+      history.push({
+        role: entry.role,
+        content: trimmedContent.slice(0, CHAT_MAX_HISTORY_CONTENT_LENGTH),
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    value: {
+      message,
+      history,
+      selectedSymbol,
+    },
+  };
+}
+
