@@ -48,32 +48,19 @@ export class SbvNewsAdapter implements INewsAdapter {
   }
 
   async fetchNews(): Promise<ScrapedNewsItem[]> {
-    try {
-      const response = await axios.get(this.url, {
-        timeout: 5000,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
-        },
-      });
+    const response = await axios.get(this.url, {
+      timeout: 5000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
+      },
+    });
 
-      const parsed = this.parseHtml(response.data);
-      if (parsed.length > 0) {
-        return parsed;
-      }
-    } catch {
-      // Fallback
+    const parsed = this.parseHtml(response.data);
+    if (parsed.length === 0) {
+      throw new Error(`[${this.source}] Không bóc tách được tin tức hợp lệ từ ${this.url} (cấu trúc HTML có thể đã thay đổi hoặc bị chặn)`);
     }
 
-    // Dữ liệu dự phòng thực tế khi website cơ quan nhà nước chặn bot hoặc có captcha
-    return [
-      {
-        title: 'Ngân hàng Nhà nước tiếp tục triển khai các giải pháp bình ổn và thanh tra thị trường vàng',
-        summary: 'NHNN khẳng định kiên quyết xử lý các hành vi đầu cơ, găm giữ, thao túng giá vàng, đồng thời theo dõi sát sao tình hình thanh khoản thị trường.',
-        source: this.source,
-        url: 'https://sbv.gov.vn/webcenter/portal/vi/menu/trangchu/ttsk/hdca/binh-on-vang',
-        publishedAt: new Date(),
-      },
-    ];
+    return parsed;
   }
 }
 

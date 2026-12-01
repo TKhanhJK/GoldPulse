@@ -1,10 +1,23 @@
 import { NextResponse } from 'next/server';
 import { checkAndTriggerPriceAlerts } from '@/lib/alert-engine';
+import { verifyAdminRequest } from '@/lib/admin-auth';
+import { isValidCronAuthHeader } from '@/lib/api-services';
+
+export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/alerts/check - Kích hoạt quét và kiểm tra các cảnh báo giá
+ * Yêu cầu xác thực quyền ADMIN hoặc Bearer CRON_SECRET hợp lệ.
  */
-export async function POST() {
+export async function POST(request: Request) {
+  const isCronAuthorized = isValidCronAuthHeader(request.headers.get('authorization'));
+  if (!isCronAuthorized) {
+    const adminAuth = await verifyAdminRequest(request);
+    if (adminAuth.errorResponse) {
+      return adminAuth.errorResponse;
+    }
+  }
+
   try {
     const result = await checkAndTriggerPriceAlerts();
     return NextResponse.json({

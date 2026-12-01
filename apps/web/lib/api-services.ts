@@ -1,6 +1,67 @@
+import crypto from 'crypto';
 import { prisma } from '@goldpulse/database';
 import { GoldPriceItem, LatestPricesResponse, PriceHistoryPoint, PriceHistoryResponse, NewsPaginationResponse, CrawlResult, NewsCrawlResult } from '@goldpulse/types';
 import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
+
+const DEV_FALLBACK_CRON_SECRET = 'goldpulse_dev_only_cron_secret_not_for_production';
+
+/**
+ * Lấy CRON_SECRET từ biến môi trường.
+ * Trong môi trường production bắt buộc phải cấu hình CRON_SECRET.
+ */
+export function getCronSecret(): string {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (secret) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('CRITICAL SECURITY ERROR: Thiếu biến môi trường CRON_SECRET trong môi trường production');
+  }
+  return DEV_FALLBACK_CRON_SECRET;
+}
+
+/**
+ * So sánh token bằng thuật toán thời gian hằng (chống timing attack)
+ */
+function safeCompareSecrets(provided: string, expected: string): boolean {
+  const providedBuf = Buffer.from(provided, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+/**
+ * Kiểm tra Authorization header có chứa CRON_SECRET hợp lệ không (không throw lỗi)
+ */
+export function isValidCronAuthHeader(authHeader?: string | null): boolean {
+  if (!authHeader) return false;
+  try {
+    const expectedSecret = getCronSecret();
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return false;
+    return safeCompareSecrets(token, expectedSecret);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Xác thực CRON_SECRET cho các endpoint Cron, throw lỗi UNAUTHORIZED nếu không hợp lệ
+ */
+export function verifyCronAuthHeader(authHeader?: string | null): void {
+  const expectedSecret = getCronSecret();
+
+  if (!authHeader) {
+    throw new Error('UNAUTHORIZED: Thiếu header xác thực Authorization');
+  }
+
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token || !safeCompareSecrets(token, expectedSecret)) {
+    throw new Error('UNAUTHORIZED: Token CRON_SECRET không hợp lệ');
+  }
+}
 
 /**
  * Lấy danh sách giá vàng mới nhất, tự động tính toán biến động deltaBuy, deltaSell và spread
@@ -159,27 +220,23 @@ export async function getNewsData(page = 1, limit = 6): Promise<NewsPaginationRe
 /**
  * Thực thi crawler định kỳ bảo mật bằng CRON_SECRET
  */
-export async function executeCrawlerCron(authHeader?: string | null): Promise<CrawlResult> {
-  const expectedSecret = process.env.CRON_SECRET || 'goldpulse_secret_key_super_secure_2026';
-  
-  if (!authHeader) {
-    throw new Error('UNAUTHORIZED: Thiếu header xác thực Authorization');
-  }
+export async function executeCrawlerCron(
+  authHeader?: string | null,
+  crawlerInstance?: CrawlerService
+): Promise<CrawlResult> {
+  verifyCronAuthHeader(authHeader);
 
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (token !== expectedSecret) {
-    throw new Error('UNAUTHORIZED: Token CRON_SECRET không hợp lệ');
-  }
-
-  const crawler = new CrawlerService();
+  const crawler = crawlerInstance || new CrawlerService();
   const crawlResult = await crawler.crawlAll();
 
   // Tự động kiểm tra và gửi cảnh báo giá cho người dùng sau khi crawl dữ liệu mới
-  try {
-    const { checkAndTriggerPriceAlerts } = await import('./alert-engine');
-    await checkAndTriggerPriceAlerts();
-  } catch (alertErr) {
-    console.error('[CRON ALERT TRIGGER ERROR] Không thể kiểm tra cảnh báo giá sau crawl:', alertErr);
+  if (crawlResult.totalSaved > 0) {
+    try {
+      const { checkAndTriggerPriceAlerts } = await import('./alert-engine');
+      await checkAndTriggerPriceAlerts();
+    } catch (alertErr) {
+      console.error('[CRON ALERT TRIGGER ERROR] Không thể kiểm tra cảnh báo giá sau crawl:', alertErr);
+    }
   }
 
   return crawlResult;
@@ -188,19 +245,13 @@ export async function executeCrawlerCron(authHeader?: string | null): Promise<Cr
 /**
  * Thực thi crawler tin tức chính sách định kỳ bảo mật bằng CRON_SECRET
  */
-export async function executeNewsCrawlerCron(authHeader?: string | null): Promise<NewsCrawlResult> {
-  const expectedSecret = process.env.CRON_SECRET || 'goldpulse_secret_key_super_secure_2026';
-  
-  if (!authHeader) {
-    throw new Error('UNAUTHORIZED: Thiếu header xác thực Authorization');
-  }
+export async function executeNewsCrawlerCron(
+  authHeader?: string | null,
+  newsCrawlerInstance?: NewsCrawlerService
+): Promise<NewsCrawlResult> {
+  verifyCronAuthHeader(authHeader);
 
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (token !== expectedSecret) {
-    throw new Error('UNAUTHORIZED: Token CRON_SECRET không hợp lệ');
-  }
-
-  const newsCrawler = new NewsCrawlerService();
+  const newsCrawler = newsCrawlerInstance || new NewsCrawlerService();
   return await newsCrawler.crawlAllNews();
 }
 

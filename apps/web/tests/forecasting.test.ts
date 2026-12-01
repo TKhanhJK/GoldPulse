@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { prisma } from '@goldpulse/database';
 import {
   calculateSMA,
   calculateRSI,
@@ -79,6 +80,31 @@ describe('AI Price Forecasting & Technical Indicators Tests', () => {
   });
 
   describe('5. getForecastData Integration with Database', () => {
+    const createdIds: string[] = [];
+
+    beforeAll(async () => {
+      const now = Date.now();
+      for (let daysAgo = 20; daysAgo >= 0; daysAgo--) {
+        const rec = await prisma.goldPrice.create({
+          data: {
+            symbol: 'SJC_1L',
+            name: 'Vàng miếng SJC 1L - 10L',
+            source: 'SJC',
+            buyPrice: 87.0 + (20 - daysAgo) * 0.1,
+            sellPrice: 89.0 + (20 - daysAgo) * 0.1,
+            createdAt: new Date(now - daysAgo * 24 * 60 * 60 * 1000),
+          },
+        });
+        createdIds.push(rec.id);
+      }
+    });
+
+    afterAll(async () => {
+      if (createdIds.length > 0) {
+        await prisma.goldPrice.deleteMany({ where: { id: { in: createdIds } } });
+      }
+    });
+
     it('nên trả về đầy đủ kết quả dự báo 5 ngày cho SJC_1L', async () => {
       const res = await getForecastData('SJC_1L', 5);
 

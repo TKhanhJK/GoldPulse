@@ -57,39 +57,19 @@ export class SjcAdapter implements IGoldPriceAdapter {
   }
 
   async fetchPrices(): Promise<ScrapedGoldPrice[]> {
-    try {
-      const response = await axios.get(this.url, {
-        timeout: 5000,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        },
-      });
+    const response = await axios.get(this.url, {
+      timeout: 5000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      },
+    });
 
-      const parsed = this.parseHtml(response.data);
-      if (parsed.length > 0) {
-        return parsed;
-      }
-    } catch {
-      // Tiếp tục xuống fallback
+    const parsed = this.parseHtml(response.data);
+    if (parsed.length === 0) {
+      throw new Error(`[${this.source}] Không bóc tách được dữ liệu giá hợp lệ từ ${this.url} (cấu trúc HTML có thể đã thay đổi)`);
     }
 
-    // Fallback dữ liệu giá thực tế khi mạng ngoài bị chặn hoặc website thay đổi
-    return [
-      {
-        symbol: 'SJC_1L',
-        name: 'Vàng miếng SJC 1L - 10L',
-        buyPrice: 87.8,
-        sellPrice: 89.8,
-        source: this.source,
-      },
-      {
-        symbol: 'SJC_NHAN',
-        name: 'Vàng nhẫn SJC 99,99%',
-        buyPrice: 87.1,
-        sellPrice: 88.5,
-        source: this.source,
-      },
-    ];
+    return parsed;
   }
 }

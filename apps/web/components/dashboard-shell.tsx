@@ -60,10 +60,10 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
       {/* 1. Market Ticker Bar trên đỉnh */}
       <MarketTicker prices={prices} />
 
-      {/* 2. Top Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      {/* 2. Top Navigation Bar (Duy nhất trên toàn trang chủ) */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
             <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black text-lg shadow-sm">
               GP
             </div>
@@ -71,11 +71,23 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
               <span className="font-extrabold text-slate-900 text-lg tracking-tight">
                 Gold<span className="text-amber-600">Pulse</span>
               </span>
-              <span className="hidden sm:inline-block ml-2 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="hidden xl:inline-block ml-2 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
                 Fintech Intelligence
               </span>
             </div>
           </div>
+
+          {/* Section Navigation Links */}
+          <nav className="hidden lg:flex items-center space-x-5 text-xs font-semibold text-slate-600">
+            <a href="#stats" className="hover:text-amber-600 transition-colors">Tổng Quan</a>
+            <a href="#chart" className="hover:text-amber-600 transition-colors">Biểu Đồ</a>
+            <a href="#forecast" className="hover:text-purple-600 text-purple-700 font-bold flex items-center transition-colors">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-600 mr-1.5 animate-pulse"></span>
+              Dự Báo AI
+            </a>
+            <a href="#table" className="hover:text-amber-600 transition-colors">Bảng Giá</a>
+            <a href="#news" className="hover:text-amber-600 transition-colors">Chính Sách</a>
+          </nav>
 
           {/* Quick Actions & Auth */}
           <div className="flex items-center gap-3">

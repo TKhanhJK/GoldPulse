@@ -20,62 +20,52 @@ export class PnjAdapter implements IGoldPriceAdapter {
         const typeText = $(cols[0]).text().trim();
         const buyText = $(cols[1]).text().trim();
         const sellText = $(cols[2]).text().trim();
+        const lowerType = typeText.toLowerCase();
 
-        if (typeText.toLowerCase().includes('nữ trang') || typeText.toLowerCase().includes('trang sức')) {
-          results.push({
-            symbol: 'PNJ_TRANGSUC',
-            name: 'Vàng nữ trang 999.9 PNJ',
-            buyPrice: normalizePrice(buyText),
-            sellPrice: normalizePrice(sellText),
-            source: this.source,
-          });
-        } else if (typeText.toLowerCase().includes('pnj') || typeText.includes('24K') || typeText.includes('999.9')) {
-          results.push({
-            symbol: 'PNJ_24K',
-            name: 'Vàng PNJ 24K',
-            buyPrice: normalizePrice(buyText),
-            sellPrice: normalizePrice(sellText),
-            source: this.source,
-          });
+        let symbol: string | null = null;
+        let name: string | null = null;
+
+        if (lowerType.includes('nữ trang') || lowerType.includes('trang sức')) {
+          symbol = 'PNJ_TRANGSUC';
+          name = 'Vàng nữ trang 999.9 PNJ';
+        } else if (lowerType.includes('pnj') || typeText.includes('24K') || typeText.includes('999.9')) {
+          symbol = 'PNJ_24K';
+          name = 'Vàng PNJ 24K';
+        }
+
+        if (symbol && name) {
+          const buyPrice = normalizePrice(buyText);
+          const sellPrice = normalizePrice(sellText);
+
+          if (buyPrice > 0 && sellPrice > 0 && !results.some(r => r.symbol === symbol)) {
+            results.push({
+              symbol,
+              name,
+              buyPrice,
+              sellPrice,
+              source: this.source,
+            });
+          }
         }
       }
     });
 
-    return results.filter(r => r.buyPrice > 0 && r.sellPrice > 0);
+    return results;
   }
 
   async fetchPrices(): Promise<ScrapedGoldPrice[]> {
-    try {
-      const response = await axios.get(this.url, {
-        timeout: 5000,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
-        },
-      });
+    const response = await axios.get(this.url, {
+      timeout: 5000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
+      },
+    });
 
-      const parsed = this.parseHtml(response.data);
-      if (parsed.length > 0) {
-        return parsed;
-      }
-    } catch {
-      // Fallback
+    const parsed = this.parseHtml(response.data);
+    if (parsed.length === 0) {
+      throw new Error(`[${this.source}] Không bóc tách được dữ liệu giá hợp lệ từ ${this.url} (cấu trúc HTML có thể đã thay đổi)`);
     }
 
-    return [
-      {
-        symbol: 'PNJ_24K',
-        name: 'Vàng PNJ 24K',
-        buyPrice: 87.0,
-        sellPrice: 88.4,
-        source: this.source,
-      },
-      {
-        symbol: 'PNJ_TRANGSUC',
-        name: 'Vàng nữ trang 999.9 PNJ',
-        buyPrice: 86.7,
-        sellPrice: 88.1,
-        source: this.source,
-      },
-    ];
+    return parsed;
   }
 }

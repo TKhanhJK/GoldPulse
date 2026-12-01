@@ -25,12 +25,14 @@ export async function POST(request: Request) {
     const crawler = new CrawlerService();
     const result = await crawler.crawlAll();
 
-    // Tự động kiểm tra cảnh báo giá sau khi crawl giá mới
+    // Tự động kiểm tra cảnh báo giá sau khi crawl có dữ liệu mới
     let alertCheck = null;
-    try {
-      alertCheck = await checkAndTriggerPriceAlerts();
-    } catch (err) {
-      console.error('[ADMIN TRIGGER ALERT CHECK ERROR]', err);
+    if (result.totalSaved > 0) {
+      try {
+        alertCheck = await checkAndTriggerPriceAlerts();
+      } catch (err) {
+        console.error('[ADMIN TRIGGER ALERT CHECK ERROR]', err);
+      }
     }
 
     return NextResponse.json({

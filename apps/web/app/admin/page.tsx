@@ -205,7 +205,7 @@ export default function AdminDashboardPage() {
               className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-2 shadow-sm"
             >
               <LogIn className="w-4 h-4 text-amber-400" />
-              <span>Đăng nhập Quản trị viên (admin@goldpulse.vn)</span>
+              <span>Đăng nhập tài khoản Quản trị viên</span>
             </button>
             <Link
               href="/"
@@ -513,15 +513,18 @@ export default function AdminDashboardPage() {
                   ) : (
                     crawls.map((log) => {
                       const isSuccess = log.status === 'SUCCESS';
+                      const isPartial = log.status === 'PARTIAL';
                       return (
                         <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-3 px-6 font-sans">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
-                              isSuccess 
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                              isSuccess
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : isPartial
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
                                 : 'bg-rose-50 text-rose-700 border border-rose-200'
                             }`}>
-                              {isSuccess ? 'SUCCESS' : 'FAILED'}
+                              {log.status}
                             </span>
                           </td>
                           <td className="py-3 px-4 font-bold text-slate-800">

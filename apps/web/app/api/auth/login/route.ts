@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { LoginRequest, AuthResponse } from '@goldpulse/types';
-import { verifyPassword, createToken, AUTH_COOKIE_NAME } from '@/lib/auth';
+import { verifyPassword, createToken, AUTH_COOKIE_NAME, getAuthCookieOptions } from '@/lib/auth';
 
 export async function POST(request: Request) {
   try {
@@ -50,16 +50,10 @@ export async function POST(request: Request) {
     const response = NextResponse.json<AuthResponse>({
       success: true,
       user: session,
-      token,
     });
 
-    // Thiết lập cookie bảo mật
-    response.cookies.set(AUTH_COOKIE_NAME, token, {
-      httpOnly: true,
-      path: '/',
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60,
-    });
+    // Thiết lập cookie bảo mật (không trả JWT token ra JSON body)
+    response.cookies.set(AUTH_COOKIE_NAME, token, getAuthCookieOptions());
 
     return response;
   } catch (error) {

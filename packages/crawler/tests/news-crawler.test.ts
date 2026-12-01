@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import axios from 'axios';
 import { SbvNewsAdapter } from '../src/adapters/sbv-news.adapter';
 import { CafefNewsAdapter } from '../src/adapters/cafef-news.adapter';
 import { NewsCrawlerService } from '../src/news-crawler.service';
@@ -115,6 +116,20 @@ describe('News Crawler Engine & Deduplication Tests', () => {
       expect(result.success).toBe(true);
       expect(result.totalSaved).toBe(1);
       expect(result.logs.some(l => l.source === 'MOCK_FAILING_NEWS' && l.status === 'FAILED')).toBe(true);
+    });
+  });
+
+  describe('4. P0 Data Integrity: News adapters phải throw lỗi thay vì trả bài viết cứng', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('SBV và CafeF adapter phải throw khi request lỗi hoặc không bóc tách được bài viết', async () => {
+      vi.spyOn(axios, 'get').mockRejectedValueOnce(new Error('ETIMEDOUT SBV'));
+      await expect(new SbvNewsAdapter().fetchNews()).rejects.toThrow('ETIMEDOUT SBV');
+
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>Captcha page</body></html>' });
+      await expect(new CafefNewsAdapter().fetchNews()).rejects.toThrow('Báo Đầu Tư / CafeF');
     });
   });
 });

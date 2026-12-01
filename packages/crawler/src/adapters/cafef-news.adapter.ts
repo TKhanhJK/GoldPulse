@@ -44,31 +44,19 @@ export class CafefNewsAdapter implements INewsAdapter {
   }
 
   async fetchNews(): Promise<ScrapedNewsItem[]> {
-    try {
-      const response = await axios.get(this.url, {
-        timeout: 5000,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
-        },
-      });
+    const response = await axios.get(this.url, {
+      timeout: 5000,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
+      },
+    });
 
-      const parsed = this.parseHtml(response.data);
-      if (parsed.length > 0) {
-        return parsed;
-      }
-    } catch {
-      // Fallback
+    const parsed = this.parseHtml(response.data);
+    if (parsed.length === 0) {
+      throw new Error(`[${this.source}] Không bóc tách được tin tức hợp lệ từ ${this.url} (cấu trúc HTML có thể đã thay đổi hoặc bị chặn)`);
     }
 
-    return [
-      {
-        title: 'Chuyên gia kiến nghị sớm sửa đổi Nghị định 24 để tăng tính thanh khoản thị trường vàng',
-        summary: 'Các chuyên gia tài chính cho rằng việc mở rộng nguồn cung vàng nguyên liệu và xóa bỏ thế độc quyền sẽ giúp kéo giảm khoảng cách chênh lệch giữa giá vàng trong nước và quốc tế.',
-        source: this.source,
-        url: 'https://cafef.vn/tai-chinh-quoc-te/thi-truong-vang/chuyen-gia-kien-nghi-nghi-dinh-24',
-        publishedAt: new Date(),
-      },
-    ];
+    return parsed;
   }
 }
 

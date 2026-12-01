@@ -1,6 +1,13 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { hashPassword, verifyPassword, createToken, verifyToken, extractTokenFromRequest } from '../lib/auth';
-import { prisma } from '@goldpulse/database';
+import { describe, it, expect, afterEach } from 'vitest';
+import {
+  hashPassword,
+  verifyPassword,
+  createToken,
+  verifyToken,
+  extractTokenFromRequest,
+  getJwtSecret,
+  getAuthCookieOptions,
+} from '../lib/auth';
 
 describe('User Authentication & Security Layer', () => {
   const testUser = {
@@ -66,6 +73,33 @@ describe('User Authentication & Security Layer', () => {
 
     const extracted = extractTokenFromRequest(request);
     expect(extracted).toBe(fakeToken);
+  });
+
+  describe('6. P0 Production Security Guards', () => {
+    const originalEnv = { ...process.env };
+
+    afterEach(() => {
+      process.env = { ...originalEnv };
+    });
+
+    it('phải throw lỗi khi thiếu JWT_SECRET trong môi trường production', () => {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      delete process.env.JWT_SECRET;
+
+      expect(() => getJwtSecret()).toThrow('CRITICAL SECURITY ERROR');
+    });
+
+    it('chấp nhận JWT_SECRET khi được cấu hình đầy đủ ở production và bật cờ cookie secure', () => {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      process.env.JWT_SECRET = 'super_strong_production_secret_key_2026';
+
+      expect(getJwtSecret()).toBe('super_strong_production_secret_key_2026');
+
+      const cookieOpts = getAuthCookieOptions();
+      expect(cookieOpts.httpOnly).toBe(true);
+      expect(cookieOpts.secure).toBe(true);
+      expect(cookieOpts.sameSite).toBe('lax');
+    });
   });
 });
 

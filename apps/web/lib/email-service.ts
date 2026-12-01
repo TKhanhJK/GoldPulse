@@ -18,6 +18,18 @@ export interface EmailDispatchResult {
 }
 
 /**
+ * Escape các ký tự đặc biệt HTML để phòng chống HTML/XSS injection trong email
+ */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
  * Tạo nội dung HTML cho email cảnh báo giá vàng theo phong cách Fintech Minimalist
  */
 export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
@@ -26,6 +38,9 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
   const badgeBg = isAbove ? '#ecfdf5' : '#fef2f2';
   const badgeBorder = isAbove ? '#a7f3d0' : '#fecaca';
   const badgeColor = isAbove ? '#065f46' : '#991b1b';
+  const safeRecipient = escapeHtml(params.name || params.email);
+  const safeProduct = escapeHtml(params.symbolName || params.symbol);
+  const appUrl = escapeHtml(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
   const dateFormatted = (params.triggeredAt || new Date()).toLocaleString('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     hour: '2-digit',
@@ -67,18 +82,18 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
       <div class="logo">⚡ GOLDPULSE INTELLIGENCE</div>
     </div>
     <div class="content">
-      <div class="greeting">Xin chào <strong>${params.name || params.email}</strong>,</div>
+      <div class="greeting">Xin chào <strong>${safeRecipient}</strong>,</div>
       <div class="alert-banner">
         ⚠️ CẢNH BÁO GIÁ: ${conditionText.toUpperCase()}
       </div>
       <p style="margin-top: 0; color: #334155; font-size: 14px; line-height: 1.5;">
-        Mã sản phẩm <strong>${params.symbolName || params.symbol}</strong> vừa đạt điều kiện cảnh báo giá của bạn vào lúc <strong>${dateFormatted}</strong>.
+        Mã sản phẩm <strong>${safeProduct}</strong> vừa đạt điều kiện cảnh báo giá của bạn vào lúc <strong>${dateFormatted}</strong>.
       </p>
 
       <div class="price-box">
         <div class="price-row">
           <span class="label">Sản phẩm theo dõi:</span>
-          <span class="value">${params.symbolName || params.symbol}</span>
+          <span class="value">${safeProduct}</span>
         </div>
         <div class="price-row">
           <span class="label">Mức giá mục tiêu bạn đặt:</span>
@@ -98,7 +113,7 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
         💡 <em>Mẹo:</em> Bạn có thể truy cập dashboard GoldPulse để xem biểu đồ dự báo xu hướng trí tuệ nhân tạo và các phân tích kỹ thuật chuyên sâu trước khi đưa ra quyết định giao dịch.
       </p>
 
-      <a href="http://localhost:3000" class="btn">Xem Chi Tiết Biểu Đồ & Thị Trường</a>
+      <a href="${appUrl}" class="btn">Xem Chi Tiết Biểu Đồ & Thị Trường</a>
     </div>
     <div class="footer">
       GoldPulse Vietnam Financial Intelligence Platform &bull; Hệ thống thông báo tự động.

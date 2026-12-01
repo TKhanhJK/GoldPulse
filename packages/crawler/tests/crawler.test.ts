@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import axios from 'axios';
 import { normalizePrice, IGoldPriceAdapter, ScrapedGoldPrice } from '../src/adapters/base';
 import { SjcAdapter } from '../src/adapters/sjc.adapter';
 import { DojiAdapter } from '../src/adapters/doji.adapter';
@@ -164,6 +165,47 @@ describe('Crawler Engine & Adapter Pattern Tests', () => {
       const savedPrice = await prisma.goldPrice.findFirst({ where: { symbol: 'MOCK_SJC_1L' } });
       expect(savedPrice).not.toBeNull();
       expect(savedPrice?.buyPrice).toBe(88.0);
+    });
+  });
+
+  describe('6. P0 Data Integrity: Không trả dữ liệu giả khi lỗi mạng/DOM & khử trùng lặp symbol', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('DOJI và PNJ parser phải khử trùng lặp symbol trong cùng một bảng HTML', () => {
+      const doji = new DojiAdapter();
+      const dupDojiHtml = `
+        <table>
+          <tr><td>DOJI Hà Nội</td><td>88.000.000</td><td>90.000.000</td></tr>
+          <tr><td>DOJI Hà Nội (lặp lại)</td><td>88.500.000</td><td>90.500.000</td></tr>
+        </table>
+      `;
+      const dojiRes = doji.parseHtml(dupDojiHtml);
+      expect(dojiRes).toHaveLength(1);
+      expect(dojiRes[0].buyPrice).toBe(88.0);
+
+      const pnj = new PnjAdapter();
+      const dupPnjHtml = `
+        <table>
+          <tr><td>Vàng PNJ 24K</td><td>87.000.000</td><td>88.400.000</td></tr>
+          <tr><td>Vàng PNJ 24K (lặp lại)</td><td>87.200.000</td><td>88.600.000</td></tr>
+        </table>
+      `;
+      const pnjRes = pnj.parseHtml(dupPnjHtml);
+      expect(pnjRes).toHaveLength(1);
+      expect(pnjRes[0].buyPrice).toBe(87.0);
+    });
+
+    it('các adapter giá vàng phải throw lỗi khi mạng lỗi hoặc HTML rỗng thay vì trả giá giả cứng', async () => {
+      vi.spyOn(axios, 'get').mockRejectedValueOnce(new Error('Network ECONNREFUSED'));
+      await expect(new SjcAdapter().fetchPrices()).rejects.toThrow('Network ECONNREFUSED');
+
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>No table</body></html>' });
+      await expect(new DojiAdapter().fetchPrices()).rejects.toThrow('[DOJI]');
+
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>Empty</body></html>' });
+      await expect(new PnjAdapter().fetchPrices()).rejects.toThrow('[PNJ]');
     });
   });
 });

@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { generateAlertEmailHtml, sendPriceAlertEmail } from '../lib/email-service';
 import { checkAndTriggerPriceAlerts } from '../lib/alert-engine';
+import { createToken } from '../lib/auth';
+import { getCronSecret } from '../lib/api-services';
+import { POST as postAlertCheck } from '../app/api/alerts/check/route';
 import { prisma } from '@goldpulse/database';
 import { GoldPriceItem } from '@goldpulse/types';
 
@@ -169,6 +172,93 @@ describe('Price Alert Engine & Notification Service Tests', () => {
 
     const result = await checkAndTriggerPriceAlerts(mockPrices);
     expect(result.triggeredAlertIds).toContain(testAlertIdBelow);
+  });
+
+  it('6. P0 Email HTML: Escape ký tự HTML đặc biệt và dùng NEXT_PUBLIC_APP_URL', () => {
+    const prevAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+    process.env.NEXT_PUBLIC_APP_URL = 'https://goldpulse.vn';
+    try {
+      const html = generateAlertEmailHtml({
+        email: 'xss@goldpulse.vn',
+        name: '<script>alert("xss")</script>',
+        symbol: 'SJC_1L',
+        symbolName: '<b>SJC</b>',
+        condition: 'ABOVE',
+        targetPrice: 88.0,
+        currentPrice: 89.0,
+      });
+
+      expect(html).not.toContain('<script>alert("xss")</script>');
+      expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+      expect(html).toContain('&lt;b&gt;SJC&lt;/b&gt;');
+      expect(html).toContain('href="https://goldpulse.vn"');
+    } finally {
+      if (prevAppUrl === undefined) {
+        delete process.env.NEXT_PUBLIC_APP_URL;
+      } else {
+        process.env.NEXT_PUBLIC_APP_URL = prevAppUrl;
+      }
+    }
+  });
+
+  it('7. P0 Bảo mật POST /api/alerts/check: chặn 401/403 và cho phép ADMIN hoặc CRON_SECRET', async () => {
+    // 1. Không có xác thực -> 401
+    const unauthRes = await postAlertCheck(new Request('http://localhost:3000/api/alerts/check', { method: 'POST' }));
+    expect(unauthRes.status).toBe(401);
+
+    // 2. User thường -> 403
+    const userToken = createToken({
+      id: testUserId,
+      email: testEmail,
+      name: 'Regular User',
+      role: 'USER',
+    });
+    const userRes = await postAlertCheck(
+      new Request('http://localhost:3000/api/alerts/check', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${userToken}` },
+      })
+    );
+    expect(userRes.status).toBe(403);
+
+    // 3. Có CRON_SECRET hợp lệ -> 200
+    const cronRes = await postAlertCheck(
+      new Request('http://localhost:3000/api/alerts/check', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getCronSecret()}` },
+      })
+    );
+    expect(cronRes.status).toBe(200);
+    const cronJson = await cronRes.json();
+    expect(cronJson.success).toBe(true);
+    expect(cronJson.result).toBeDefined();
+
+    // 4. Tài khoản ADMIN hợp lệ -> 200
+    const adminUser = await prisma.user.create({
+      data: {
+        email: `admin_alert_check_${Date.now()}@goldpulse.vn`,
+        passwordHash: 'dummy_hash',
+        name: 'Admin Check',
+        role: 'ADMIN',
+      },
+    });
+    try {
+      const adminToken = createToken({
+        id: adminUser.id,
+        email: adminUser.email,
+        name: adminUser.name,
+        role: 'ADMIN',
+      });
+      const adminRes = await postAlertCheck(
+        new Request('http://localhost:3000/api/alerts/check', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        })
+      );
+      expect(adminRes.status).toBe(200);
+    } finally {
+      await prisma.user.delete({ where: { id: adminUser.id } });
+    }
   });
 });
 

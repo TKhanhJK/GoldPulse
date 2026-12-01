@@ -3,9 +3,37 @@ import jwt from 'jsonwebtoken';
 import { UserSession } from '@goldpulse/types';
 import { prisma } from '@goldpulse/database';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'goldpulse_jwt_secret_fintech_production_2026';
+const DEV_FALLBACK_JWT_SECRET = 'goldpulse_dev_only_jwt_secret_not_for_production';
 const TOKEN_EXPIRY = '7d';
 export const AUTH_COOKIE_NAME = 'gp_token';
+
+/**
+ * Lấy JWT_SECRET từ biến môi trường.
+ * Trong môi trường production bắt buộc phải cấu hình JWT_SECRET để tránh lộ secret mặc định.
+ */
+export function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('CRITICAL SECURITY ERROR: Thiếu biến môi trường JWT_SECRET trong môi trường production');
+  }
+  return DEV_FALLBACK_JWT_SECRET;
+}
+
+/**
+ * Cấu hình cookie phiên đăng nhập chuẩn bảo mật (httpOnly, sameSite, secure ở production)
+ */
+export function getAuthCookieOptions(maxAge: number = 7 * 24 * 60 * 60) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    sameSite: 'lax' as const,
+    maxAge,
+  };
+}
 
 /**
  * Băm mật khẩu người dùng bằng bcrypt với độ phức tạp salt = 10
@@ -32,7 +60,7 @@ export function createToken(payload: UserSession): string {
       name: payload.name,
       role: payload.role,
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: TOKEN_EXPIRY }
   );
 }
@@ -41,8 +69,9 @@ export function createToken(payload: UserSession): string {
  * Giải mã và xác thực tính hợp lệ của JWT token
  */
 export function verifyToken(token: string): UserSession | null {
+  const secret = getJwtSecret();
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as UserSession;
+    const decoded = jwt.verify(token, secret) as UserSession;
     if (!decoded || !decoded.id || !decoded.email) {
       return null;
     }
