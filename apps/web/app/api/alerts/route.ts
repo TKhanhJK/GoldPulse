@@ -1,13 +1,26 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
-import { CreateAlertRequest } from '@goldpulse/types';
+import { AlertCondition, CreateAlertRequest, UpdateAlertRequest } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
 import { MAX_ALERTS_PER_USER } from '@/lib/alert-engine';
 import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
 
+export const dynamic = 'force-dynamic';
+
+const VALID_CONDITIONS = new Set<AlertCondition>(['ABOVE', 'BELOW', 'PERCENT_UP', 'PERCENT_DOWN']);
+
+function parsePercentThreshold(raw: unknown): number | null {
+  const num =
+    typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  if (!Number.isFinite(num) || num <= 0 || num > 100) {
+    return null;
+  }
+  return Math.round(num * 100) / 100;
+}
+
 /**
- * GET /api/alerts - Lấy danh sách quy tắc cảnh báo của người dùng hiện tại
+ * GET /api/alerts - Lấy danh sách quy tắc cảnh báo & lịch sử kích hoạt gần nhất của người dùng hiện tại
  */
 export async function GET(request: Request) {
   try {
@@ -24,7 +37,7 @@ export async function GET(request: Request) {
       orderBy: { createdAt: 'desc' },
       include: {
         logs: {
-          take: 3,
+          take: 5,
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -32,20 +45,23 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: alerts.map(a => ({
+      data: alerts.map((a) => ({
         id: a.id,
         userId: a.userId,
         symbol: a.symbol,
         targetPrice: a.targetPrice,
         condition: a.condition,
+        percentThreshold: a.percentThreshold,
+        baselinePrice: a.baselinePrice,
         channel: a.channel,
         isActive: a.isActive,
         lastTriggeredAt: a.lastTriggeredAt ? a.lastTriggeredAt.toISOString() : null,
         createdAt: a.createdAt.toISOString(),
-        logs: a.logs.map(l => ({
+        logs: a.logs.map((l) => ({
           id: l.id,
           sentPrice: l.sentPrice,
           status: l.status,
+          message: l.message,
           createdAt: l.createdAt.toISOString(),
         })),
       })),
@@ -60,7 +76,7 @@ export async function GET(request: Request) {
 }
 
 /**
- * POST /api/alerts - Tạo quy tắc cảnh báo giá mới
+ * POST /api/alerts - Tạo quy tắc cảnh báo giá mới (hỗ trợ ABOVE, BELOW, PERCENT_UP, PERCENT_DOWN)
  */
 export async function POST(request: Request) {
   try {
@@ -88,12 +104,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const body: CreateAlertRequest = await request.json();
-    const { symbol, targetPrice, condition } = body;
+    const body = (await request.json()) as CreateAlertRequest;
+    const { symbol, targetPrice, condition, percentThreshold, baselinePrice } = body;
 
-    if (!symbol || targetPrice === undefined || targetPrice === null || !condition) {
+    if (!symbol || !condition) {
       return NextResponse.json(
-        { success: false, error: 'Vui lòng cung cấp đầy đủ: symbol, targetPrice, condition' },
+        { success: false, error: 'Vui lòng cung cấp đầy đủ: symbol và condition' },
         { status: 400 }
       );
     }
@@ -105,27 +121,73 @@ export async function POST(request: Request) {
       );
     }
 
-    const validatedPrice = parseTargetPrice(targetPrice);
-    if (validatedPrice === null) {
+    if (!VALID_CONDITIONS.has(condition)) {
       return NextResponse.json(
-        { success: false, error: 'Mức giá mục tiêu phải là số hợp lệ lớn hơn 0' },
+        { success: false, error: 'Điều kiện chỉ có thể là ABOVE, BELOW, PERCENT_UP hoặc PERCENT_DOWN' },
         { status: 400 }
       );
     }
 
-    if (!['ABOVE', 'BELOW'].includes(condition)) {
-      return NextResponse.json(
-        { success: false, error: 'Điều kiện chỉ có thể là ABOVE hoặc BELOW' },
-        { status: 400 }
-      );
+    const isPercentCondition = condition === 'PERCENT_UP' || condition === 'PERCENT_DOWN';
+    let finalTargetPrice = 0;
+    let finalPercentThreshold: number | null = null;
+    let finalBaselinePrice: number | null = null;
+
+    if (isPercentCondition) {
+      const parsedPct = parsePercentThreshold(percentThreshold);
+      if (parsedPct === null) {
+        return NextResponse.json(
+          { success: false, error: 'Ngưỡng biến động phần trăm phải nằm trong khoảng (0, 100]' },
+          { status: 400 }
+        );
+      }
+      finalPercentThreshold = parsedPct;
+
+      // Tự động lấy giá hiện tại làm giá mốc tham chiếu nếu client không truyền baselinePrice
+      let base = parseTargetPrice(baselinePrice);
+      if (base === null) {
+        const latestRec = await prisma.goldPrice.findFirst({
+          where: { symbol: symbol.trim() },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (latestRec) {
+          base = condition === 'PERCENT_UP' ? latestRec.sellPrice : latestRec.buyPrice;
+        } else {
+          base = parseTargetPrice(targetPrice);
+        }
+      }
+
+      if (base === null) {
+        return NextResponse.json(
+          { success: false, error: 'Không xác định được giá mốc tham chiếu cho cảnh báo theo phần trăm' },
+          { status: 400 }
+        );
+      }
+
+      finalBaselinePrice = base;
+      finalTargetPrice =
+        condition === 'PERCENT_UP'
+          ? Math.round(base * (1 + parsedPct / 100) * 100) / 100
+          : Math.round(base * (1 - parsedPct / 100) * 100) / 100;
+    } else {
+      const validatedPrice = parseTargetPrice(targetPrice);
+      if (validatedPrice === null) {
+        return NextResponse.json(
+          { success: false, error: 'Mức giá mục tiêu phải là số hợp lệ lớn hơn 0' },
+          { status: 400 }
+        );
+      }
+      finalTargetPrice = validatedPrice;
     }
 
     const alert = await prisma.priceAlert.create({
       data: {
         userId: user.id,
         symbol: symbol.trim(),
-        targetPrice: validatedPrice,
+        targetPrice: finalTargetPrice,
         condition,
+        percentThreshold: finalPercentThreshold,
+        baselinePrice: finalBaselinePrice,
         channel: 'EMAIL',
         isActive: true,
       },
@@ -138,6 +200,8 @@ export async function POST(request: Request) {
         symbol: alert.symbol,
         targetPrice: alert.targetPrice,
         condition: alert.condition,
+        percentThreshold: alert.percentThreshold,
+        baselinePrice: alert.baselinePrice,
         isActive: alert.isActive,
         createdAt: alert.createdAt.toISOString(),
       },
@@ -177,11 +241,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    // Kiểm tra quyền sở hữu
-    const alert = await prisma.priceAlert.findUnique({
-      where: { id },
-    });
-
+    const alert = await prisma.priceAlert.findUnique({ where: { id } });
     if (!alert || alert.userId !== user.id) {
       return NextResponse.json(
         { success: false, error: 'Cảnh báo không tồn tại hoặc không thuộc quyền quản lý của bạn' },
@@ -189,9 +249,7 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await prisma.priceAlert.delete({
-      where: { id },
-    });
+    await prisma.priceAlert.delete({ where: { id } });
 
     return NextResponse.json({
       success: true,
@@ -207,7 +265,7 @@ export async function DELETE(request: Request) {
 }
 
 /**
- * PATCH /api/alerts?id=xxx - Bật / tắt kích hoạt quy tắc cảnh báo
+ * PATCH /api/alerts?id=xxx - Bật/tắt hoặc chỉnh sửa nội dung quy tắc cảnh báo giá
  */
 export async function PATCH(request: Request) {
   try {
@@ -232,45 +290,121 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { isActive } = body;
-
-    if (typeof isActive !== 'boolean') {
-      return NextResponse.json(
-        { success: false, error: 'Trường isActive phải là giá trị boolean (true/false)' },
-        { status: 400 }
-      );
-    }
-
-    const alert = await prisma.priceAlert.findUnique({
-      where: { id },
-    });
-
-    if (!alert || alert.userId !== user.id) {
+    const existing = await prisma.priceAlert.findUnique({ where: { id } });
+    if (!existing || existing.userId !== user.id) {
       return NextResponse.json(
         { success: false, error: 'Cảnh báo không tồn tại hoặc không thuộc quyền sở hữu' },
         { status: 404 }
       );
     }
 
+    const body = (await request.json()) as UpdateAlertRequest;
+    const updateData: Record<string, unknown> = {};
+
+    if (body.isActive !== undefined) {
+      if (typeof body.isActive !== 'boolean') {
+        return NextResponse.json(
+          { success: false, error: 'Trường isActive phải là giá trị boolean (true/false)' },
+          { status: 400 }
+        );
+      }
+      updateData.isActive = body.isActive;
+    }
+
+    if (body.symbol !== undefined) {
+      if (!isValidGoldSymbol(body.symbol)) {
+        return NextResponse.json(
+          { success: false, error: 'Mã sản phẩm vàng (symbol) không hợp lệ' },
+          { status: 400 }
+        );
+      }
+      updateData.symbol = body.symbol.trim();
+    }
+
+    const nextCondition = (body.condition ?? existing.condition) as AlertCondition;
+    if (body.condition !== undefined) {
+      if (!VALID_CONDITIONS.has(body.condition)) {
+        return NextResponse.json(
+          { success: false, error: 'Điều kiện chỉ có thể là ABOVE, BELOW, PERCENT_UP hoặc PERCENT_DOWN' },
+          { status: 400 }
+        );
+      }
+      updateData.condition = body.condition;
+    }
+
+    const isPercent = nextCondition === 'PERCENT_UP' || nextCondition === 'PERCENT_DOWN';
+    if (isPercent) {
+      if (body.percentThreshold !== undefined) {
+        const pct = parsePercentThreshold(body.percentThreshold);
+        if (pct === null) {
+          return NextResponse.json(
+            { success: false, error: 'Ngưỡng biến động phần trăm phải nằm trong khoảng (0, 100]' },
+            { status: 400 }
+          );
+        }
+        updateData.percentThreshold = pct;
+      }
+      if (body.baselinePrice !== undefined) {
+        const base = parseTargetPrice(body.baselinePrice);
+        if (base === null) {
+          return NextResponse.json(
+            { success: false, error: 'Giá mốc tham chiếu (baselinePrice) không hợp lệ' },
+            { status: 400 }
+          );
+        }
+        updateData.baselinePrice = base;
+      }
+      const effectiveBase = (updateData.baselinePrice as number | undefined) ?? existing.baselinePrice ?? existing.targetPrice;
+      const effectivePct = (updateData.percentThreshold as number | undefined) ?? existing.percentThreshold ?? 1;
+      if (body.percentThreshold !== undefined || body.baselinePrice !== undefined || body.condition !== undefined) {
+        updateData.baselinePrice = effectiveBase;
+        updateData.targetPrice =
+          nextCondition === 'PERCENT_UP'
+            ? Math.round(effectiveBase * (1 + effectivePct / 100) * 100) / 100
+            : Math.round(effectiveBase * (1 - effectivePct / 100) * 100) / 100;
+      }
+    } else if (body.targetPrice !== undefined) {
+      const validatedPrice = parseTargetPrice(body.targetPrice);
+      if (validatedPrice === null) {
+        return NextResponse.json(
+          { success: false, error: 'Mức giá mục tiêu phải là số hợp lệ lớn hơn 0' },
+          { status: 400 }
+        );
+      }
+      updateData.targetPrice = validatedPrice;
+      updateData.percentThreshold = null;
+      updateData.baselinePrice = null;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json(
+        { success: false, error: 'Không có trường hợp lệ nào cần cập nhật' },
+        { status: 400 }
+      );
+    }
+
     const updated = await prisma.priceAlert.update({
       where: { id },
-      data: { isActive: Boolean(isActive) },
+      data: updateData,
     });
 
     return NextResponse.json({
       success: true,
       data: {
         id: updated.id,
+        symbol: updated.symbol,
+        condition: updated.condition,
+        targetPrice: updated.targetPrice,
+        percentThreshold: updated.percentThreshold,
+        baselinePrice: updated.baselinePrice,
         isActive: updated.isActive,
       },
     });
   } catch (error) {
     console.error('[PATCH ALERTS ERROR]', error);
     return NextResponse.json(
-      { success: false, error: 'Lỗi máy chủ khi cập nhật trạng thái cảnh báo' },
+      { success: false, error: 'Lỗi máy chủ khi cập nhật cảnh báo' },
       { status: 500 }
     );
   }
 }
-

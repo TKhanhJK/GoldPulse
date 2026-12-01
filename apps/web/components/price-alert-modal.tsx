@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { UserSession, GoldPriceItem } from '@goldpulse/types';
 import { 
   Bell, 
@@ -476,8 +477,14 @@ export function PriceAlertModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>Hệ thống tự động kiểm tra định kỳ mỗi giờ hoặc ngay khi có đợt cập nhật giá mới.</span>
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <Link
+            href="/alerts"
+            onClick={onClose}
+            className="font-bold text-amber-700 hover:text-amber-800 underline"
+          >
+            Mở quản lý đầy đủ (Cảnh báo %, Chỉnh sửa &amp; Lịch sử) →
+          </Link>
           <button
             type="button"
             onClick={onClose}

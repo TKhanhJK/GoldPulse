@@ -8,6 +8,7 @@ async function main() {
   console.log('--- Đang bắt đầu quá trình Seed Dữ liệu GoldPulse ---');
 
   // 1. Dọn dẹp dữ liệu cũ nếu có
+  await prisma.notification.deleteMany({});
   await prisma.alertLog.deleteMany({});
   await prisma.priceAlert.deleteMany({});
   await prisma.user.deleteMany({});

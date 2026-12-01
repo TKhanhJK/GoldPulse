@@ -9,6 +9,7 @@ import { StatCards } from './stat-cards';
 import { WorldGoldCard } from './world-gold-card';
 import { PriceTable } from './price-table';
 import { NewsHub } from './news-hub';
+import { NotificationBell } from './notification-bell';
 import { formatDateVN } from '@/lib/formatters';
 import { DEFAULT_FALLBACK_SJC_SELL } from '@/lib/market-constants';
 import { useRealtimeMarket } from '@/lib/use-realtime-market';
@@ -197,6 +198,9 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
               <Bell className="w-3.5 h-3.5 text-amber-600 animate-bounce" />
               <span>Cảnh báo giá</span>
             </button>
+
+            {/* Chuông thông báo In-App tự làm mới khi có biến động SSE */}
+            <NotificationBell user={user} refreshSignal={liveUpdatedAt} />
 
             {/* Nút vào Trang Quản Trị (chỉ hiện khi là ADMIN) */}
             {user?.role === 'ADMIN' && (

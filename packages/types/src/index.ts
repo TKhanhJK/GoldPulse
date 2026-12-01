@@ -174,12 +174,16 @@ export interface AuthResponse {
 }
 
 // 8. Price Alert Engine DTOs
+export type AlertCondition = 'ABOVE' | 'BELOW' | 'PERCENT_UP' | 'PERCENT_DOWN';
+
 export interface PriceAlertItem {
   id: string;
   userId: string;
   symbol: string;
   targetPrice: number;
-  condition: 'ABOVE' | 'BELOW';
+  condition: AlertCondition;
+  percentThreshold?: number | null;
+  baselinePrice?: number | null;
   channel: string;
   isActive: boolean;
   lastTriggeredAt?: string | null;
@@ -188,8 +192,30 @@ export interface PriceAlertItem {
 
 export interface CreateAlertRequest {
   symbol: string;
-  targetPrice: number;
-  condition: 'ABOVE' | 'BELOW';
+  targetPrice?: number;
+  condition: AlertCondition;
+  percentThreshold?: number;
+  baselinePrice?: number;
+}
+
+export interface UpdateAlertRequest {
+  symbol?: string;
+  targetPrice?: number;
+  condition?: AlertCondition;
+  percentThreshold?: number | null;
+  baselinePrice?: number | null;
+  isActive?: boolean;
+}
+
+export interface InAppNotificationItem {
+  id: string;
+  userId: string;
+  alertId?: string | null;
+  title: string;
+  message: string;
+  type: string;
+  isRead: boolean;
+  createdAt: string;
 }
 
 export interface AlertCheckResult {

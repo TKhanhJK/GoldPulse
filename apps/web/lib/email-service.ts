@@ -1,12 +1,15 @@
 import nodemailer from 'nodemailer';
+import { AlertCondition } from '@goldpulse/types';
 
 export interface SendAlertEmailParams {
   email: string;
   name?: string | null;
   symbol: string;
   symbolName?: string;
-  condition: 'ABOVE' | 'BELOW';
+  condition: AlertCondition;
   targetPrice: number;
+  percentThreshold?: number | null;
+  baselinePrice?: number | null;
   currentPrice: number;
   triggeredAt?: Date;
 }
@@ -44,11 +47,19 @@ export function escapeHtml(value: string): string {
  * Tạo nội dung HTML cho email cảnh báo giá vàng theo phong cách Fintech Minimalist
  */
 export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
-  const isAbove = params.condition === 'ABOVE';
-  const conditionText = isAbove ? 'Vượt trên ngưỡng' : 'Rơi xuống dưới ngưỡng';
-  const badgeBg = isAbove ? '#ecfdf5' : '#fef2f2';
-  const badgeBorder = isAbove ? '#a7f3d0' : '#fecaca';
-  const badgeColor = isAbove ? '#065f46' : '#991b1b';
+  const isUpward = params.condition === 'ABOVE' || params.condition === 'PERCENT_UP';
+  const isPercent = params.condition === 'PERCENT_UP' || params.condition === 'PERCENT_DOWN';
+  const conditionText =
+    params.condition === 'ABOVE'
+      ? 'Vượt trên ngưỡng'
+      : params.condition === 'BELOW'
+      ? 'Rơi xuống dưới ngưỡng'
+      : params.condition === 'PERCENT_UP'
+      ? `Tăng vượt +${params.percentThreshold ?? 0}%`
+      : `Giảm vượt -${params.percentThreshold ?? 0}%`;
+  const badgeBg = isUpward ? '#ecfdf5' : '#fef2f2';
+  const badgeBorder = isUpward ? '#a7f3d0' : '#fecaca';
+  const badgeColor = isUpward ? '#065f46' : '#991b1b';
   const safeRecipient = escapeHtml(params.name || params.email);
   const safeProduct = escapeHtml(params.symbolName || params.symbol);
   const appUrl = escapeHtml(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
@@ -61,6 +72,17 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
     month: '2-digit',
     year: 'numeric',
   });
+  const targetDisplay = isPercent
+    ? `${params.condition === 'PERCENT_UP' ? '+' : '-'}${params.percentThreshold ?? 0}% (từ mốc ${(params.baselinePrice ?? params.targetPrice).toLocaleString('vi-VN')} tr)`
+    : `${params.targetPrice.toLocaleString('vi-VN')} tr/lượng`;
+  const conditionSymbolLabel =
+    params.condition === 'ABOVE'
+      ? '≥ (Lớn hơn hoặc bằng)'
+      : params.condition === 'BELOW'
+      ? '≤ (Nhỏ hơn hoặc bằng)'
+      : params.condition === 'PERCENT_UP'
+      ? '↑ Biến động tăng theo %'
+      : '↓ Biến động giảm theo %';
 
   return `<!DOCTYPE html>
 <html lang="vi">
@@ -81,7 +103,7 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
     .price-row:last-child { border-bottom: none; }
     .label { color: #64748b; font-size: 14px; }
     .value { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 16px; font-weight: 700; color: #0f172a; }
-    .highlight-price { font-size: 20px; color: ${isAbove ? '#059669' : '#dc2626'}; }
+    .highlight-price { font-size: 20px; color: ${isUpward ? '#059669' : '#dc2626'}; }
     .note { font-size: 13px; color: #64748b; line-height: 1.6; margin-bottom: 24px; }
     .btn { display: inline-block; width: 100%; text-align: center; background-color: #f59e0b; color: #000000; font-weight: 700; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-size: 14px; box-sizing: border-box; }
     .footer { background: #f1f5f9; padding: 18px 24px; text-align: center; font-size: 12px; color: #94a3b8; }
@@ -108,11 +130,11 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
         </div>
         <div class="price-row">
           <span class="label">Mức giá mục tiêu bạn đặt:</span>
-          <span class="value">${params.targetPrice.toLocaleString('vi-VN')} tr/lượng</span>
+          <span class="value">${targetDisplay}</span>
         </div>
         <div class="price-row">
           <span class="label">Điều kiện kích hoạt:</span>
-          <span class="value">${isAbove ? '≥ (Lớn hơn hoặc bằng)' : '≤ (Nhỏ hơn hoặc bằng)'}</span>
+          <span class="value">${conditionSymbolLabel}</span>
         </div>
         <div class="price-row">
           <span class="label">Giá thị trường hiện tại:</span>
@@ -144,8 +166,15 @@ export async function sendPriceAlertEmail(
 ): Promise<EmailDispatchResult> {
   const html = generateAlertEmailHtml(params);
   const fallbackMessageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-  const conditionLabel = params.condition === 'ABOVE' ? 'vượt trên' : 'rơi dưới';
-  const subject = `[GoldPulse] Cảnh báo giá ${params.symbolName || params.symbol} ${conditionLabel} ${params.targetPrice} tr/lượng`;
+  const conditionLabel =
+    params.condition === 'ABOVE'
+      ? `vượt trên ${params.targetPrice} tr/lượng`
+      : params.condition === 'BELOW'
+      ? `rơi dưới ${params.targetPrice} tr/lượng`
+      : params.condition === 'PERCENT_UP'
+      ? `tăng vượt +${params.percentThreshold ?? 0}%`
+      : `giảm vượt -${params.percentThreshold ?? 0}%`;
+  const subject = `[GoldPulse] Cảnh báo giá ${params.symbolName || params.symbol} ${conditionLabel}`;
 
   // Kiểm tra nếu có cấu hình SMTP thực tế hoặc transporter được inject
   const smtpHost = process.env.SMTP_HOST?.trim();

@@ -47,28 +47,31 @@ model CrawlLog {
 
 // 4. Tài khoản Người dùng (User Authentication)
 model User {
-  id           String       @id @default(uuid())
-  email        String       @unique
-  passwordHash String
-  name         String?
-  role         String       @default("USER") // USER | ADMIN
-  createdAt    DateTime     @default(now())
-  alerts       PriceAlert[]
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  name          String?
+  role          String         @default("USER") // USER | ADMIN
+  createdAt     DateTime       @default(now())
+  alerts        PriceAlert[]
+  notifications Notification[]
 }
 
 // 5. Cấu hình Cảnh báo Giá (Price Alert Rules)
 model PriceAlert {
-  id              String     @id @default(uuid())
-  userId          String
-  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  symbol          String     // SJC_1L, DOJI_HN, PNJ_24K...
-  targetPrice     Float      // Mức giá ngưỡng kích hoạt (triệu VNĐ/lượng)
-  condition       String     // ABOVE (Vượt trên) | BELOW (Rơi xuống dưới)
-  channel         String     @default("EMAIL")
-  isActive        Boolean    @default(true)
-  lastTriggeredAt DateTime?
-  createdAt       DateTime   @default(now())
-  logs            AlertLog[]
+  id               String     @id @default(uuid())
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol           String     // SJC_1L, DOJI_HN, PNJ_24K, BTMC_SJC...
+  targetPrice      Float      // Mức giá ngưỡng kích hoạt (triệu VNĐ/lượng)
+  condition        String     // ABOVE | BELOW | PERCENT_UP | PERCENT_DOWN
+  percentThreshold Float?     // Ngưỡng biến động % cho PERCENT_UP / PERCENT_DOWN
+  baselinePrice    Float?     // Giá mốc tham chiếu khi tạo / kích hoạt gần nhất cho điều kiện %
+  channel          String     @default("EMAIL")
+  isActive         Boolean    @default(true)
+  lastTriggeredAt  DateTime?
+  createdAt        DateTime   @default(now())
+  logs             AlertLog[]
 
   @@index([symbol, isActive])
   @@index([userId])
@@ -86,4 +89,20 @@ model AlertLog {
   createdAt   DateTime   @default(now())
 
   @@index([alertId])
+}
+
+// 7. Thông báo In-App trên Website (In-App Notifications)
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId   String?
+  title     String
+  message   String
+  type      String   @default("PRICE_ALERT") // PRICE_ALERT | SYSTEM
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@index([createdAt(sort: Desc)])
 }

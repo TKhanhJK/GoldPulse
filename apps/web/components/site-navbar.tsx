@@ -15,6 +15,7 @@ import {
   LogOut,
   User as UserIcon,
 } from 'lucide-react';
+import { NotificationBell } from './notification-bell';
 
 const AuthModal = dynamic(
   () => import('./auth-modal').then((mod) => mod.AuthModal),
@@ -117,6 +118,7 @@ export function SiteNavbar({ rightSlot, onUserChange }: SiteNavbarProps) {
           {/* Right Actions & Auth */}
           <div className="flex items-center gap-2.5">
             {rightSlot}
+            <NotificationBell user={user} />
 
             {user?.role === 'ADMIN' && (
               <Link

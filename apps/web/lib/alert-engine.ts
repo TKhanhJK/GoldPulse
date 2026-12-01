@@ -1,5 +1,5 @@
 import { prisma } from '@goldpulse/database';
-import { GoldPriceItem, AlertCheckResult } from '@goldpulse/types';
+import { GoldPriceItem, AlertCheckResult, AlertCondition } from '@goldpulse/types';
 import { sendPriceAlertEmail, MailTransporterLike } from './email-service';
 import { getLatestPricesData } from './api-services';
 
@@ -12,26 +12,24 @@ export interface CheckAlertsOptions {
 }
 
 /**
- * Động cơ quét và kiểm tra các quy tắc cảnh báo giá vàng của người dùng
+ * Động cơ quét và kiểm tra các quy tắc cảnh báo giá vàng thông minh (ABOVE, BELOW, PERCENT_UP, PERCENT_DOWN).
+ * Khi thỏa mãn: tạo thông báo In-App trên website, gửi Email và lưu lịch sử kiểm toán AlertLog.
  */
 export async function checkAndTriggerPriceAlerts(
   inputPrices?: GoldPriceItem[],
   options?: CheckAlertsOptions
 ): Promise<AlertCheckResult> {
-  // 1. Lấy danh sách giá vàng mới nhất nếu không được truyền vào
   let prices = inputPrices;
   if (!prices || prices.length === 0) {
     const latestResponse = await getLatestPricesData();
     prices = latestResponse.data;
   }
 
-  // Tạo map tra cứu nhanh theo symbol
   const priceMap = new Map<string, GoldPriceItem>();
   for (const p of prices) {
     priceMap.set(p.symbol, p);
   }
 
-  // 2. Lấy tất cả các quy tắc cảnh báo đang hoạt động kèm thông tin người dùng
   const activeAlerts = await prisma.priceAlert.findMany({
     where: { isActive: true },
     include: {
@@ -49,54 +47,89 @@ export async function checkAndTriggerPriceAlerts(
     const currentPriceItem = priceMap.get(alert.symbol);
     if (!currentPriceItem) continue;
 
-    // 3. Kiểm tra Cooldown chống spam email
+    // Kiểm tra Cooldown chống spam lặp lại liên tục
     if (alert.lastTriggeredAt) {
       const diffMs = now.getTime() - new Date(alert.lastTriggeredAt).getTime();
       const diffMinutes = diffMs / (1000 * 60);
       if (diffMinutes < ALERT_COOLDOWN_MINUTES) {
-        // Vẫn trong thời gian giãn cách, bỏ qua
         continue;
       }
     }
 
-    // 4. Kiểm tra điều kiện kích hoạt
-    const isAbove = alert.condition === 'ABOVE';
-    const isBelow = alert.condition === 'BELOW';
+    const condition = alert.condition as AlertCondition;
+    const isUpward = condition === 'ABOVE' || condition === 'PERCENT_UP';
+    const currentCheckPrice = isUpward ? currentPriceItem.sellPrice : currentPriceItem.buyPrice;
 
-    // Với ABOVE: Giá bán ra vượt ngưỡng mục tiêu
-    // Với BELOW: Giá mua vào rơi xuống dưới ngưỡng mục tiêu
-    const currentCheckPrice = isAbove ? currentPriceItem.sellPrice : currentPriceItem.buyPrice;
     let shouldTrigger = false;
+    let triggerDescription = '';
 
-    if (isAbove && currentCheckPrice >= alert.targetPrice) {
+    if (condition === 'ABOVE' && currentCheckPrice >= alert.targetPrice) {
       shouldTrigger = true;
-    } else if (isBelow && currentCheckPrice <= alert.targetPrice) {
+      triggerDescription = `${currentPriceItem.name} (${alert.symbol}) đạt ${currentCheckPrice.toFixed(
+        2
+      )} tr/lượng (vượt ngưỡng ≥ ${alert.targetPrice.toFixed(2)} tr).`;
+    } else if (condition === 'BELOW' && currentCheckPrice <= alert.targetPrice) {
       shouldTrigger = true;
+      triggerDescription = `${currentPriceItem.name} (${alert.symbol}) giảm về ${currentCheckPrice.toFixed(
+        2
+      )} tr/lượng (chạm ngưỡng ≤ ${alert.targetPrice.toFixed(2)} tr).`;
+    } else if (condition === 'PERCENT_UP') {
+      const base = alert.baselinePrice ?? alert.targetPrice;
+      const pctLimit = alert.percentThreshold ?? 0;
+      if (base > 0 && pctLimit > 0) {
+        const changePct = ((currentCheckPrice - base) / base) * 100;
+        if (changePct >= pctLimit) {
+          shouldTrigger = true;
+          triggerDescription = `${currentPriceItem.name} (${alert.symbol}) tăng +${changePct.toFixed(
+            2
+          )}% lên ${currentCheckPrice.toFixed(2)} tr (ngưỡng +${pctLimit}% từ mốc ${base.toFixed(2)} tr).`;
+        }
+      }
+    } else if (condition === 'PERCENT_DOWN') {
+      const base = alert.baselinePrice ?? alert.targetPrice;
+      const pctLimit = alert.percentThreshold ?? 0;
+      if (base > 0 && pctLimit > 0) {
+        const dropPct = ((base - currentCheckPrice) / base) * 100;
+        if (dropPct >= pctLimit) {
+          shouldTrigger = true;
+          triggerDescription = `${currentPriceItem.name} (${alert.symbol}) giảm -${dropPct.toFixed(
+            2
+          )}% về ${currentCheckPrice.toFixed(2)} tr (ngưỡng -${pctLimit}% từ mốc ${base.toFixed(2)} tr).`;
+        }
+      }
     }
 
     if (shouldTrigger) {
       try {
-        // Gửi email cảnh báo
         const dispatchResult = await sendPriceAlertEmail(
           {
             email: alert.user.email,
             name: alert.user.name,
             symbol: alert.symbol,
             symbolName: currentPriceItem.name,
-            condition: alert.condition as 'ABOVE' | 'BELOW',
+            condition,
             targetPrice: alert.targetPrice,
+            percentThreshold: alert.percentThreshold,
+            baselinePrice: alert.baselinePrice,
             currentPrice: currentCheckPrice,
             triggeredAt: now,
           },
           options?.transporter
         );
 
+        const isPercentAlert = condition === 'PERCENT_UP' || condition === 'PERCENT_DOWN';
+        const notifTitle = `Cảnh báo giá ${alert.symbol}: ${currentCheckPrice.toFixed(2)} tr/lượng`;
+
         if (dispatchResult.success) {
-          // Chỉ cập nhật lastTriggeredAt (khóa cooldown) khi gửi email thành công
+          // Cập nhật lastTriggeredAt (+ dịch mốc baselinePrice cho alert % chống kích hoạt lặp),
+          // ghi AlertLog và tạo In-App Notification trong cùng 1 transaction.
           await prisma.$transaction([
             prisma.priceAlert.update({
               where: { id: alert.id },
-              data: { lastTriggeredAt: now },
+              data: {
+                lastTriggeredAt: now,
+                ...(isPercentAlert ? { baselinePrice: currentCheckPrice } : {}),
+              },
             }),
             prisma.alertLog.create({
               data: {
@@ -104,25 +137,48 @@ export async function checkAndTriggerPriceAlerts(
                 sentPrice: currentCheckPrice,
                 sentToEmail: alert.user.email,
                 status: 'SUCCESS',
-                message: `Kích hoạt cảnh báo giá: ${alert.condition} ${alert.targetPrice} tr/lượng (giá thực tế: ${currentCheckPrice})`,
+                message: triggerDescription,
+              },
+            }),
+            prisma.notification.create({
+              data: {
+                userId: alert.user.id,
+                alertId: alert.id,
+                title: notifTitle,
+                message: triggerDescription,
+                type: 'PRICE_ALERT',
+                isRead: false,
               },
             }),
           ]);
 
           triggeredAlertIds.push(alert.id);
         } else {
-          // Ghi log kiểm toán lỗi nhưng KHÔNG khóa cooldown để phiên sau có thể gửi lại
-          await prisma.alertLog.create({
-            data: {
-              alertId: alert.id,
-              sentPrice: currentCheckPrice,
-              sentToEmail: alert.user.email,
-              status: 'FAILED',
-              message:
-                dispatchResult.error ||
-                `Gửi email thất bại cho cảnh báo ${alert.condition} ${alert.targetPrice} tr/lượng`,
-            },
-          });
+          // Email thất bại: ghi log FAILED và vẫn lưu In-App Notification để user không bỏ lỡ biến động,
+          // nhưng KHÔNG khóa cooldown email để phiên sau thử gửi lại.
+          await prisma.$transaction([
+            prisma.alertLog.create({
+              data: {
+                alertId: alert.id,
+                sentPrice: currentCheckPrice,
+                sentToEmail: alert.user.email,
+                status: 'FAILED',
+                message:
+                  dispatchResult.error ||
+                  `Gửi email thất bại cho cảnh báo ${alert.condition} ${alert.symbol}`,
+              },
+            }),
+            prisma.notification.create({
+              data: {
+                userId: alert.user.id,
+                alertId: alert.id,
+                title: notifTitle,
+                message: `${triggerDescription} (Lưu ý: gửi Email tạm thời thất bại)`,
+                type: 'PRICE_ALERT',
+                isRead: false,
+              },
+            }),
+          ]);
 
           failedAlertIds.push(alert.id);
         }
@@ -141,4 +197,3 @@ export async function checkAndTriggerPriceAlerts(
     failedAlertIds,
   };
 }
-
