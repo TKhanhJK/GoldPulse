@@ -231,6 +231,26 @@ export interface AdminAlertItem {
   createdAt: string;
 }
 
+export interface AdminAlertLogItem {
+  id: string;
+  alertId: string;
+  symbol: string;
+  condition: string;
+  targetPrice: number;
+  sentPrice: number;
+  sentToEmail: string;
+  status: string;
+  message: string | null;
+  createdAt: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
 // 10. World Gold (XAU/USD) & Domestic Premium DTOs
 export interface WorldGoldConversion {
   xauUsdPrice: number;         // USD / troy ounce

@@ -3,6 +3,14 @@ import { prisma } from '@goldpulse/database';
 import { createToken } from '../lib/auth';
 import { verifyAdminRequest } from '../lib/admin-auth';
 import { GET as getAdminUsersRoute } from '../app/api/admin/users/route';
+import { PATCH as patchAdminUserRole } from '../app/api/admin/users/[id]/route';
+import { GET as getAdminCrawlsRoute } from '../app/api/admin/crawls/route';
+import { GET as getAdminAlertsRoute } from '../app/api/admin/alerts/route';
+import {
+  PATCH as patchAdminAlert,
+  DELETE as deleteAdminAlert,
+} from '../app/api/admin/alerts/[id]/route';
+import { GET as getAdminAlertLogsRoute } from '../app/api/admin/alert-logs/route';
 
 describe('Admin Access Control & Dashboard Logic Tests', () => {
   let adminUserId = '';
@@ -141,5 +149,121 @@ describe('Admin Access Control & Dashboard Logic Tests', () => {
     });
     const invalidRes = await getAdminUsersRoute(invalidReq);
     expect(invalidRes.status).toBe(400);
+  });
+
+  it('7. Admin đổi role user, chặn tự hạ quyền và quản lý (toggle/xóa) cảnh báo + xem AlertLogs phân trang', async () => {
+    // 1. Chặn admin tự hạ quyền của chính mình
+    const selfDemoteRes = await patchAdminUserRole(
+      new Request(`http://localhost:3000/api/admin/users/${adminUserId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ role: 'USER' }),
+      }),
+      { params: Promise.resolve({ id: adminUserId }) }
+    );
+    expect(selfDemoteRes.status).toBe(400);
+
+    // 2. Nâng user thường lên ADMIN rồi hạ lại USER
+    const promoteRes = await patchAdminUserRole(
+      new Request(`http://localhost:3000/api/admin/users/${regularUserId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ role: 'ADMIN' }),
+      }),
+      { params: Promise.resolve({ id: regularUserId }) }
+    );
+    expect(promoteRes.status).toBe(200);
+    expect((await promoteRes.json()).data.role).toBe('ADMIN');
+
+    const demoteBackRes = await patchAdminUserRole(
+      new Request(`http://localhost:3000/api/admin/users/${regularUserId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ role: 'USER' }),
+      }),
+      { params: Promise.resolve({ id: regularUserId }) }
+    );
+    expect(demoteBackRes.status).toBe(200);
+
+    // 3. Tạo 1 alert + 1 alertLog để kiểm thử phân trang & thao tác quản trị
+    const createdAlert = await prisma.priceAlert.create({
+      data: {
+        userId: regularUserId,
+        symbol: 'SJC_1L',
+        targetPrice: 91.5,
+        condition: 'ABOVE',
+        isActive: true,
+      },
+    });
+
+    await prisma.alertLog.create({
+      data: {
+        alertId: createdAlert.id,
+        sentPrice: 92.0,
+        sentToEmail: 'test@goldpulse.vn',
+        status: 'SUCCESS',
+        message: 'Log test admin',
+      },
+    });
+
+    const crawlsRes = await getAdminCrawlsRoute(
+      new Request('http://localhost:3000/api/admin/crawls?page=1&limit=5', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+    );
+    expect(crawlsRes.status).toBe(200);
+    expect((await crawlsRes.json()).pagination).toBeDefined();
+
+    const alertsRes = await getAdminAlertsRoute(
+      new Request('http://localhost:3000/api/admin/alerts?page=1&limit=5&q=SJC_1L', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+    );
+    expect(alertsRes.status).toBe(200);
+    const alertsJson = await alertsRes.json();
+    expect(alertsJson.pagination).toBeDefined();
+    expect(alertsJson.data.some((a: { id: string }) => a.id === createdAlert.id)).toBe(true);
+
+    const logsRes = await getAdminAlertLogsRoute(
+      new Request('http://localhost:3000/api/admin/alert-logs?page=1&limit=5', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+    );
+    expect(logsRes.status).toBe(200);
+    const logsJson = await logsRes.json();
+    expect(logsJson.data.some((l: { alertId: string }) => l.alertId === createdAlert.id)).toBe(true);
+
+    // 4. Admin tắt rồi xóa alert
+    const toggleRes = await patchAdminAlert(
+      new Request(`http://localhost:3000/api/admin/alerts/${createdAlert.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ isActive: false }),
+      }),
+      { params: Promise.resolve({ id: createdAlert.id }) }
+    );
+    expect(toggleRes.status).toBe(200);
+    expect((await toggleRes.json()).data.isActive).toBe(false);
+
+    const delRes = await deleteAdminAlert(
+      new Request(`http://localhost:3000/api/admin/alerts/${createdAlert.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }),
+      { params: Promise.resolve({ id: createdAlert.id }) }
+    );
+    expect(delRes.status).toBe(200);
   });
 });

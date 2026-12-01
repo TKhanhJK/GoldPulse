@@ -38,10 +38,21 @@ export async function GET(request: Request) {
     const page = pageParsed.value;
     const limit = limitParsed.value;
     const skip = (page - 1) * limit;
+    const query = searchParams.get('q')?.trim();
+
+    const where = query
+      ? {
+          OR: [
+            { email: { contains: query } },
+            { name: { contains: query } },
+          ],
+        }
+      : undefined;
 
     const [totalItems, users] = await Promise.all([
-      prisma.user.count(),
+      prisma.user.count({ where }),
       prisma.user.findMany({
+        where,
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },

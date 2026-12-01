@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { prisma } from '@goldpulse/database';
 import {
   hashPassword,
   verifyPassword,
@@ -8,6 +9,7 @@ import {
   getJwtSecret,
   getAuthCookieOptions,
 } from '../lib/auth';
+import { PATCH as patchProfile } from '../app/api/auth/profile/route';
 
 describe('User Authentication & Security Layer', () => {
   const testUser = {
@@ -100,6 +102,68 @@ describe('User Authentication & Security Layer', () => {
       expect(cookieOpts.secure).toBe(true);
       expect(cookieOpts.sameSite).toBe('lax');
     });
+  });
+
+  it('7. PATCH /api/auth/profile cập nhật tên hiển thị và đổi mật khẩu khi đúng mật khẩu cũ', async () => {
+    const initialHash = await hashPassword('OldPass123!');
+    const created = await prisma.user.create({
+      data: {
+        email: `profile_test_${Date.now()}@goldpulse.vn`,
+        passwordHash: initialHash,
+        name: 'Tên Ban Đầu',
+        role: 'USER',
+      },
+    });
+
+    try {
+      const token = createToken({
+        id: created.id,
+        email: created.email,
+        name: created.name,
+        role: 'USER',
+      });
+
+      // 1. Sai mật khẩu cũ -> 400
+      const wrongPassRes = await patchProfile(
+        new Request('http://localhost:3000/api/auth/profile', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            currentPassword: 'WrongPassword',
+            newPassword: 'NewPassword456!',
+          }),
+        })
+      );
+      expect(wrongPassRes.status).toBe(400);
+
+      // 2. Cập nhật tên + mật khẩu hợp lệ -> 200
+      const okRes = await patchProfile(
+        new Request('http://localhost:3000/api/auth/profile', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: 'Tên Mới Đã Đổi',
+            currentPassword: 'OldPass123!',
+            newPassword: 'NewPassword456!',
+          }),
+        })
+      );
+      expect(okRes.status).toBe(200);
+      const okJson = await okRes.json();
+      expect(okJson.user.name).toBe('Tên Mới Đã Đổi');
+
+      const refreshed = await prisma.user.findUnique({ where: { id: created.id } });
+      expect(refreshed?.name).toBe('Tên Mới Đã Đổi');
+      expect(await verifyPassword('NewPassword456!', refreshed!.passwordHash)).toBe(true);
+    } finally {
+      await prisma.user.delete({ where: { id: created.id } });
+    }
   });
 });
 

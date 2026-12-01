@@ -3,6 +3,8 @@ import { prisma } from '@goldpulse/database';
 import { verifyAdminRequest } from '@/lib/admin-auth';
 import { AdminSystemStats } from '@goldpulse/types';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   const auth = await verifyAdminRequest(request);
   if (auth.errorResponse) return auth.errorResponse;

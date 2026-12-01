@@ -61,6 +61,11 @@ const AiChatbox = dynamic(
   { ssr: false }
 );
 
+const AccountSettingsModal = dynamic(
+  () => import('./account-settings-modal').then((mod) => mod.AccountSettingsModal),
+  { ssr: false }
+);
+
 interface DashboardShellProps {
   prices: GoldPriceItem[];
   initialNews: NewsPaginationResponse;
@@ -98,6 +103,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [alertModalOpen, setAlertModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState<string>('SJC_1L');
 
   const {
@@ -205,17 +211,24 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
             {/* Trạng thái tài khoản người dùng */}
             {user ? (
               <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-                <div className="hidden sm:flex flex-col text-right">
-                  <span className="text-xs font-bold text-slate-800 leading-tight">
-                    {user.name || user.email.split('@')[0]}
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {user.email}
-                  </span>
-                </div>
-                <div className="w-8 h-8 rounded-full bg-slate-900 text-amber-400 flex items-center justify-center font-bold text-xs shadow-2xs">
-                  {(user.name?.[0] || user.email[0]).toUpperCase()}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAccountModalOpen(true)}
+                  className="flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-slate-100 transition-colors text-left"
+                  title="Cài đặt hồ sơ & mật khẩu"
+                >
+                  <div className="hidden sm:flex flex-col text-right">
+                    <span className="text-xs font-bold text-slate-800 leading-tight">
+                      {user.name || user.email.split('@')[0]}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      {user.email}
+                    </span>
+                  </div>
+                  <div className="w-8 h-8 rounded-full bg-slate-900 text-amber-400 flex items-center justify-center font-bold text-xs shadow-2xs">
+                    {(user.name?.[0] || user.email[0]).toUpperCase()}
+                  </div>
+                </button>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -377,6 +390,15 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
           onRequestLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
           latestPrices={livePrices}
           defaultSymbol={selectedAlertSymbol}
+        />
+      )}
+
+      {accountModalOpen && user && (
+        <AccountSettingsModal
+          isOpen={accountModalOpen}
+          onClose={() => setAccountModalOpen(false)}
+          user={user}
+          onUpdated={(updatedUser) => setUser(updatedUser)}
         />
       )}
 
