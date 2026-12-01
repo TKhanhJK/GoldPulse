@@ -131,6 +131,31 @@ describe('News Crawler Engine & Deduplication Tests', () => {
       vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>Captcha page</body></html>' });
       await expect(new CafefNewsAdapter().fetchNews()).rejects.toThrow('Báo Đầu Tư / CafeF');
     });
+
+    it('P2 DB Unique Constraint: ngăn chặn bản ghi News trùng URL ở tầng cơ sở dữ liệu', async () => {
+      const dupUrl = `https://test-mock.example.com/unique-constraint-${Date.now()}`;
+      await prisma.news.create({
+        data: {
+          title: 'Tin kiểm thử unique URL #1',
+          summary: 'Tóm tắt 1',
+          source: 'MOCK_NEWS',
+          url: dupUrl,
+          publishedAt: new Date(),
+        },
+      });
+
+      await expect(
+        prisma.news.create({
+          data: {
+            title: 'Tin kiểm thử unique URL #2',
+            summary: 'Tóm tắt 2',
+            source: 'MOCK_NEWS',
+            url: dupUrl,
+            publishedAt: new Date(),
+          },
+        })
+      ).rejects.toThrow();
+    });
   });
 });
 

@@ -27,7 +27,7 @@ model News {
   title       String   // Tiêu đề tin tức
   summary     String   // Tóm tắt nội dung chính sách
   source      String   // Cơ quan ban hành / Nguồn báo (NHNN, Báo Đầu Tư...)
-  url         String   // Liên kết bài viết gốc
+  url         String   @unique // Liên kết bài viết gốc (chống trùng lặp ở tầng DB)
   publishedAt DateTime // Ngày công bố chính sách
   createdAt   DateTime @default(now())
 

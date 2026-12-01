@@ -50,23 +50,32 @@ export class NewsCrawlerService {
         let adapterSaved = 0;
 
         for (const item of news) {
-          // Cơ chế chống trùng lặp theo URL
-          const existing = await this.db.news.findFirst({
+          // Cơ chế chống trùng lặp theo unique index URL (tối ưu O(log N) + chống race condition P2002)
+          const existing = await this.db.news.findUnique({
             where: { url: item.url },
+            select: { id: true },
           });
 
           if (!existing) {
-            await this.db.news.create({
-              data: {
-                title: item.title,
-                summary: item.summary,
-                source: item.source,
-                url: item.url,
-                publishedAt: new Date(item.publishedAt),
-              },
-            });
-            adapterSaved++;
-            totalSaved++;
+            try {
+              await this.db.news.create({
+                data: {
+                  title: item.title,
+                  summary: item.summary,
+                  source: item.source,
+                  url: item.url,
+                  publishedAt: new Date(item.publishedAt),
+                },
+              });
+              adapterSaved++;
+              totalSaved++;
+            } catch (err: unknown) {
+              if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: string }).code === 'P2002') {
+                totalSkipped++;
+              } else {
+                throw err;
+              }
+            }
           } else {
             totalSkipped++;
           }

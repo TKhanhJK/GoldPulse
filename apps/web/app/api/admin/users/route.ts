@@ -1,21 +1,57 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { verifyAdminRequest } from '@/lib/admin-auth';
+import { parsePositiveIntParam } from '@/lib/validators';
 import { AdminUserItem } from '@goldpulse/types';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   const auth = await verifyAdminRequest(request);
   if (auth.errorResponse) return auth.errorResponse;
 
   try {
-    const users = await prisma.user.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: {
-          select: { alerts: true },
-        },
-      },
+    const { searchParams } = new URL(request.url);
+    const pageParsed = parsePositiveIntParam(searchParams.get('page'), 1, {
+      min: 1,
+      fieldName: 'page',
     });
+    if (!pageParsed.ok) {
+      return NextResponse.json(
+        { success: false, error: pageParsed.error },
+        { status: 400 }
+      );
+    }
+
+    const limitParsed = parsePositiveIntParam(searchParams.get('limit'), 20, {
+      min: 1,
+      max: 100,
+      fieldName: 'limit',
+    });
+    if (!limitParsed.ok) {
+      return NextResponse.json(
+        { success: false, error: limitParsed.error },
+        { status: 400 }
+      );
+    }
+
+    const page = pageParsed.value;
+    const limit = limitParsed.value;
+    const skip = (page - 1) * limit;
+
+    const [totalItems, users] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.findMany({
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          _count: {
+            select: { alerts: true },
+          },
+        },
+      }),
+    ]);
 
     const data: AdminUserItem[] = users.map(u => ({
       id: u.id,
@@ -28,6 +64,12 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
+      pagination: {
+        page,
+        limit,
+        totalItems,
+        totalPages: Math.ceil(totalItems / limit) || 1,
+      },
       data,
     });
   } catch (error) {

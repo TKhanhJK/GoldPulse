@@ -12,6 +12,16 @@ const config: Config = {
         sans: ['var(--font-inter)', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
         mono: ['var(--font-jetbrains)', 'ui-monospace', 'monospace'],
       },
+      boxShadow: {
+        '2xs': '0 1px 1px 0 rgb(0 0 0 / 0.03)',
+        xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+      },
+      backdropBlur: {
+        '2xs': '2px',
+      },
+      animation: {
+        'spin-slow': 'spin 8s linear infinite',
+      },
       colors: {
         background: '#F8FAFC',
         card: '#FFFFFF',

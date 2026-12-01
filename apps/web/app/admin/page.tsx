@@ -290,7 +290,7 @@ export default function AdminDashboardPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1 space-y-8">
         {/* Toast / Notification Banner */}
         {actionMessage && (
-          <div className={`p-4 rounded-xl border flex items-center justify-between gap-3 text-sm animate-in fade-in duration-150 ${
+          <div className={`p-4 rounded-xl border flex items-center justify-between gap-3 text-sm transition-opacity duration-150 ${
             actionMessage.type === 'success' 
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
               : 'bg-rose-50 border-rose-200 text-rose-800'

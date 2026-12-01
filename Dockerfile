@@ -1,7 +1,7 @@
 # 1. Base image
 FROM node:20-alpine3.21 AS base
 WORKDIR /app
-RUN apk update && apk upgrade --no-cache && apk add --no-cache libc6-compat
+RUN apk update && apk upgrade --no-cache && apk add --no-cache libc6-compat openssl
 
 # 2. Dependencies
 FROM base AS deps
@@ -19,33 +19,38 @@ RUN npm ci
 FROM base AS builder
 WORKDIR /app
 
+ARG PRISMA_SCHEMA=schema.prisma
+ENV DOCKER_BUILD=1
+ENV NEXT_TELEMETRY_DISABLED=1
+
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# Generate Prisma Client & Build shared packages
+# Generate Prisma Client (hỗ trợ chọn schema.prisma cho SQLite hoặc schema.postgresql.prisma cho PostgreSQL)
 ENV DATABASE_URL="file:./dev.db"
-RUN npm run generate --workspace=packages/database
+RUN npx --workspace=packages/database prisma generate --schema="prisma/${PRISMA_SCHEMA}"
 RUN npm run build --workspace=packages/types
 RUN npm run build --workspace=apps/web
 
-# 4. Runner
+# 4. Runner (Next.js Standalone - gọn nhẹ, chỉ chứa runtime artifacts)
 FROM base AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
+ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+RUN addgroup --system --gid 1001 nodejs \
+  && adduser --system --uid 1001 nextjs
 
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/apps/web ./apps/web
+# Copy standalone bundle kèm static assets và Prisma schema/runtime
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/packages/database/prisma ./packages/database/prisma
 
 USER nextjs
 
 EXPOSE 3000
 
-CMD ["npm", "run", "start", "--workspace=apps/web"]
-
+CMD ["node", "apps/web/server.js"]

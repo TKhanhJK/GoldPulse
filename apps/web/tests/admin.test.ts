@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { prisma } from '@goldpulse/database';
 import { createToken } from '../lib/auth';
 import { verifyAdminRequest } from '../lib/admin-auth';
+import { GET as getAdminUsersRoute } from '../app/api/admin/users/route';
 
 describe('Admin Access Control & Dashboard Logic Tests', () => {
   let adminUserId = '';
@@ -118,5 +119,27 @@ describe('Admin Access Control & Dashboard Logic Tests', () => {
 
     // Dọn dẹp
     await prisma.crawlLog.delete({ where: { id: newLog.id } });
+  });
+
+  it('6. P2 Phân trang GET /api/admin/users: trả về pagination metadata và từ chối tham số không hợp lệ', async () => {
+    const pagedReq = new Request('http://localhost:3000/api/admin/users?page=1&limit=2', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const pagedRes = await getAdminUsersRoute(pagedReq);
+    expect(pagedRes.status).toBe(200);
+
+    const pagedJson = await pagedRes.json();
+    expect(pagedJson.success).toBe(true);
+    expect(pagedJson.pagination).toBeDefined();
+    expect(pagedJson.pagination.page).toBe(1);
+    expect(pagedJson.pagination.limit).toBe(2);
+    expect(pagedJson.pagination.totalItems).toBeGreaterThanOrEqual(2);
+    expect(pagedJson.data.length).toBeLessThanOrEqual(2);
+
+    const invalidReq = new Request('http://localhost:3000/api/admin/users?page=abc&limit=2', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const invalidRes = await getAdminUsersRoute(invalidReq);
+    expect(invalidRes.status).toBe(400);
   });
 });

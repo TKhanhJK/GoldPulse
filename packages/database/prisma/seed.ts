@@ -1,6 +1,10 @@
 import { prisma } from '../src/client';
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== 'true') {
+    throw new Error('Từ chối chạy seed xóa dữ liệu trên môi trường production (đặt ALLOW_PROD_SEED=true nếu chủ đích).');
+  }
+
   console.log('--- Đang bắt đầu quá trình Seed Dữ liệu GoldPulse ---');
 
   // 1. Dọn dẹp dữ liệu cũ nếu có
@@ -59,9 +63,7 @@ async function main() {
     },
   ];
 
-  for (const item of newsList) {
-    await prisma.news.create({ data: item });
-  }
+  await prisma.news.createMany({ data: newsList });
   console.log(`-> Đã seed ${newsList.length} tin tức & chính sách thị trường.`);
 
   // 3. Seed Dữ liệu Giá vàng 30 ngày qua (SJC, DOJI, PNJ)
@@ -135,9 +137,7 @@ async function main() {
     });
   }
 
-  for (const p of pricesToCreate) {
-    await prisma.goldPrice.create({ data: p });
-  }
+  await prisma.goldPrice.createMany({ data: pricesToCreate });
   console.log(`-> Đã seed ${pricesToCreate.length} bản ghi lịch sử giá vàng 30 ngày.`);
 
   // 4. Seed Audit log crawl mẫu

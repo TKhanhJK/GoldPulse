@@ -76,14 +76,18 @@ export async function getLatestPricesData(): Promise<LatestPricesResponse> {
   const items: GoldPriceItem[] = [];
   let latestUpdate = new Date(0);
 
-  for (const { symbol } of distinctSymbols) {
-    // Lấy 2 bản ghi gần nhất của symbol để so sánh
-    const records = await prisma.goldPrice.findMany({
-      where: { symbol },
-      orderBy: { createdAt: 'desc' },
-      take: 2,
-    });
+  // Truy vấn song song 2 bản ghi gần nhất cho từng symbol thay vì lặp tuần tự N+1
+  const symbolRecordGroups = await Promise.all(
+    distinctSymbols.map(({ symbol }) =>
+      prisma.goldPrice.findMany({
+        where: { symbol },
+        orderBy: { createdAt: 'desc' },
+        take: 2,
+      })
+    )
+  );
 
+  for (const records of symbolRecordGroups) {
     if (records.length > 0) {
       const current = records[0];
       const previous = records.length > 1 ? records[1] : null;
