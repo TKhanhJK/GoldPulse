@@ -5,6 +5,7 @@ import { getLatestPricesData } from './api-services';
 
 // Thời gian tối thiểu giữa các lần gửi cảnh báo lặp lại cho cùng 1 quy tắc (tránh spam email)
 export const ALERT_COOLDOWN_MINUTES = 120; // 2 tiếng
+export const MAX_ALERTS_PER_USER = 20;
 
 export interface CheckAlertsOptions {
   transporter?: MailTransporterLike;

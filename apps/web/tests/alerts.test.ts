@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { generateAlertEmailHtml, sendPriceAlertEmail } from '../lib/email-service';
-import { checkAndTriggerPriceAlerts } from '../lib/alert-engine';
+import { checkAndTriggerPriceAlerts, MAX_ALERTS_PER_USER } from '../lib/alert-engine';
 import { createToken } from '../lib/auth';
 import { getCronSecret } from '../lib/api-services';
 import { POST as postAlertCheck } from '../app/api/alerts/check/route';
-import { POST as postCreateAlert, MAX_ALERTS_PER_USER } from '../app/api/alerts/route';
+import { POST as postCreateAlert } from '../app/api/alerts/route';
 import { prisma } from '@goldpulse/database';
 import { GoldPriceItem } from '@goldpulse/types';
 
@@ -379,7 +379,7 @@ describe('Price Alert Engine & Notification Service Tests', () => {
           symbol: 'SJC_1L',
           targetPrice: 90 + idx * 0.1,
           condition: 'ABOVE',
-          isActive: true,
+          isActive: false,
         })),
       });
 

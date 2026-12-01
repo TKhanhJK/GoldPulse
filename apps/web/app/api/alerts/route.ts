@@ -3,9 +3,8 @@ import { prisma } from '@goldpulse/database';
 import { CreateAlertRequest } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
+import { MAX_ALERTS_PER_USER } from '@/lib/alert-engine';
 import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
-
-export const MAX_ALERTS_PER_USER = 20;
 
 /**
  * GET /api/alerts - Lấy danh sách quy tắc cảnh báo của người dùng hiện tại

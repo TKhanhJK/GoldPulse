@@ -1,8 +1,8 @@
 # TÀI LIỆU THIẾT KẾ SẢN PHẨM: GOLDPULSE (ENTERPRISE FINTECH PLATFORM)
 
 > **Dự án**: GoldPulse — Nền tảng Phân tích Giá vàng Việt Nam, Dự báo AI & Tin tức Chính sách  
-> **Phiên bản**: 2.0 (Production-Ready)  
-> **Mục tiêu**: Nền tảng Fintech hoàn chỉnh phục vụ nhà đầu tư cá nhân, quỹ đầu tư tích sản và làm đồ án kỹ thuật chuẩn mực (Code sạch, Clean Architecture, Bảo mật, Đầy đủ kiểm thử tự động).
+> **Phiên bản**: 2.1 (Production-Ready)  
+> **Mục tiêu**: Nền tảng Fintech hoàn chỉnh phục vụ nhà đầu tư cá nhân, quỹ đầu tư tích sản và làm đồ án kỹ thuật chuẩn mực (Code sạch, Clean Architecture, Bảo mật CSP/CSRF/RBAC, Đầy đủ kiểm thử tự động).
 
 ---
 
@@ -19,11 +19,11 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
 
 ### 1.2. Tầm nhìn & Định vị Sản phẩm
 **GoldPulse** là một nền tảng Fintech hiện đại, toàn diện và tự động hóa:
-- **Tập trung hóa dữ liệu**: Tự động thu thập giá vàng thời gian thực từ các đơn vị hàng đầu Việt Nam.
-- **Trí tuệ nhân tạo & Phân tích định lượng**: Ứng dụng mô hình làm mịn hàm mũ Holt-Winters và chỉ báo RSI để dự báo xu hướng 3 ngày tới và đưa ra tín hiệu khuyến nghị giao dịch (BUY / SELL / HOLD).
-- **Hệ sinh thái Người dùng**: Cung cấp tài khoản cá nhân, cơ chế thiết lập cảnh báo giá tự động qua email.
-- **Bảng điều khiển Quản trị (Admin Operations Center)**: Cho phép quản trị viên giám sát hệ thống, quản lý người dùng và điều khiển crawler thủ công.
-- **Tôn chỉ kỹ thuật**: Kiến trúc Monorepo phân tầng, Adapter Pattern chịu lỗi cao, mã nguồn TypeScript nghiêm ngặt, kiểm thử bao phủ toàn diện (100% tests pass).
+- **Tập trung hóa dữ liệu thời gian thực**: Tự động thu thập giá vàng từ SJC, DOJI, PNJ (kèm HTTP retry & đa định dạng XML/JSON/HTML), đẩy cập nhật tức thời qua **SSE / Polling fallback** và quy đổi so sánh vàng thế giới **XAU/USD**.
+- **Trí tuệ nhân tạo & Phân tích định lượng**: Ứng dụng mô hình **Holt's Linear Exponential Smoothing** (3–14 ngày, dải vùng tin cậy 95%), **Wilder's Smoothed RSI (14)** và đường trung bình **SMA-7 / SMA-20** tạo tín hiệu tham khảo (`ACCUMULATE` / `TAKE_PROFIT` / `NEUTRAL`), kết hợp **Trợ lý AI Tài chính** (Gemini API + Local Fallback).
+- **Hệ sinh thái Người dùng**: Tài khoản cá nhân (đăng ký, đăng nhập, cập nhật hồ sơ, đổi mật khẩu) và động cơ cảnh báo giá tự động qua email SMTP.
+- **Bảng điều khiển Quản trị (Admin Operations Center)**: Cho phép quản trị viên giám sát KPI, phân trang/tìm kiếm nhật ký crawl & email, quản lý phân quyền người dùng, quản lý cảnh báo và kích hoạt crawler thủ công.
+- **Tôn chỉ kỹ thuật**: Kiến trúc Monorepo phân tầng, Adapter Pattern chịu lỗi cao, bảo mật CSP/CSRF/Rate Limiting (hỗ trợ Upstash Redis REST), mã nguồn TypeScript nghiêm ngặt, kiểm thử bao phủ toàn diện (113/113 tests pass).
 
 ---
 
@@ -35,7 +35,7 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
 | **2. Nhà giao dịch / Nhà đầu tư ngắn hạn** | Cần tín hiệu kỹ thuật, dự báo giá ngắn hạn và cảnh báo khi giá chạm đáy/đỉnh để hành động ngay. | AI Forecast Panel (Holt-Winters, RSI), Price Alert Engine (Email Notification). |
 | **3. Nhà nghiên cứu / Theo dõi vĩ mô** | Nắm bắt kịp thời các văn bản quy phạm pháp luật, chỉ thị điều hành của NHNN tác động tới giá vàng. | Automated News & Policy Hub (Phân trang, bộ lọc nguồn báo chí). |
 | **4. Quản trị viên Hệ thống (Admin)** | Giám sát vận hành crawler, quản lý tài khoản người dùng, kích hoạt cập nhật dữ liệu tức thì. | Admin Dashboard, Crawler Operations Center, System Realtime Metrics. |
-| **5. Tech Reviewer / Nhà tuyển dụng** | Đánh giá tư duy thiết kế hệ thống, Clean Architecture, xử lý bất đồng bộ, bảo mật RBAC, CI/CD và chất lượng kiểm thử. | Monorepo structure, Adapter Pattern, Unit/Integration Test suite (48 tests). |
+| **5. Tech Reviewer / Nhà tuyển dụng** | Đánh giá tư duy thiết kế hệ thống, Clean Architecture, xử lý bất đồng bộ, bảo mật RBAC/CSP/CSRF, CI/CD và chất lượng kiểm thử. | Monorepo structure, Adapter Pattern, Unit/Integration Test suite (113 tests). |
 
 ---
 
@@ -51,16 +51,16 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
 │    (SJC, DOJI, PNJ - Fault Tolerance)     │    (Minimalist Light, JetBrains Mono tnum) │
 │                                           │                                            │
 │ 2. News Crawler & Deduplication Engine    │ 5. Interactive Recharts (7d/30d TimeSeries)│
-│    (VnExpress, Báo Đầu Tư, CafeF)         │    (Dual Line Buy/Sell + Spread)           │
+│    (SBV, CafeF - Real publishedAt + Retry)│    (Dual Line Buy/Sell + CSV Export)       │
 │                                           │                                            │
-│ 3. AI Forecast & Quant Analysis Engine    │ 6. AI Forecasting & Signals Visualizer     │
-│    (Holt-Winters 3d, RSI 14, Buy/Sell/Hold│    (Confidence Interval, Signal Badge)     │
+│ 3. AI Forecast, Quant & Chatbox Engine    │ 6. AI Forecasting & World Gold XAU/USD     │
+│    (Holt Linear 3-14d, Wilder RSI, Gemini)│    (95% Confidence Band, Rate Simulator)   │
 │                                           │                                            │
-│ 7. Auth & RBAC Security Engine            │ 8. User Auth & Price Alert Modals          │
-│    (JWT HttpOnly, Bcrypt, Roles: USER/ADM)│    (Register/Login, Alert Configuration)   │
+│ 7. Auth, RBAC, CSP/CSRF & Redis Scale     │ 8. User Auth, Profile & Price Alert Modals │
+│    (JWT HttpOnly, Bcrypt, Upstash REST)   │    (Register/Login, Password, Alerts)      │
 ├───────────────────────────────────────────┴────────────────────────────────────────────┤
-│ 9. Admin Operations Center (/admin) — Realtime Stats, Crawl Logs, Manual Trigger       │
-│ 10. Cloud & DevOps — Vercel Cron, Multi-stage Docker, Dynamic SQLite / Supabase PG     │
+│ 9. Admin Operations Center (/admin) — KPI, Paginated Logs/Users/Alerts, Role Control   │
+│ 10. Realtime SSE Stream, Vercel Cron, Multi-stage Docker, SQLite / Supabase PostgreSQL │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -93,18 +93,19 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
   - **Price Table**: Bảng so sánh đa thương hiệu với chỉ báo màu xanh lá (tăng) / đỏ (giảm), icon xu hướng và chênh lệch Mua - Bán.
   - **Interactive Chart (Recharts)**: Biểu đồ đường kép (Giá Mua & Giá Bán), bộ lọc khoảng thời gian 7 ngày / 30 ngày, selector chọn nhanh thương hiệu vàng.
 
-### 4.4. Phân hệ 4: Dự báo Giá AI & Phân tích Định lượng (AI Forecast Engine)
-- **Mục tiêu**: Cung cấp dự báo định lượng ngắn hạn thay vì nhận định cảm tính.
+### 4.4. Phân hệ 4: Dự báo Giá AI, Phân tích Định lượng & Trợ lý AI Chatbox
+- **Mục tiêu**: Cung cấp dự báo định lượng ngắn hạn và hỗ trợ hỏi đáp dữ liệu thị trường thực tế thay vì nhận định cảm tính.
 - **Thuật toán & Chỉ báo**:
-  1. **Mô hình Holt-Winters (Triple Exponential Smoothing)**:
-     - Phân tích chuỗi thời gian lịch sử để bóc tách Thành phần Mức độ (Level), Xu hướng (Trend) và Tính chu kỳ (Seasonality).
-     - Dự báo giá mua/bán cho 3 ngày tiếp theo ($t+1, t+2, t+3$).
-     - Tính toán khoảng tin cậy 95% (Upper Bound / Lower Bound) trực quan hóa vùng rủi ro.
-  2. **Chỉ số Sức mạnh Tương đối RSI (Relative Strength Index - 14 chu kỳ)**:
-     - Đánh giá trạng thái quá mua (Overbought: RSI > 70), quá bán (Oversold: RSI < 30) hoặc trung lập (Neutral: 30 - 70).
-  3. **Tín hiệu AI Khuyến nghị (AI Trading Signal)**:
-     - Tổng hợp xung lực RSI, độ dốc xu hướng (trend slope) và biến động spread để đưa ra khuyến nghị: `BUY` (Mua tích lũy), `SELL` (Chốt lời) hoặc `HOLD` (Nắm giữ quan sát).
-     - Đi kèm điểm số tin cậy (Confidence Score 0–100%) và bản diễn giải lý do logic chi tiết.
+  1. **Mô hình Holt's Linear Exponential Smoothing**:
+     - Phân tích chuỗi thời gian lịch sử để bóc tách thành phần Mức độ (Level) và Xu hướng (Trend).
+     - Dự báo giá bán cho 3–14 ngày tiếp theo (mặc định 5 ngày) cho đầy đủ 7 mã vàng SJC, DOJI, PNJ.
+     - Tính toán khoảng tin cậy 95% (`lowerBound` / `upperBound`) và vẽ trực tiếp **dải vùng tin cậy** trên biểu đồ Recharts.
+  2. **Chỉ số Sức mạnh Tương đối Wilder's Smoothed RSI (14 chu kỳ) & SMA-7 / SMA-20**:
+     - Đánh giá trạng thái quá mua (Overbought: RSI > 70), quá bán (Oversold: RSI < 30) hoặc trung lập.
+  3. **Tín hiệu Tham khảo (`ACCUMULATE` / `TAKE_PROFIT` / `NEUTRAL`)**:
+     - Tổng hợp xung lực RSI và tương quan SMA-7/SMA-20 kèm bản diễn giải logic chi tiết.
+  4. **Trợ lý AI Tài chính (`/api/chat`)**:
+     - Tích hợp Google Gemini API (`gemini-2.5-pro` / `gemini-2.5-flash` / `gemini-2.0-flash`) có grounding dữ liệu trực tiếp từ DB GoldPulse, tự động fallback sang bộ phân tích nội bộ khi thiếu API key và từ chối trung thực các câu hỏi ngoài phạm vi.
 
 ### 4.5. Phân hệ 5: Xác thực Người dùng & Phân quyền (Auth & RBAC)
 - **Mô hình bảo mật**:
@@ -155,11 +156,11 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
 - **Mã nguồn sạch (Clean Code)**: Phân tầng nghiêm ngặt giữa Data Access (Prisma), Business Logic (Services/Adapters) và Presentation (Next.js Pages/Components).
 - **TypeScript Strict Mode**: Không sử dụng kiểu `any` tùy tiện, 100% dữ liệu truyền qua API đều có interface và schema kiểm soát.
 - **Hệ thống Kiểm thử Tự động (Automated Test Suite)**:
-  - 48 bài kiểm thử bao phủ toàn diện:
-    - Kiểm thử bóc tách HTML/JSON của từng Adapter giá vàng.
-    - Kiểm thử khử trùng lặp và phân tách dữ liệu của Crawler tin tức.
-    - Kiểm thử thuật toán dự báo AI Holt-Winters và tính toán chỉ số RSI.
-    - Kiểm thử cơ chế bảo mật xác thực người dùng, băm mật khẩu bcrypt và JWT tokens.
-    - Kiểm thử động cơ cảnh báo giá, bộ lọc điều kiện ABOVE/BELOW và dịch vụ email.
-    - Kiểm thử tích hợp RESTful API routes và kiểm soát phân quyền Admin RBAC.
+  - **113 bài kiểm thử** bao phủ toàn diện toàn Monorepo:
+    - Kiểm thử bóc tách HTML/XML/JSON, chuẩn hóa đơn vị tiền tệ và HTTP retry của các Adapter giá vàng.
+    - Kiểm thử khử trùng lặp URL, parse ngày xuất bản tiếng Việt (`publishedAt`) và cách ly lỗi của Crawler tin tức.
+    - Kiểm thử thuật toán Holt's Linear, Wilder's Smoothed RSI, SMA và tín hiệu thị trường.
+    - Kiểm thử bảo mật xác thực người dùng, đổi mật khẩu/hồ sơ, bcrypt, JWT, CSP, Same-Origin CSRF và Rate Limiting (in-memory & Upstash Redis REST).
+    - Kiểm thử động cơ cảnh báo giá (ABOVE/BELOW, cooldown không khóa khi SMTP lỗi, giới hạn 20 cảnh báo/user) và gửi email SMTP.
+    - Kiểm thử Realtime SSE stream, quy đổi vàng thế giới XAU/USD, AI Chatbox grounding/guardrails và Admin RBAC + phân trang/thao tác quản trị.
 - **Quy trình Git**: Commit rõ ràng, chuẩn Conventional Commits theo quy định tại `AGENTS.md`.

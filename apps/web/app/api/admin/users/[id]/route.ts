@@ -13,7 +13,13 @@ export async function PATCH(
   if (csrfError) return csrfError;
 
   const auth = await verifyAdminRequest(request);
-  if (auth.errorResponse || !auth.user) return auth.errorResponse;
+  if (auth.errorResponse) return auth.errorResponse;
+  if (!auth.user) {
+    return NextResponse.json(
+      { success: false, error: 'Yêu cầu đăng nhập tài khoản Quản trị viên' },
+      { status: 401 }
+    );
+  }
 
   try {
     const { id } = await context.params;

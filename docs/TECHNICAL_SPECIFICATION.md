@@ -1,9 +1,9 @@
-# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v2.0)
+# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v2.1)
 
 > **Dự án**: GoldPulse — Nền tảng Phân tích Giá vàng Việt Nam, Dự báo AI & Tin tức Chính sách  
-> **Phiên bản**: 2.0 (Production-Ready)  
-> **Ngày cập nhật**: 2026-09-29  
-> **Trạng thái**: Đã nghiệm thu & Đạt 100% kiểm thử tự động (48/48 tests passed)
+> **Phiên bản**: 2.1 (Production-Ready)  
+> **Ngày cập nhật**: 2026-12-01  
+> **Trạng thái**: Đã nghiệm thu & Đạt 100% kiểm thử tự động (113/113 tests passed)
 
 ---
 

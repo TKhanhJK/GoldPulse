@@ -123,7 +123,6 @@ async function main() {
   // Thêm phiên giá hiện tại (cách 10 phút)
   const latestNow = new Date(now.getTime() - 10 * 60 * 1000);
   for (const item of symbols) {
-    const delta = 0.5; // Tăng 0.5 triệu VNĐ
     const buy = item.baseBuy + 0.8;
     const spread = item.symbol.includes('NHAN') ? 1.4 : 2.0;
     const sell = buy + spread;
@@ -171,12 +170,14 @@ async function main() {
   });
   console.log('-> Đã seed 4 nhật ký CrawlLog mẫu.');
 
-  // 5. Seed Tài khoản Quản trị viên (ADMIN) và Người dùng tiêu biểu
-  const adminPasswordHash = '$2b$10$rJHSy0MOKD3RDWWPCjlxdeMfnWTPA3Gj29zYerUj39e4hvQKLYDCK'; // AdminPassword2026@
-  const adminUser = await prisma.user.create({
+  // 5. Seed Tài khoản Quản trị viên (ADMIN) và Người dùng tiêu biểu (chỉ dùng cho môi trường dev)
+  const defaultSeedPasswordHash =
+    process.env.SEED_DEFAULT_PASSWORD_HASH?.trim() ||
+    '$2b$10$rJHSy0MOKD3RDWWPCjlxdeMfnWTPA3Gj29zYerUj39e4hvQKLYDCK';
+  await prisma.user.create({
     data: {
       email: 'admin@goldpulse.vn',
-      passwordHash: adminPasswordHash,
+      passwordHash: defaultSeedPasswordHash,
       name: 'GoldPulse System Admin',
       role: 'ADMIN',
     },
@@ -185,7 +186,7 @@ async function main() {
   const normalUser = await prisma.user.create({
     data: {
       email: 'investor@goldpulse.vn',
-      passwordHash: adminPasswordHash,
+      passwordHash: defaultSeedPasswordHash,
       name: 'Nguyễn Hoàng Long',
       role: 'USER',
     },
