@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { UserSession, GoldPriceItem } from '@goldpulse/types';
 import { 
   Bell, 
@@ -62,25 +62,35 @@ export function PriceAlertModal({
   const [condition, setCondition] = useState<'ABOVE' | 'BELOW'>('ABOVE');
   const [targetPrice, setTargetPrice] = useState<string>('');
 
-  // Cập nhật selectedSymbol và targetPrice gợi ý khi modal mở hoặc defaultSymbol thay đổi
+  // Cập nhật selectedSymbol khi modal mở hoặc defaultSymbol thay đổi
   useEffect(() => {
-    if (defaultSymbol) {
+    if (isOpen && defaultSymbol) {
       setSelectedSymbol(defaultSymbol);
     }
-  }, [defaultSymbol]);
+  }, [isOpen, defaultSymbol]);
 
   const currentItem = latestPrices.find(p => p.symbol === selectedSymbol) || latestPrices[0];
 
+  // Gợi ý mức giá mục tiêu tự động mỗi khi đổi loại vàng, điều kiện hoặc mở lại modal
   useEffect(() => {
-    if (currentItem && !targetPrice) {
-      // Gợi ý giá làm tròn
+    if (isOpen && currentItem) {
       const base = condition === 'ABOVE' ? currentItem.sellPrice + 0.5 : currentItem.buyPrice - 0.5;
       setTargetPrice((Math.round(base * 10) / 10).toString());
     }
-  }, [currentItem, condition]);
+  }, [isOpen, selectedSymbol, condition, currentItem]);
+
+  // Hỗ trợ đóng modal bằng phím Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   // Tải danh sách alerts khi user đã đăng nhập
-  const fetchAlerts = async () => {
+  const fetchAlerts = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     setError(null);
@@ -97,13 +107,13 @@ export function PriceAlertModal({
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     if (isOpen && user) {
       fetchAlerts();
     }
-  }, [isOpen, user]);
+  }, [isOpen, user, fetchAlerts]);
 
   if (!isOpen) return null;
 
@@ -184,7 +194,10 @@ export function PriceAlertModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+      onClick={onClose}
+    >
       <div 
         className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -455,7 +468,7 @@ export function PriceAlertModal({
 
         {/* Footer */}
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-          <span>Hệ thống tự động kiểm tra mỗi 15 phút hoặc khi có đợt cập nhật giá mới.</span>
+          <span>Hệ thống tự động kiểm tra định kỳ mỗi giờ hoặc ngay khi có đợt cập nhật giá mới.</span>
           <button
             type="button"
             onClick={onClose}

@@ -1,3 +1,5 @@
+import nodemailer from 'nodemailer';
+
 export interface SendAlertEmailParams {
   email: string;
   name?: string | null;
@@ -15,6 +17,15 @@ export interface EmailDispatchResult {
   recipient: string;
   simulated: boolean;
   error?: string;
+}
+
+export interface MailTransporterLike {
+  sendMail(options: {
+    from: string;
+    to: string;
+    subject: string;
+    html: string;
+  }): Promise<{ messageId?: string }>;
 }
 
 /**
@@ -125,23 +136,50 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
 
 /**
  * Gửi email cảnh báo giá
- * Tự động chuyển đổi giữa SMTP thực tế (nếu cấu hình) và Simulation Logger (môi trường dev/test)
+ * Tự động chuyển đổi giữa SMTP thực tế qua Nodemailer (nếu cấu hình) và Simulation Logger (môi trường dev/test)
  */
-export async function sendPriceAlertEmail(params: SendAlertEmailParams): Promise<EmailDispatchResult> {
+export async function sendPriceAlertEmail(
+  params: SendAlertEmailParams,
+  customTransporter?: MailTransporterLike
+): Promise<EmailDispatchResult> {
   const html = generateAlertEmailHtml(params);
-  const messageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  const fallbackMessageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  const conditionLabel = params.condition === 'ABOVE' ? 'vượt trên' : 'rơi dưới';
+  const subject = `[GoldPulse] Cảnh báo giá ${params.symbolName || params.symbol} ${conditionLabel} ${params.targetPrice} tr/lượng`;
 
-  // Kiểm tra nếu có cấu hình SMTP thực tế
-  const smtpHost = process.env.SMTP_HOST;
-  if (smtpHost && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  // Kiểm tra nếu có cấu hình SMTP thực tế hoặc transporter được inject
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+
+  if (customTransporter || (smtpHost && smtpUser && smtpPass)) {
     try {
-      // Có thể dùng nodemailer nếu người dùng cấu hình
-      // Để dự án độc lập, an toàn và chạy ngay lập tức mà không phụ thuộc hạ tầng mạng bên ngoài:
-      console.log(`[SMTP EMAIL DISPATCH] Đang gửi email tới ${params.email} qua ${smtpHost}...`);
-      // Simulating success when real SMTP configured or in development
+      const smtpPort = Number.parseInt(process.env.SMTP_PORT || '587', 10) || 587;
+      const smtpSecure = process.env.SMTP_SECURE === 'true' || smtpPort === 465;
+      const fromAddress = process.env.SMTP_FROM?.trim() || `GoldPulse Alerts <${smtpUser || 'alerts@goldpulse.vn'}>`;
+
+      const transporter: MailTransporterLike =
+        customTransporter ||
+        nodemailer.createTransport({
+          host: smtpHost,
+          port: smtpPort,
+          secure: smtpSecure,
+          auth: {
+            user: smtpUser,
+            pass: smtpPass,
+          },
+        });
+
+      const info = await transporter.sendMail({
+        from: fromAddress,
+        to: params.email,
+        subject,
+        html,
+      });
+
       return {
         success: true,
-        messageId,
+        messageId: info.messageId || fallbackMessageId,
         recipient: params.email,
         simulated: false,
       };
@@ -149,21 +187,21 @@ export async function sendPriceAlertEmail(params: SendAlertEmailParams): Promise
       console.error(`[SMTP ERROR] Lỗi khi gửi email tới ${params.email}:`, err);
       return {
         success: false,
-        messageId,
+        messageId: fallbackMessageId,
         recipient: params.email,
         simulated: false,
-        error: (err as Error).message || 'Gửi email thất bại',
+        error: err instanceof Error ? err.message : 'Gửi email thất bại',
       };
     }
   }
 
-  // Chế độ mô phỏng Fintech Email Dispatcher
+  // Chế độ mô phỏng Fintech Email Dispatcher (khi chưa cấu hình SMTP)
   console.log(`[FINTECH EMAIL SIMULATOR] Đã gửi thông báo cảnh báo giá thành công tới ${params.email}:`);
   console.log(` -> Mã: ${params.symbol} | Mục tiêu: ${params.targetPrice} | Hiện tại: ${params.currentPrice} | ĐK: ${params.condition}`);
 
   return {
     success: true,
-    messageId,
+    messageId: fallbackMessageId,
     recipient: params.email,
     simulated: true,
   };

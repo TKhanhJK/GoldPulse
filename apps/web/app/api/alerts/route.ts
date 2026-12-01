@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { CreateAlertRequest } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
+import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
 
 /**
  * GET /api/alerts - Lấy danh sách quy tắc cảnh báo của người dùng hiện tại
@@ -72,16 +73,24 @@ export async function POST(request: Request) {
     const body: CreateAlertRequest = await request.json();
     const { symbol, targetPrice, condition } = body;
 
-    if (!symbol || !targetPrice || !condition) {
+    if (!symbol || targetPrice === undefined || targetPrice === null || !condition) {
       return NextResponse.json(
         { success: false, error: 'Vui lòng cung cấp đầy đủ: symbol, targetPrice, condition' },
         { status: 400 }
       );
     }
 
-    if (targetPrice <= 0) {
+    if (!isValidGoldSymbol(symbol)) {
       return NextResponse.json(
-        { success: false, error: 'Mức giá mục tiêu phải lớn hơn 0' },
+        { success: false, error: 'Mã sản phẩm vàng (symbol) không hợp lệ' },
+        { status: 400 }
+      );
+    }
+
+    const validatedPrice = parseTargetPrice(targetPrice);
+    if (validatedPrice === null) {
+      return NextResponse.json(
+        { success: false, error: 'Mức giá mục tiêu phải là số hợp lệ lớn hơn 0' },
         { status: 400 }
       );
     }
@@ -96,8 +105,8 @@ export async function POST(request: Request) {
     const alert = await prisma.priceAlert.create({
       data: {
         userId: user.id,
-        symbol,
-        targetPrice: Number(targetPrice),
+        symbol: symbol.trim(),
+        targetPrice: validatedPrice,
         condition,
         channel: 'EMAIL',
         isActive: true,
@@ -201,6 +210,13 @@ export async function PATCH(request: Request) {
 
     const body = await request.json();
     const { isActive } = body;
+
+    if (typeof isActive !== 'boolean') {
+      return NextResponse.json(
+        { success: false, error: 'Trường isActive phải là giá trị boolean (true/false)' },
+        { status: 400 }
+      );
+    }
 
     const alert = await prisma.priceAlert.findUnique({
       where: { id },

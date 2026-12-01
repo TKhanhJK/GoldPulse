@@ -2,14 +2,15 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { RegisterRequest, AuthResponse } from '@goldpulse/types';
 import { hashPassword, createToken, AUTH_COOKIE_NAME, getAuthCookieOptions } from '@/lib/auth';
+import { isValidEmail } from '@/lib/validators';
 
 export async function POST(request: Request) {
   try {
     const body: RegisterRequest = await request.json();
     const { email, password, name } = body;
 
-    // 1. Kiểm tra validation cơ bản
-    if (!email || !email.includes('@')) {
+    // 1. Kiểm tra validation chặt chẽ
+    if (!isValidEmail(email)) {
       return NextResponse.json<AuthResponse>(
         { success: false, error: 'Địa chỉ email không hợp lệ' },
         { status: 400 }

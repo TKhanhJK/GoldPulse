@@ -17,12 +17,26 @@ import {
   Brain,
   Sparkles,
   TrendingUp,
-  AlertTriangle,
   Info,
   Loader2,
   Sliders,
   CheckCircle2,
 } from 'lucide-react';
+
+interface ForecastChartDatum {
+  date: string;
+  actualPrice: number | null;
+  forecastPrice: number | null;
+  lowerBound: number | null;
+  upperBound: number | null;
+  type: 'historical' | 'forecast';
+}
+
+interface ForecastTooltipProps {
+  active?: boolean;
+  payload?: Array<{ payload: ForecastChartDatum }>;
+  label?: string;
+}
 
 const FORECAST_SYMBOLS = [
   { symbol: 'SJC_1L', label: 'Vàng miếng SJC 1L - 10L' },
@@ -64,7 +78,7 @@ export function AiForecastPanel() {
   const chartData = React.useMemo(() => {
     if (!forecastData) return [];
 
-    const result: any[] = [];
+    const result: ForecastChartDatum[] = [];
     const hist = forecastData.historicalPoints.slice(-14); // 14 ngày gần nhất để biểu đồ cân đối
 
     hist.forEach((p, idx) => {
@@ -115,11 +129,12 @@ export function AiForecastPanel() {
     }
   };
 
-  const CustomForecastTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
+  const CustomForecastTooltip = ({ active, payload, label }: ForecastTooltipProps) => {
+    if (active && payload && payload.length && label) {
       const date = new Date(label);
       const formattedDate = `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
       const item = payload[0]?.payload;
+      if (!item) return null;
 
       return (
         <div className="bg-white border border-slate-200 p-3 rounded-xl shadow-lg text-xs space-y-1.5 font-sans">
@@ -132,17 +147,17 @@ export function AiForecastPanel() {
                   : 'bg-slate-100 text-slate-700'
               }`}
             >
-              {item.type === 'forecast' ? 'Dự Báo AI' : 'Thực Tế'}
+              {item.type === 'forecast' ? 'Dự Báo Định Lượng' : 'Thực Tế'}
             </span>
           </div>
 
-          {item.actualPrice && (
+          {item.actualPrice !== null && (
             <p className="font-mono text-slate-800">
               Giá thực tế: <strong>{item.actualPrice.toFixed(2)}</strong> tr/lượng
             </p>
           )}
 
-          {item.type === 'forecast' && (
+          {item.type === 'forecast' && item.forecastPrice !== null && (
             <>
               <p className="font-mono text-purple-700 font-bold">
                 Kỳ vọng: <strong>{item.forecastPrice.toFixed(2)}</strong> tr/lượng
@@ -173,11 +188,11 @@ export function AiForecastPanel() {
               </h2>
               <span className="inline-flex items-center text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
                 <Sparkles className="w-3 h-3 mr-1" />
-                Machine Learning
+                Quantitative Model
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Ứng dụng mô hình chuỗi thời gian Holt-Winters kết hợp chỉ báo kỹ thuật RSI & SMA để dự đoán giá 3–7 ngày tới
+              Ứng dụng mô hình chuỗi thời gian Holt&apos;s Linear Exponential Smoothing kết hợp chỉ báo kỹ thuật RSI &amp; SMA dự đoán xu hướng 3–7 ngày tới
             </p>
           </div>
         </div>
@@ -307,7 +322,7 @@ export function AiForecastPanel() {
         {loading && (
           <div className="absolute inset-0 bg-white/70 backdrop-blur-2xs z-10 flex flex-col items-center justify-center text-slate-500 text-xs">
             <Loader2 className="w-6 h-6 animate-spin text-purple-600 mb-2" />
-            <span>AI đang tính toán chuỗi phân tích Holt-Winters...</span>
+            <span>Đang tính toán chuỗi phân tích Holt&apos;s Linear...</span>
           </div>
         )}
 
@@ -347,9 +362,9 @@ export function AiForecastPanel() {
               dot={{ r: 3, fill: '#D97706', strokeWidth: 0 }}
               connectNulls={false}
             />
-            {/* Đường Dự Báo AI Tương Lai (Nét đứt màu tím) */}
+            {/* Đường Dự Báo Tương Lai (Nét đứt màu tím) */}
             <Line
-              name="Dự báo AI (Holt-Winters)"
+              name="Dự báo (Holt Linear)"
               type="monotone"
               dataKey="forecastPrice"
               stroke="#8B5CF6"
@@ -365,11 +380,11 @@ export function AiForecastPanel() {
 
       <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">
         <span className="flex items-center">
-          <Info className="w-3.5 h-3.5 mr-1 text-slate-400" />
-          Mô hình Holt-Winters đánh giá xu hướng giá thực nghiệm. Độ tin cậy tính toán theo mức sai số chuẩn 95%.
+          <Info className="w-3.5 h-3.5 mr-1 text-slate-400 shrink-0" />
+          Mô hình định lượng Holt&apos;s Linear Exponential Smoothing (khoảng tin cậy 95%). Chỉ mang tính tham khảo, không phải lời khuyên đầu tư.
         </span>
-        <span className="font-mono text-purple-700 font-semibold">
-          AI Confidence: 95%
+        <span className="font-mono text-purple-700 font-semibold shrink-0">
+          Confidence: 95%
         </span>
       </div>
     </div>

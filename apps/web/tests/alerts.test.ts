@@ -260,5 +260,53 @@ describe('Price Alert Engine & Notification Service Tests', () => {
       await prisma.user.delete({ where: { id: adminUser.id } });
     }
   });
+
+  it('8. P1 SMTP Dispatch: Gửi email qua Nodemailer transporter thật (injected mock) và xử lý lỗi SMTP', async () => {
+    let sentPayload: { from: string; to: string; subject: string; html: string } | null = null;
+
+    const okResult = await sendPriceAlertEmail(
+      {
+        email: 'smtp-user@goldpulse.vn',
+        name: 'Nhà đầu tư SMTP',
+        symbol: 'SJC_1L',
+        symbolName: 'Vàng miếng SJC 1L',
+        condition: 'ABOVE',
+        targetPrice: 90.0,
+        currentPrice: 90.5,
+      },
+      {
+        sendMail: async (opts) => {
+          sentPayload = opts;
+          return { messageId: '<smtp-msg-001@goldpulse.vn>' };
+        },
+      }
+    );
+
+    expect(okResult.success).toBe(true);
+    expect(okResult.simulated).toBe(false);
+    expect(okResult.messageId).toBe('<smtp-msg-001@goldpulse.vn>');
+    expect(sentPayload).not.toBeNull();
+    expect(sentPayload!.to).toBe('smtp-user@goldpulse.vn');
+    expect(sentPayload!.subject).toContain('Vàng miếng SJC 1L');
+
+    const failResult = await sendPriceAlertEmail(
+      {
+        email: 'smtp-fail@goldpulse.vn',
+        symbol: 'DOJI_HN',
+        condition: 'BELOW',
+        targetPrice: 85.0,
+        currentPrice: 84.5,
+      },
+      {
+        sendMail: async () => {
+          throw new Error('SMTP 535 Authentication failed');
+        },
+      }
+    );
+
+    expect(failResult.success).toBe(false);
+    expect(failResult.simulated).toBe(false);
+    expect(failResult.error).toContain('SMTP 535');
+  });
 });
 

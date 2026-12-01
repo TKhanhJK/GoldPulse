@@ -1,7 +1,6 @@
 import { prisma } from '@goldpulse/database';
 import {
   ForecastPoint,
-  TechnicalIndicators,
   PriceForecastResponse,
   PriceHistoryPoint,
 } from '@goldpulse/types';
@@ -123,26 +122,34 @@ export function generateTechnicalSignal(
 ): { signal: 'ACCUMULATE' | 'TAKE_PROFIT' | 'NEUTRAL'; reason: string; volatility: number } {
   const diffPercent = sma20 > 0 ? ((sma7 - sma20) / sma20) * 100 : 0;
   const volatility = Math.round(Math.abs(diffPercent) * 100) / 100;
+  const smaRelation =
+    sma7 >= sma20
+      ? `Đường ngắn hạn SMA-7 (${sma7}) đang nằm trên đường trung hạn SMA-20 (${sma20}).`
+      : `Đường ngắn hạn SMA-7 (${sma7}) đang nằm dưới đường trung hạn SMA-20 (${sma20}).`;
 
   if (rsi < 38 || (currentPrice < sma20 && sma7 > sma20)) {
     return {
       signal: 'ACCUMULATE',
-      reason: `Chỉ số RSI ở mức ${rsi} (vùng tích lũy an toàn). Đường ngắn hạn SMA-7 (${sma7}) đang giữ vững trên ngưỡng hỗ trợ SMA-20 (${sma20}). Thích hợp mua tích sản dài hạn.`,
+      reason: `Chỉ số RSI ở mức ${rsi} (${rsi < 38 ? 'vùng quá bán / chiết khấu' : 'vùng tích lũy'}). ${smaRelation} Có thể cân nhắc theo dõi điểm mua tích sản theo từng phần.`,
       volatility,
     };
   }
 
   if (rsi > 68 || (currentPrice > sma7 * 1.02 && sma7 > sma20)) {
+    const priceRelation =
+      currentPrice >= sma20
+        ? `Giá hiện tại (${currentPrice}) đang neo cao hơn SMA-20 (${sma20}).`
+        : `Giá hiện tại (${currentPrice}) đang tiến sát vùng kháng cự ngắn hạn.`;
     return {
       signal: 'TAKE_PROFIT',
-      reason: `Chỉ số RSI đạt ${rsi} (tiệm cận vùng quá mua). Giá vàng đang neo cao hơn đường trung bình SMA-20. Khuyến nghị cân nhắc hiện thực hóa lợi nhuận một phần.`,
+      reason: `Chỉ số RSI đạt ${rsi} (${rsi > 68 ? 'tiệm cận vùng quá mua' : 'đà tăng dốc'}). ${priceRelation} Khuyến nghị quản trị rủi ro và cân nhắc hiện thực hóa lợi nhuận một phần.`,
       volatility,
     };
   }
 
   return {
     signal: 'NEUTRAL',
-    reason: `RSI duy trì ở mức cân bằng ${rsi}. Chênh lệch giữa SMA-7 (${sma7}) và SMA-20 (${sma20}) ổn định. Thị trường đang trong pha tích lũy đi ngang, khuyến nghị tiếp tục quan sát.`,
+    reason: `RSI duy trì ở mức cân bằng ${rsi}. ${smaRelation} Thị trường đang dao động ổn định, khuyến nghị tiếp tục quan sát.`,
     volatility,
   };
 }
@@ -154,7 +161,7 @@ export async function getForecastData(
   symbol = 'SJC_1L',
   days = 5
 ): Promise<PriceForecastResponse> {
-  const safeDays = Math.max(3, Math.min(14, days));
+  const safeDays = Number.isFinite(days) ? Math.max(3, Math.min(14, Math.floor(days))) : 5;
 
   // Lấy dữ liệu 30 ngày qua
   const startDate = new Date();

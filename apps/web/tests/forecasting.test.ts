@@ -62,10 +62,15 @@ describe('AI Price Forecasting & Technical Indicators Tests', () => {
   });
 
   describe('4. AI Signal Generation', () => {
-    it('nên phát tín hiệu ACCUMULATE khi RSI thấp', () => {
-      const signal = generateTechnicalSignal(30, 88.0, 87.5, 87.0);
-      expect(signal.signal).toBe('ACCUMULATE');
-      expect(signal.reason).toContain('RSI');
+    it('nên phát tín hiệu ACCUMULATE khi RSI thấp và giải thích đúng vị thế SMA-7 so với SMA-20', () => {
+      const signalAbove = generateTechnicalSignal(30, 88.0, 87.5, 87.0);
+      expect(signalAbove.signal).toBe('ACCUMULATE');
+      expect(signalAbove.reason).toContain('RSI');
+      expect(signalAbove.reason).toContain('nằm trên');
+
+      const signalBelow = generateTechnicalSignal(28, 86.0, 88.5, 85.5);
+      expect(signalBelow.signal).toBe('ACCUMULATE');
+      expect(signalBelow.reason).toContain('nằm dưới');
     });
 
     it('nên phát tín hiệu TAKE_PROFIT khi RSI quá cao', () => {

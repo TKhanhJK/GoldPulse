@@ -1,15 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getForecastData } from '@/lib/forecasting-engine';
+import { isValidGoldSymbol, parsePositiveIntParam } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const symbol = searchParams.get('symbol') || 'SJC_1L';
-    const days = parseInt(searchParams.get('days') || '5', 10);
+    const symbol = (searchParams.get('symbol') || 'SJC_1L').trim();
 
-    const forecastResponse = await getForecastData(symbol, days);
+    if (!isValidGoldSymbol(symbol)) {
+      return NextResponse.json(
+        { success: false, error: 'Tham số "symbol" không hợp lệ' },
+        { status: 400 }
+      );
+    }
+
+    const daysParsed = parsePositiveIntParam(searchParams.get('days'), 5, {
+      min: 3,
+      max: 14,
+      fieldName: 'days',
+    });
+
+    if (!daysParsed.ok) {
+      return NextResponse.json(
+        { success: false, error: daysParsed.error },
+        { status: 400 }
+      );
+    }
+
+    const forecastResponse = await getForecastData(symbol, daysParsed.value);
     return NextResponse.json(forecastResponse);
   } catch (error) {
     console.error('Lỗi khi tính toán dự báo giá vàng:', error);

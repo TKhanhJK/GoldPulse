@@ -1,15 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getNewsData } from '@/lib/api-services';
+import { parsePositiveIntParam } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '6', 10);
+    const pageParsed = parsePositiveIntParam(searchParams.get('page'), 1, {
+      min: 1,
+      fieldName: 'page',
+    });
+    if (!pageParsed.ok) {
+      return NextResponse.json(
+        { success: false, error: pageParsed.error },
+        { status: 400 }
+      );
+    }
 
-    const data = await getNewsData(page, limit);
+    const limitParsed = parsePositiveIntParam(searchParams.get('limit'), 6, {
+      min: 1,
+      max: 50,
+      fieldName: 'limit',
+    });
+    if (!limitParsed.ok) {
+      return NextResponse.json(
+        { success: false, error: limitParsed.error },
+        { status: 400 }
+      );
+    }
+
+    const data = await getNewsData(pageParsed.value, limitParsed.value);
     return NextResponse.json(data);
   } catch (error) {
     console.error('Lỗi khi truy vấn tin tức chính sách:', error);

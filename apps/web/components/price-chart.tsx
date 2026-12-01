@@ -19,6 +19,18 @@ interface PriceChartProps {
   initialRange?: '7d' | '30d';
 }
 
+interface ChartTooltipEntry {
+  name?: string;
+  value?: number;
+  color?: string;
+}
+
+interface CustomPriceTooltipProps {
+  active?: boolean;
+  payload?: ChartTooltipEntry[];
+  label?: string;
+}
+
 const AVAILABLE_SYMBOLS = [
   { symbol: 'SJC_1L', label: 'Vàng miếng SJC 1L - 10L' },
   { symbol: 'SJC_NHAN', label: 'Vàng nhẫn SJC 99,99%' },
@@ -72,15 +84,15 @@ export function PriceChart({
   };
 
   // Tooltip tùy biến nền sáng tinh tế
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
+  const CustomTooltip = ({ active, payload, label }: CustomPriceTooltipProps) => {
+    if (active && payload && payload.length && label) {
       const date = new Date(label);
       const formattedDate = `${date.getDate()}/${date.getMonth() + 1}/${date.getFullYear()}`;
 
       return (
         <div className="bg-white border border-slate-200 p-3 rounded-xl shadow-lg text-xs space-y-1.5">
           <p className="text-slate-500 font-semibold">{formattedDate}</p>
-          {payload.map((entry: any, index: number) => (
+          {payload.map((entry, index) => (
             <p key={`tooltip-${index}`} style={{ color: entry.color }} className="font-mono font-bold">
               {entry.name}: {entry.value?.toFixed(2)} triệu/lượng
             </p>

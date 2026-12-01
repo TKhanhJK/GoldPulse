@@ -14,6 +14,9 @@ export function NewsHub({ initialNews }: NewsHubProps) {
   const [currentPage, setCurrentPage] = useState<number>(initialNews?.pagination.page || 1);
   const [loading, setLoading] = useState(false);
 
+  const initialPage = initialNews?.pagination.page;
+  const hasInitialNews = Boolean(initialNews);
+
   useEffect(() => {
     let isMounted = true;
     async function fetchNews() {
@@ -31,14 +34,14 @@ export function NewsHub({ initialNews }: NewsHubProps) {
       }
     }
 
-    if (currentPage !== initialNews?.pagination.page || !newsData) {
+    if (currentPage !== initialPage || !hasInitialNews) {
       fetchNews();
     }
 
     return () => {
       isMounted = false;
     };
-  }, [currentPage]);
+  }, [currentPage, initialPage, hasInitialNews]);
 
   const items = newsData?.data || [];
   const pagination = newsData?.pagination || {

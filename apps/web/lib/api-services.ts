@@ -182,8 +182,8 @@ export async function getPriceHistoryData(symbol: string, range: '7d' | '30d' = 
  * Lấy danh sách tin tức chính sách có phân trang
  */
 export async function getNewsData(page = 1, limit = 6): Promise<NewsPaginationResponse> {
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.max(1, Math.min(50, limit));
+  const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.floor(limit))) : 6;
   const skip = (safePage - 1) * safeLimit;
 
   const [totalItems, items] = await Promise.all([
