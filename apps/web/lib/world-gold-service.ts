@@ -6,6 +6,7 @@ export const TROY_OZ_PER_TAEL = 37.5 / 31.1034768;
 const DEFAULT_REFERENCE_XAU_USD = 2700;
 const DEFAULT_REFERENCE_USD_VND = 25400;
 const CACHE_TTL_MS = 5 * 60 * 1000; // Cache 5 phút
+const MIN_FRESH_COOLDOWN_MS = 30 * 1000; // Giới hạn làm mới thủ công tối thiểu 30 giây/lần
 
 interface CachedMarketQuote {
   xauUsdPrice: number;
@@ -70,12 +71,13 @@ async function defaultJsonFetcher(url: string, timeoutMs: number): Promise<Recor
  */
 export async function fetchWorldGoldSnapshot(
   sjcSellPrice: number,
-  options?: { fetcher?: JsonFetcher; bypassCache?: boolean; now?: number }
+  options?: { fetcher?: JsonFetcher; bypassCache?: boolean; preferFresh?: boolean; now?: number }
 ): Promise<WorldGoldConversion> {
   const now = options?.now ?? Date.now();
   const fetcher = options?.fetcher ?? defaultJsonFetcher;
+  const effectiveTtlMs = options?.preferFresh ? MIN_FRESH_COOLDOWN_MS : CACHE_TTL_MS;
 
-  if (!options?.bypassCache && cachedQuote && now - cachedQuote.fetchedAt < CACHE_TTL_MS) {
+  if (!options?.bypassCache && cachedQuote && now - cachedQuote.fetchedAt < effectiveTtlMs) {
     const calc = calculateWorldGoldConversion(cachedQuote.xauUsdPrice, cachedQuote.usdVndRate, sjcSellPrice);
     return {
       xauUsdPrice: cachedQuote.xauUsdPrice,

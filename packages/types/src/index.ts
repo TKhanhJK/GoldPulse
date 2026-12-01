@@ -242,3 +242,17 @@ export interface WorldGoldConversion {
   updatedAt: string;
 }
 
+// 11. Realtime Market Streaming (SSE / Polling) DTOs
+export type PriceChangeDirection = 'up' | 'down' | 'changed';
+
+export type RealtimeConnectionMode = 'sse' | 'polling' | 'reconnecting' | 'paused';
+
+export interface RealtimeMarketSnapshot {
+  prices: GoldPriceItem[];
+  worldGold: WorldGoldConversion | null;
+  updatedAt: string;
+  serverTime: string;
+  version: string;
+}
+
+

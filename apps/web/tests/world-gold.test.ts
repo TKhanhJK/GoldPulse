@@ -55,4 +55,32 @@ describe('World Gold (XAU/USD) Conversion & Domestic Premium Tests', () => {
     expect(res.source).toContain('ngoại tuyến');
     expect(res.convertedVndPerTael).toBeGreaterThan(0);
   });
+
+  it('4. Chế độ preferFresh tôn trọng cooldown 30 giây và cho phép làm mới sau 30 giây', async () => {
+    let fetchCount = 0;
+    const mockFetcher = async (url: string) => {
+      fetchCount += 1;
+      if (url.includes('gold-api.com')) {
+        return { price: 2800 + fetchCount };
+      }
+      return { rates: { VND: 25500 } };
+    };
+
+    const t0 = 1_750_000_000_000;
+    await fetchWorldGoldSnapshot(91.0, { fetcher: mockFetcher, now: t0 });
+    expect(fetchCount).toBe(2);
+
+    // Trong vòng 30 giây -> vẫn dùng cache dù preferFresh = true
+    await fetchWorldGoldSnapshot(91.0, { fetcher: mockFetcher, preferFresh: true, now: t0 + 10_000 });
+    expect(fetchCount).toBe(2);
+
+    // Sau 30 giây -> preferFresh gọi lại API ngoài (không cần đợi đủ 5 phút)
+    const refreshed = await fetchWorldGoldSnapshot(91.0, {
+      fetcher: mockFetcher,
+      preferFresh: true,
+      now: t0 + 35_000,
+    });
+    expect(fetchCount).toBe(4);
+    expect(refreshed.isLive).toBe(true);
+  });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { WorldGoldConversion } from '@goldpulse/types';
 import { formatCurrencyVND } from '@/lib/formatters';
 import { Globe, Calculator, ArrowRightLeft, RotateCcw, Wifi, WifiOff } from 'lucide-react';
@@ -9,16 +9,38 @@ const TROY_OZ_PER_TAEL = 37.5 / 31.1034768;
 
 interface WorldGoldCardProps {
   sjcSellPrice: number;
+  liveSnapshot?: WorldGoldConversion | null;
 }
 
-export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
-  const [snapshot, setSnapshot] = useState<WorldGoldConversion | null>(null);
-  const [loading, setLoading] = useState(true);
+export function WorldGoldCard({ sjcSellPrice, liveSnapshot }: WorldGoldCardProps) {
+  const isStreamManaged = liveSnapshot !== undefined;
+  const [snapshot, setSnapshot] = useState<WorldGoldConversion | null>(liveSnapshot ?? null);
+  const [loading, setLoading] = useState(!liveSnapshot);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
-  const [customXau, setCustomXau] = useState<string>('2700');
-  const [customUsdVnd, setCustomUsdVnd] = useState<string>('25400');
+  const [customXau, setCustomXau] = useState<string>(
+    liveSnapshot ? String(liveSnapshot.xauUsdPrice) : '2700'
+  );
+  const [customUsdVnd, setCustomUsdVnd] = useState<string>(
+    liveSnapshot ? String(liveSnapshot.usdVndRate) : '25400'
+  );
+  const userModifiedRef = useRef(false);
 
+  // Đồng bộ dữ liệu trực tiếp từ luồng SSE / Polling mà không ghi đè khi người dùng đang mô phỏng
   useEffect(() => {
+    if (!isStreamManaged) return;
+    if (liveSnapshot) {
+      setSnapshot(liveSnapshot);
+      setLoading(false);
+      if (!userModifiedRef.current) {
+        setCustomXau(String(liveSnapshot.xauUsdPrice));
+        setCustomUsdVnd(String(liveSnapshot.usdVndRate));
+      }
+    }
+  }, [isStreamManaged, liveSnapshot]);
+
+  // Nếu component được dùng độc lập (không nhận liveSnapshot), tự fetch API /api/prices/world
+  useEffect(() => {
+    if (isStreamManaged) return;
     let mounted = true;
     fetch('/api/prices/world')
       .then((res) => res.json())
@@ -26,8 +48,10 @@ export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
         if (mounted && json.success && json.data) {
           const data: WorldGoldConversion = json.data;
           setSnapshot(data);
-          setCustomXau(String(data.xauUsdPrice));
-          setCustomUsdVnd(String(data.usdVndRate));
+          if (!userModifiedRef.current) {
+            setCustomXau(String(data.xauUsdPrice));
+            setCustomUsdVnd(String(data.usdVndRate));
+          }
         }
       })
       .catch(() => {
@@ -40,7 +64,7 @@ export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isStreamManaged]);
 
   const computed = useMemo(() => {
     const xau = Number.parseFloat(customXau);
@@ -68,6 +92,7 @@ export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
       Number.parseFloat(customUsdVnd) !== snapshot.usdVndRate);
 
   const handleReset = () => {
+    userModifiedRef.current = false;
     if (snapshot) {
       setCustomXau(String(snapshot.xauUsdPrice));
       setCustomUsdVnd(String(snapshot.usdVndRate));
@@ -189,7 +214,10 @@ export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
               step="1"
               min="500"
               value={customXau}
-              onChange={(e) => setCustomXau(e.target.value)}
+              onChange={(e) => {
+                userModifiedRef.current = true;
+                setCustomXau(e.target.value);
+              }}
               className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -203,7 +231,10 @@ export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
               step="50"
               min="10000"
               value={customUsdVnd}
-              onChange={(e) => setCustomUsdVnd(e.target.value)}
+              onChange={(e) => {
+                userModifiedRef.current = true;
+                setCustomUsdVnd(e.target.value);
+              }}
               className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-500"
             />
           </div>

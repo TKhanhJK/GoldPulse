@@ -1,16 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
-import { GoldPriceItem } from '@goldpulse/types';
+import { GoldPriceItem, PriceChangeDirection } from '@goldpulse/types';
 import { formatCurrencyVND, formatDelta, formatDateVN } from '@/lib/formatters';
 import { TrendingUp, TrendingDown, Minus, Clock, ShieldCheck, Bell } from 'lucide-react';
 
 interface PriceTableProps {
   prices: GoldPriceItem[];
+  changedSymbols?: Record<string, PriceChangeDirection>;
   onOpenAlert?: (symbol: string) => void;
 }
 
-export function PriceTable({ prices, onOpenAlert }: PriceTableProps) {
+export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTableProps) {
   const [selectedSource, setSelectedSource] = useState<string>('ALL');
 
   const sources = ['ALL', 'SJC', 'DOJI', 'PNJ'];
@@ -81,11 +82,20 @@ export function PriceTable({ prices, onOpenAlert }: PriceTableProps) {
 
                 const isSellUp = item.deltaSell > 0;
                 const isSellDown = item.deltaSell < 0;
+                const liveChange = changedSymbols?.[item.symbol];
+                const rowHighlightClass =
+                  liveChange === 'up'
+                    ? 'bg-emerald-50/70'
+                    : liveChange === 'down'
+                    ? 'bg-rose-50/70'
+                    : liveChange === 'changed'
+                    ? 'bg-amber-50/60'
+                    : '';
 
                 return (
                   <tr
                     key={item.symbol}
-                    className="hover:bg-amber-50/20 transition-colors group"
+                    className={`hover:bg-amber-50/20 transition-colors duration-500 group ${rowHighlightClass}`}
                   >
                     {/* Loại vàng */}
                     <td className="py-3.5 px-4 font-sans font-semibold text-slate-900 group-hover:text-amber-700 transition-colors">

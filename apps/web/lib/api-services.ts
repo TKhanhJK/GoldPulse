@@ -233,13 +233,20 @@ export async function executeCrawlerCron(
   const crawler = crawlerInstance || new CrawlerService();
   const crawlResult = await crawler.crawlAll();
 
-  // Tự động kiểm tra và gửi cảnh báo giá cho người dùng sau khi crawl dữ liệu mới
+  // Tự động kiểm tra cảnh báo giá và phát tán cập nhật thời gian thực tới client SSE
   if (crawlResult.totalSaved > 0) {
     try {
       const { checkAndTriggerPriceAlerts } = await import('./alert-engine');
       await checkAndTriggerPriceAlerts();
     } catch (alertErr) {
       console.error('[CRON ALERT TRIGGER ERROR] Không thể kiểm tra cảnh báo giá sau crawl:', alertErr);
+    }
+
+    try {
+      const { notifyMarketPricesUpdated } = await import('./realtime-service');
+      await notifyMarketPricesUpdated();
+    } catch (realtimeErr) {
+      console.error('[CRON REALTIME NOTIFY ERROR] Không thể phát tán dữ liệu SSE sau crawl:', realtimeErr);
     }
   }
 

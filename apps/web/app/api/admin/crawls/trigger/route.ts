@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/admin-auth';
 import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
 import { checkAndTriggerPriceAlerts } from '@/lib/alert-engine';
+import { notifyMarketPricesUpdated } from '@/lib/realtime-service';
 
 export async function POST(request: Request) {
   const auth = await verifyAdminRequest(request);
@@ -25,13 +26,19 @@ export async function POST(request: Request) {
     const crawler = new CrawlerService();
     const result = await crawler.crawlAll();
 
-    // Tự động kiểm tra cảnh báo giá sau khi crawl có dữ liệu mới
+    // Tự động kiểm tra cảnh báo giá và đẩy dữ liệu SSE sau khi crawl có dữ liệu mới
     let alertCheck = null;
     if (result.totalSaved > 0) {
       try {
         alertCheck = await checkAndTriggerPriceAlerts();
       } catch (err) {
         console.error('[ADMIN TRIGGER ALERT CHECK ERROR]', err);
+      }
+
+      try {
+        await notifyMarketPricesUpdated();
+      } catch (err) {
+        console.error('[ADMIN TRIGGER REALTIME NOTIFY ERROR]', err);
       }
     }
 

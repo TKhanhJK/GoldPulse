@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { GoldPriceItem, NewsPaginationResponse, UserSession } from '@goldpulse/types';
+import { GoldPriceItem, NewsPaginationResponse, RealtimeConnectionMode, UserSession } from '@goldpulse/types';
 import { MarketTicker } from './market-ticker';
 import { StatCards } from './stat-cards';
 import { WorldGoldCard } from './world-gold-card';
@@ -13,7 +13,8 @@ import { NewsHub } from './news-hub';
 import { AuthModal } from './auth-modal';
 import { PriceAlertModal } from './price-alert-modal';
 import { formatDateVN } from '@/lib/formatters';
-import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield } from 'lucide-react';
+import { useRealtimeMarket } from '@/lib/use-realtime-market';
+import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield, Pause, Play, Radio } from 'lucide-react';
 
 interface DashboardShellProps {
   prices: GoldPriceItem[];
@@ -21,12 +22,55 @@ interface DashboardShellProps {
   updatedAt: string;
 }
 
+const CONNECTION_BADGE_MAP: Record<
+  RealtimeConnectionMode,
+  { label: string; dotClass: string; badgeClass: string }
+> = {
+  sse: {
+    label: 'Trực tiếp (SSE)',
+    dotClass: 'bg-emerald-500 animate-pulse',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  polling: {
+    label: 'Tự động (Polling)',
+    dotClass: 'bg-amber-500 animate-pulse',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  reconnecting: {
+    label: 'Đang đồng bộ...',
+    dotClass: 'bg-blue-500 animate-ping',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+  },
+  paused: {
+    label: 'Đã tạm dừng',
+    dotClass: 'bg-slate-400',
+    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+};
+
 export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShellProps) {
   const [user, setUser] = useState<UserSession | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [alertModalOpen, setAlertModalOpen] = useState(false);
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState<string>('SJC_1L');
+
+  const {
+    prices: livePrices,
+    worldGold,
+    updatedAt: liveUpdatedAt,
+    connectionMode,
+    autoUpdateEnabled,
+    isRefreshing,
+    changedSymbols,
+    refreshNow,
+    toggleAutoUpdate,
+  } = useRealtimeMarket({
+    initialPrices: prices,
+    initialUpdatedAt: updatedAt,
+  });
+
+  const connectionBadge = CONNECTION_BADGE_MAP[connectionMode];
 
   // Lấy thông tin user hiện tại nếu có cookie
   useEffect(() => {
@@ -59,7 +103,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       {/* 1. Market Ticker Bar trên đỉnh */}
-      <MarketTicker prices={prices} />
+      <MarketTicker prices={livePrices} />
 
       {/* 2. Top Navigation Bar (Duy nhất trên toàn trang chủ) */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
@@ -178,13 +222,55 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
               </p>
             </div>
 
-            <div className="flex items-center self-start md:self-auto bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs shadow-xs">
-              <RefreshCw className="w-4 h-4 text-amber-600 mr-2.5 animate-spin-slow" />
-              <div>
-                <span className="text-slate-400 block text-[11px] font-medium">Phiên cập nhật gần nhất</span>
-                <span className="text-slate-900 font-mono font-bold">
-                  {formatDateVN(updatedAt)}
-                </span>
+            <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs shadow-xs">
+              <div className="flex items-center gap-2.5 pr-3 border-r border-slate-200">
+                <Radio className="w-4 h-4 text-amber-600 shrink-0" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-400 text-[11px] font-medium">Phiên cập nhật gần nhất</span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full border ${connectionBadge.badgeClass}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${connectionBadge.dotClass}`}></span>
+                      {connectionBadge.label}
+                    </span>
+                  </div>
+                  <span className="text-slate-900 font-mono font-bold block mt-0.5">
+                    {formatDateVN(liveUpdatedAt)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void refreshNow()}
+                  disabled={isRefreshing}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 transition-colors disabled:opacity-60"
+                  title="Làm mới giá ngay lập tức"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-amber-600 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span>{isRefreshing ? 'Đang tải...' : 'Làm mới'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleAutoUpdate}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                  title={autoUpdateEnabled ? 'Tạm dừng tự động cập nhật' : 'Bật lại tự động cập nhật'}
+                >
+                  {autoUpdateEnabled ? (
+                    <>
+                      <Pause className="w-3 h-3" />
+                      <span className="hidden sm:inline">Tạm dừng</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3 h-3 text-emerald-600" />
+                      <span className="hidden sm:inline">Tiếp tục</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>
@@ -192,13 +278,14 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
 
         {/* 3. Thẻ Thống Kê Tổng Quan (Stat Cards) */}
         <section id="stats">
-          <StatCards prices={prices} />
+          <StatCards prices={livePrices} />
         </section>
 
         {/* 3.5. So sánh Vàng Thế giới (XAU/USD) vs SJC trong nước */}
         <section id="world-gold">
           <WorldGoldCard
-            sjcSellPrice={(prices.find((p) => p.symbol === 'SJC_1L') || prices[0])?.sellPrice ?? 89.5}
+            sjcSellPrice={(livePrices.find((p) => p.symbol === 'SJC_1L') || livePrices[0])?.sellPrice ?? 89.5}
+            liveSnapshot={worldGold}
           />
         </section>
 
@@ -215,7 +302,8 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         {/* 6. Bảng Giá Thị Trường Chi Tiết (Price Table) */}
         <section id="table">
           <PriceTable 
-            prices={prices} 
+            prices={livePrices} 
+            changedSymbols={changedSymbols}
             onOpenAlert={handleOpenAlertForSymbol}
           />
         </section>
@@ -239,7 +327,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         onClose={() => setAlertModalOpen(false)}
         user={user}
         onRequestLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
-        latestPrices={prices}
+        latestPrices={livePrices}
         defaultSymbol={selectedAlertSymbol}
       />
     </div>
