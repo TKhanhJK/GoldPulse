@@ -427,5 +427,49 @@ export interface MarketInsightsResponse {
   updatedAt: string;
 }
 
+// 14. AI Gold Price Prediction Module DTOs
+export type PredictionHorizonDays = 7 | 14 | 30;
+
+export interface PredictionValidationMetrics {
+  mae: number | null;
+  rmse: number | null;
+  mape: number | null;
+  sampleSize: number;
+  verified: boolean;
+  method: string;
+  note: string;
+}
+
+export interface PredictionExplanation {
+  whySummary: string;
+  drivers: string[];
+  risks: string[];
+  generatedBy: 'quantitative-engine' | 'gemini' | 'external-ml';
+}
+
+export interface AiPredictionResponse {
+  success: boolean;
+  symbol: string;
+  displayName: string;
+  unit: 'triệu VNĐ/lượng' | 'USD/oz';
+  horizonDays: PredictionHorizonDays;
+  modelName: string;
+  isDemoData: boolean;
+  dataNotice: string | null;
+  currentPrice: number;
+  predictedEndPrice: number;
+  expectedChange: number;
+  expectedChangePercent: number;
+  trend: 'UP' | 'DOWN' | 'SIDEWAYS';
+  uncertaintyPercent: number;
+  confidenceLevel: number;
+  indicators: TechnicalIndicators;
+  validation: PredictionValidationMetrics;
+  explanation: PredictionExplanation;
+  historicalPoints: PriceHistoryPoint[];
+  forecastPoints: ForecastPoint[];
+  updatedAt: string;
+}
+
 
 

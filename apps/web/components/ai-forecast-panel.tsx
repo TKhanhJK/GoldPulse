@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -420,8 +421,14 @@ export function AiForecastPanel() {
           <Info className="w-3.5 h-3.5 mr-1 text-slate-400 shrink-0" />
           Mô hình định lượng Holt&apos;s Linear Exponential Smoothing (khoảng tin cậy 95%). Chỉ mang tính tham khảo, không phải lời khuyên đầu tư.
         </span>
-        <span className="font-mono text-purple-700 font-semibold shrink-0">
-          Confidence: 95%
+        <span className="font-mono text-purple-700 font-semibold shrink-0 flex items-center gap-3">
+          <span>Confidence: 95%</span>
+          <Link
+            href="/prediction"
+            className="font-sans text-xs font-bold text-slate-900 hover:text-amber-700 underline"
+          >
+            Dự báo 7/14/30N &amp; MAE/RMSE →
+          </Link>
         </span>
       </div>
     </div>
