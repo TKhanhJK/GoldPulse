@@ -3,7 +3,7 @@ import { ChatResponsePayload } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { buildChatMarketContext } from '@/lib/chat-context';
 import { generateChatReply } from '@/lib/chat-service';
-import { buildRateLimitHeaders, checkRateLimit, getClientIp } from '@/lib/rate-limit';
+import { buildRateLimitHeaders, checkRateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { validateChatRequest } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const clientIp = getClientIp(request);
     const rateKey = user ? `chat:user:${user.id}` : `chat:ip:${clientIp}`;
     const rateConfig = user ? USER_CHAT_RATE_LIMIT : GUEST_CHAT_RATE_LIMIT;
-    const rateCheck = checkRateLimit(rateKey, rateConfig);
+    const rateCheck = await checkRateLimitAsync(rateKey, rateConfig);
     const rateHeaders = buildRateLimitHeaders(rateCheck);
 
     if (!rateCheck.allowed) {

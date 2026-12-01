@@ -3,12 +3,19 @@ import {
   DEFAULT_REFERENCE_USD_VND,
   DEFAULT_REFERENCE_XAU_USD,
 } from './market-constants';
+import {
+  executeRedisCommand,
+  getRedisRestConfig,
+  RedisRestConfig,
+  RedisRestFetcher,
+} from './redis-rest';
 
 // 1 lượng vàng Việt Nam = 37.5 gram; 1 troy ounce = 31.1034768 gram
 export const TROY_OZ_PER_TAEL = 37.5 / 31.1034768;
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // Cache 5 phút
 const MIN_FRESH_COOLDOWN_MS = 30 * 1000; // Giới hạn làm mới thủ công tối thiểu 30 giây/lần
+const REDIS_WORLD_GOLD_KEY = 'goldpulse:world_gold_quote';
 
 interface CachedMarketQuote {
   xauUsdPrice: number;
@@ -73,11 +80,19 @@ async function defaultJsonFetcher(url: string, timeoutMs: number): Promise<Recor
  */
 export async function fetchWorldGoldSnapshot(
   sjcSellPrice: number,
-  options?: { fetcher?: JsonFetcher; bypassCache?: boolean; preferFresh?: boolean; now?: number }
+  options?: {
+    fetcher?: JsonFetcher;
+    bypassCache?: boolean;
+    preferFresh?: boolean;
+    now?: number;
+    redisConfig?: Partial<RedisRestConfig>;
+    redisFetcher?: RedisRestFetcher;
+  }
 ): Promise<WorldGoldConversion> {
   const now = options?.now ?? Date.now();
   const fetcher = options?.fetcher ?? defaultJsonFetcher;
   const effectiveTtlMs = options?.preferFresh ? MIN_FRESH_COOLDOWN_MS : CACHE_TTL_MS;
+  const redisCfg = getRedisRestConfig(options?.redisConfig);
 
   if (!options?.bypassCache && cachedQuote && now - cachedQuote.fetchedAt < effectiveTtlMs) {
     const calc = calculateWorldGoldConversion(cachedQuote.xauUsdPrice, cachedQuote.usdVndRate, sjcSellPrice);
@@ -90,6 +105,40 @@ export async function fetchWorldGoldSnapshot(
       source: cachedQuote.source,
       updatedAt: new Date(cachedQuote.fetchedAt).toISOString(),
     };
+  }
+
+  // Nếu chạy đa instance có Redis REST -> thử đọc cache dùng chung trước khi gọi API ngoài
+  if (!options?.bypassCache && redisCfg) {
+    try {
+      const raw = await executeRedisCommand<string | null>(['GET', REDIS_WORLD_GOLD_KEY], {
+        config: redisCfg,
+        fetcher: options?.redisFetcher,
+      });
+      if (raw && typeof raw === 'string') {
+        const parsed = JSON.parse(raw) as CachedMarketQuote;
+        if (
+          parsed &&
+          typeof parsed.xauUsdPrice === 'number' &&
+          typeof parsed.usdVndRate === 'number' &&
+          typeof parsed.fetchedAt === 'number' &&
+          now - parsed.fetchedAt < effectiveTtlMs
+        ) {
+          cachedQuote = parsed;
+          const calc = calculateWorldGoldConversion(parsed.xauUsdPrice, parsed.usdVndRate, sjcSellPrice);
+          return {
+            xauUsdPrice: parsed.xauUsdPrice,
+            usdVndRate: parsed.usdVndRate,
+            sjcSellPrice,
+            ...calc,
+            isLive: parsed.isLive,
+            source: parsed.source,
+            updatedAt: new Date(parsed.fetchedAt).toISOString(),
+          };
+        }
+      }
+    } catch {
+      // Redis tạm gián đoạn -> tiếp tục gọi nguồn trực tuyến
+    }
   }
 
   let xauUsdPrice = DEFAULT_REFERENCE_XAU_USD;
@@ -124,6 +173,17 @@ export async function fetchWorldGoldSnapshot(
     source,
     fetchedAt: now,
   };
+
+  if (redisCfg && isLive) {
+    try {
+      await executeRedisCommand(
+        ['SET', REDIS_WORLD_GOLD_KEY, JSON.stringify(cachedQuote), 'PX', CACHE_TTL_MS],
+        { config: redisCfg, fetcher: options?.redisFetcher }
+      );
+    } catch {
+      // Không để lỗi Redis làm gián đoạn phản hồi
+    }
+  }
 
   const calc = calculateWorldGoldConversion(xauUsdPrice, usdVndRate, sjcSellPrice);
   return {

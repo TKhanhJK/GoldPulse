@@ -1,3 +1,11 @@
+import {
+  executeRedisCommand,
+  executeRedisPipeline,
+  getRedisRestConfig,
+  RedisRestConfig,
+  RedisRestFetcher,
+} from './redis-rest';
+
 export interface RateLimitConfig {
   limit: number;
   windowMs: number;
@@ -104,6 +112,66 @@ export function buildRateLimitHeaders(result: RateLimitResult): Record<string, s
     headers['Retry-After'] = String(result.retryAfterSeconds);
   }
   return headers;
+}
+
+/**
+ * Kiểm tra rate limit phân tán qua Upstash Redis REST nếu được cấu hình,
+ * tự động fallback sang bộ nhớ tiến trình (checkRateLimit) khi chạy local hoặc Redis gián đoạn.
+ */
+export async function checkRateLimitAsync(
+  key: string,
+  config: RateLimitConfig,
+  options?: {
+    now?: number;
+    redisConfig?: Partial<RedisRestConfig>;
+    redisFetcher?: RedisRestFetcher;
+  }
+): Promise<RateLimitResult> {
+  const now = options?.now ?? Date.now();
+  const redisCfg = getRedisRestConfig(options?.redisConfig);
+
+  if (!redisCfg) {
+    return checkRateLimit(key, config, now);
+  }
+
+  try {
+    const redisKey = `goldpulse:rl:${key}`;
+    const pipelineResults = await executeRedisPipeline(
+      [
+        ['INCR', redisKey],
+        ['PTTL', redisKey],
+      ],
+      { config: redisCfg, fetcher: options?.redisFetcher }
+    );
+
+    const count = Number(pipelineResults[0]?.result ?? 0);
+    let ttlMs = Number(pipelineResults[1]?.result ?? -1);
+
+    if (!Number.isFinite(count) || count <= 0) {
+      return checkRateLimit(key, config, now);
+    }
+
+    if (count === 1 || ttlMs <= 0) {
+      await executeRedisCommand(['PEXPIRE', redisKey, config.windowMs], {
+        config: redisCfg,
+        fetcher: options?.redisFetcher,
+      });
+      ttlMs = config.windowMs;
+    }
+
+    const resetAt = now + Math.max(0, ttlMs);
+    const allowed = count <= config.limit;
+    return {
+      allowed,
+      limit: config.limit,
+      remaining: Math.max(0, config.limit - count),
+      resetAt,
+      retryAfterSeconds: Math.max(1, Math.ceil(Math.max(0, ttlMs) / 1000)),
+    };
+  } catch (error) {
+    console.warn('[RATE LIMIT REDIS FALLBACK] Chuyển sang bộ nhớ cục bộ:', error);
+    return checkRateLimit(key, config, now);
+  }
 }
 
 /**

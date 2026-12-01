@@ -168,6 +168,14 @@ const DEFAULT_HEARTBEAT_INTERVAL_MS = 20_000;
 const DEFAULT_MAX_LIFETIME_MS = 55_000;
 const DEFAULT_RETRY_MS = 3_000;
 
+export function resolveDefaultSseMaxLifetimeMs(): number {
+  const raw = process.env.SSE_MAX_LIFETIME_MS?.trim();
+  if (!raw) return DEFAULT_MAX_LIFETIME_MS;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_MAX_LIFETIME_MS;
+  return Math.max(5_000, Math.min(300_000, parsed));
+}
+
 /**
  * Khởi tạo ReadableStream chuẩn SSE phát tán biến động thị trường thời gian thực:
  * - Gửi ngay snapshot ban đầu khi kết nối
@@ -182,7 +190,7 @@ export function createMarketSseStream(
   const encoder = new TextEncoder();
   const pollIntervalMs = options?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const heartbeatIntervalMs = options?.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
-  const maxLifetimeMs = options?.maxLifetimeMs ?? DEFAULT_MAX_LIFETIME_MS;
+  const maxLifetimeMs = options?.maxLifetimeMs ?? resolveDefaultSseMaxLifetimeMs();
   const retryMs = options?.retryMs ?? DEFAULT_RETRY_MS;
   const getSnapshot = options?.getSnapshot ?? (() => getRealtimeMarketSnapshot());
 

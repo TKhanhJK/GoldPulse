@@ -83,4 +83,35 @@ describe('World Gold (XAU/USD) Conversion & Domestic Premium Tests', () => {
     expect(fetchCount).toBe(4);
     expect(refreshed.isLive).toBe(true);
   });
+
+  it('5. Đọc cache tỷ giá dùng chung từ Upstash Redis REST khi chạy đa instance mà không gọi lại API ngoài', async () => {
+    const t0 = 1_760_000_000_000;
+    const cachedPayload = JSON.stringify({
+      xauUsdPrice: 2850.25,
+      usdVndRate: 25450,
+      isLive: true,
+      source: 'Gold-API (XAU/USD) & Open ER-API (USD/VND)',
+      fetchedAt: t0 - 10_000,
+    });
+
+    let externalCalled = false;
+    const res = await fetchWorldGoldSnapshot(92.0, {
+      now: t0,
+      fetcher: async () => {
+        externalCalled = true;
+        return {};
+      },
+      redisConfig: { url: 'https://fake.upstash.io', token: 'tok' },
+      redisFetcher: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ result: cachedPayload }),
+      }),
+    });
+
+    expect(externalCalled).toBe(false);
+    expect(res.isLive).toBe(true);
+    expect(res.xauUsdPrice).toBe(2850.25);
+    expect(res.usdVndRate).toBe(25450);
+  });
 });

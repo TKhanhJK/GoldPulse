@@ -1,5 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { checkRateLimit, clearRateLimitStore, getClientIp, buildRateLimitHeaders } from '../lib/rate-limit';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import {
+  checkRateLimit,
+  checkRateLimitAsync,
+  clearRateLimitStore,
+  getClientIp,
+  buildRateLimitHeaders,
+} from '../lib/rate-limit';
 import { POST as loginPost } from '../app/api/auth/login/route';
 
 describe('Rate Limiting & Auth Brute-Force Protection Tests', () => {
@@ -82,5 +88,55 @@ describe('Rate Limiting & Auth Brute-Force Protection Tests', () => {
     );
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.headers.get('Retry-After')).toBeDefined();
+  });
+
+  it('5. checkRateLimitAsync hỗ trợ Upstash Redis REST phân tán và fallback an toàn khi Redis lỗi', async () => {
+    const calls: string[] = [];
+    const mockRedisFetcher = vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/pipeline')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [{ result: 3 }, { result: 45_000 }],
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ result: 1 }),
+      };
+    });
+
+    const redisRes = await checkRateLimitAsync(
+      'dist-key',
+      { limit: 2, windowMs: 60_000 },
+      {
+        redisConfig: { url: 'https://fake.upstash.io', token: 'secret' },
+        redisFetcher: mockRedisFetcher,
+      }
+    );
+
+    expect(calls[0]).toBe('https://fake.upstash.io/pipeline');
+    expect(redisRes.allowed).toBe(false);
+    expect(redisRes.remaining).toBe(0);
+    expect(redisRes.retryAfterSeconds).toBe(45);
+
+    // Khi Redis gặp sự cố mạng -> tự động fallback sang in-memory không throw
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fallbackRes = await checkRateLimitAsync(
+      'fallback-key',
+      { limit: 2, windowMs: 60_000 },
+      {
+        redisConfig: { url: 'https://fake.upstash.io', token: 'secret' },
+        redisFetcher: async () => {
+          throw new Error('Upstash timeout');
+        },
+      }
+    );
+    warnSpy.mockRestore();
+
+    expect(fallbackRes.allowed).toBe(true);
+    expect(fallbackRes.remaining).toBe(1);
   });
 });
