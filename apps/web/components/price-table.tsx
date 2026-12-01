@@ -18,7 +18,7 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<PriceSortKey>('default');
 
-  const sources = ['ALL', 'SJC', 'DOJI', 'PNJ'];
+  const sources = ['ALL', 'SJC', 'DOJI', 'PNJ', 'BTMC'];
 
   const filteredPrices = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();

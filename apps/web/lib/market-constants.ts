@@ -8,7 +8,7 @@ export const DEFAULT_REFERENCE_USD_VND = 25400;
 export interface GoldSymbolOption {
   symbol: string;
   label: string;
-  source: 'SJC' | 'DOJI' | 'PNJ';
+  source: 'SJC' | 'DOJI' | 'PNJ' | 'BTMC';
 }
 
 export const GOLD_SYMBOL_OPTIONS: readonly GoldSymbolOption[] = [
@@ -19,4 +19,11 @@ export const GOLD_SYMBOL_OPTIONS: readonly GoldSymbolOption[] = [
   { symbol: 'DOJI_NHAN', label: 'Nhẫn Tròn 9999 Hưng Thịnh Vượng', source: 'DOJI' },
   { symbol: 'PNJ_24K', label: 'Vàng PNJ 24K', source: 'PNJ' },
   { symbol: 'PNJ_TRANGSUC', label: 'Vàng nữ trang 999.9 PNJ', source: 'PNJ' },
+  { symbol: 'BTMC_SJC', label: 'Vàng miếng SJC tại BTMC', source: 'BTMC' },
+  { symbol: 'BTMC_NHAN', label: 'Nhẫn tròn trơn Vàng Rồng Thăng Long (BTMC)', source: 'BTMC' },
+] as const;
+
+export const PREDICTION_SYMBOL_OPTIONS = [
+  ...GOLD_SYMBOL_OPTIONS,
+  { symbol: 'XAU_USD', label: 'Vàng Thế Giới (XAU/USD)', source: 'WORLD' as const },
 ] as const;

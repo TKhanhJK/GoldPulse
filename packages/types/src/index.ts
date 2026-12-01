@@ -70,6 +70,8 @@ export interface LatestPricesResponse {
   data: GoldPriceItem[];
 }
 
+export type HistoryRange = '7d' | '30d' | '90d' | '6m' | '1y';
+
 export interface PriceHistoryPoint {
   timestamp: string;
   buyPrice: number;
@@ -79,7 +81,7 @@ export interface PriceHistoryPoint {
 export interface PriceHistoryResponse {
   success: boolean;
   symbol: string;
-  range: '7d' | '30d';
+  range: HistoryRange;
   data: PriceHistoryPoint[];
 }
 
@@ -333,6 +335,96 @@ export interface ChatResponsePayload {
   disclaimer?: string;
   generatedAt?: string;
   error?: string;
+}
+
+// 13. Advanced Gold Market Analytics DTOs
+export interface HistorySummaryStats {
+  latestBuy: number;
+  latestSell: number;
+  highestSell: number;
+  lowestSell: number;
+  averageSell: number;
+  averageSpread: number;
+  changeVnd: number;
+  changePercent: number;
+  requestedDays: number;
+  actualDaysAvailable: number;
+  isPartialData: boolean;
+}
+
+export interface AnalyticsHistoryResponse {
+  success: boolean;
+  symbol: string;
+  range: HistoryRange;
+  summary: HistorySummaryStats;
+  data: PriceHistoryPoint[];
+  updatedAt: string;
+}
+
+export interface BrandComparisonEntry {
+  symbol: string;
+  name: string;
+  source: string;
+  buyPrice: number;
+  sellPrice: number;
+  spread: number;
+  deltaSell: number;
+  updatedAt: string;
+  hasLiveData: boolean;
+}
+
+export interface BrandComparisonSeriesPoint {
+  date: string;
+  [symbol: string]: string | number | null;
+}
+
+export interface BrandComparisonResponse {
+  success: boolean;
+  range: HistoryRange;
+  symbols: string[];
+  brands: BrandComparisonEntry[];
+  missingSymbols: string[];
+  series: BrandComparisonSeriesPoint[];
+  updatedAt: string;
+}
+
+export interface MarketAnomalyItem {
+  date: string;
+  symbol: string;
+  sellPrice: number;
+  dailyChangeVnd: number;
+  dailyChangePercent: number;
+  zScore: number;
+  direction: 'SPIKE_UP' | 'DROP_DOWN';
+  note: string;
+}
+
+export interface PeriodPerformance {
+  changeVnd: number | null;
+  changePercent: number | null;
+  daysCovered: number;
+}
+
+export interface MarketInsightsResponse {
+  success: boolean;
+  symbol: string;
+  trendDirection: 'UP' | 'DOWN' | 'SIDEWAYS';
+  performance: {
+    daily: PeriodPerformance;
+    weekly: PeriodPerformance;
+    monthly: PeriodPerformance;
+  };
+  spreadStats: {
+    currentSpread: number;
+    averageSpread: number;
+    minSpread: number;
+    maxSpread: number;
+    widestBrand: { symbol: string; source: string; spread: number } | null;
+    narrowestBrand: { symbol: string; source: string; spread: number } | null;
+  };
+  anomalies: MarketAnomalyItem[];
+  summaryText: string;
+  updatedAt: string;
 }
 
 

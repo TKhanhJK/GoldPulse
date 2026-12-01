@@ -3,6 +3,7 @@ import { IGoldPriceAdapter, ScrapedGoldPrice, CrawlResult, CrawlLogItem } from '
 import { SjcAdapter } from './adapters/sjc.adapter';
 import { DojiAdapter } from './adapters/doji.adapter';
 import { PnjAdapter } from './adapters/pnj.adapter';
+import { BtmcAdapter } from './adapters/btmc.adapter';
 
 export class CrawlerService {
   private adapters: IGoldPriceAdapter[] = [];
@@ -11,7 +12,7 @@ export class CrawlerService {
   constructor(adapters?: IGoldPriceAdapter[], dbClient?: PrismaClient) {
     this.adapters = adapters && adapters.length > 0
       ? adapters
-      : [new SjcAdapter(), new DojiAdapter(), new PnjAdapter()];
+      : [new SjcAdapter(), new DojiAdapter(), new PnjAdapter(), new BtmcAdapter()];
     this.db = dbClient || defaultPrisma;
   }
 

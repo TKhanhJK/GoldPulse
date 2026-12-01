@@ -4,6 +4,7 @@ import { normalizePrice, IGoldPriceAdapter, ScrapedGoldPrice } from '../src/adap
 import { SjcAdapter } from '../src/adapters/sjc.adapter';
 import { DojiAdapter } from '../src/adapters/doji.adapter';
 import { PnjAdapter } from '../src/adapters/pnj.adapter';
+import { BtmcAdapter } from '../src/adapters/btmc.adapter';
 import { CrawlerService } from '../src/crawler.service';
 import { prisma } from '@goldpulse/database';
 
@@ -251,6 +252,36 @@ describe('Crawler Engine & Adapter Pattern Tests', () => {
       expect(getSpy).toHaveBeenCalledTimes(2);
       expect(fetched).toHaveLength(2);
       expect(fetched[0].symbol).toBe('SJC_1L');
+    });
+
+    it('BtmcAdapter bóc tách đúng JSON Bảo Tín Minh Châu và throw khi payload rỗng', async () => {
+      const btmc = new BtmcAdapter('http://api.btmc.vn/mock', { maxRetries: 0 });
+      const sampleJson = {
+        DataList: {
+          Data: [
+            {
+              '@row': '1',
+              '@n_1': 'VÀNG MIẾNG SJC (Vàng SJC)',
+              '@pb_1': '8750000',
+              '@ps_1': '8950000',
+            },
+            {
+              '@row': '2',
+              '@n_2': 'VÀNG MIẾNG VRTL (Vàng Rồng Thăng Long)',
+              '@pb_2': '8680000',
+              '@ps_2': '8830000',
+            },
+          ],
+        },
+      };
+
+      const parsed = btmc.parseJson(sampleJson);
+      expect(parsed).toHaveLength(2);
+      expect(parsed[0]).toMatchObject({ symbol: 'BTMC_SJC', source: 'BTMC' });
+      expect(parsed[1]).toMatchObject({ symbol: 'BTMC_NHAN', source: 'BTMC' });
+
+      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { DataList: { Data: [] } } });
+      await expect(btmc.fetchPrices()).rejects.toThrow('[BTMC]');
     });
   });
 });

@@ -173,15 +173,16 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
             </div>
           </div>
 
-          {/* Section Navigation Links */}
-          <nav className="hidden lg:flex items-center space-x-5 text-xs font-semibold text-slate-600">
+          {/* Section & Multi-Page Navigation Links */}
+          <nav className="hidden lg:flex items-center space-x-4 text-xs font-semibold text-slate-600">
             <a href="#stats" className="hover:text-amber-600 transition-colors">Tổng Quan</a>
-            <a href="#chart" className="hover:text-amber-600 transition-colors">Biểu Đồ</a>
-            <a href="#forecast" className="hover:text-purple-600 text-purple-700 font-bold flex items-center transition-colors">
+            <Link href="/analytics" className="hover:text-amber-600 transition-colors">Phân Tích Sâu</Link>
+            <Link href="/prediction" className="hover:text-purple-600 text-purple-700 font-bold flex items-center transition-colors">
               <span className="w-1.5 h-1.5 rounded-full bg-purple-600 mr-1.5 animate-pulse"></span>
               Dự Báo AI
-            </a>
+            </Link>
             <a href="#table" className="hover:text-amber-600 transition-colors">Bảng Giá</a>
+            <Link href="/alerts" className="hover:text-amber-600 transition-colors">Quản Lý Cảnh Báo</Link>
             <a href="#news" className="hover:text-amber-600 transition-colors">Chính Sách</a>
           </nav>
 
@@ -269,15 +270,15 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
           <a href="#stats" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
             Tổng Quan
           </a>
-          <a href="#world-gold" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
-            Thế Giới
-          </a>
-          <a href="#chart" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
-            Biểu Đồ
-          </a>
-          <a href="#forecast" className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+          <Link href="/analytics" className="px-2.5 py-1 rounded-full bg-slate-900 text-amber-400 border border-slate-900">
+            Phân Tích Sâu
+          </Link>
+          <Link href="/prediction" className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
             Dự Báo AI
-          </a>
+          </Link>
+          <Link href="/alerts" className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+            Cảnh Báo
+          </Link>
           <a href="#table" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
             Bảng Giá
           </a>

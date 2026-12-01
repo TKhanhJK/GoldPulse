@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { prisma } from '@goldpulse/database';
-import { GoldPriceItem, LatestPricesResponse, PriceHistoryPoint, PriceHistoryResponse, NewsPaginationResponse, CrawlResult, NewsCrawlResult } from '@goldpulse/types';
+import { GoldPriceItem, LatestPricesResponse, PriceHistoryPoint, PriceHistoryResponse, HistoryRange, NewsPaginationResponse, CrawlResult, NewsCrawlResult } from '@goldpulse/types';
 import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
 
 const DEV_FALLBACK_CRON_SECRET = 'goldpulse_dev_only_cron_secret_not_for_production';
@@ -119,7 +119,7 @@ export async function getLatestPricesData(): Promise<LatestPricesResponse> {
     }
   }
 
-  // Sắp xếp ưu tiên: SJC trước, sau đó đến DOJI, PNJ
+  // Sắp xếp ưu tiên: SJC trước, sau đó đến DOJI, PNJ, BTMC
   const priorityMap: Record<string, number> = {
     'SJC_1L': 1,
     'SJC_NHAN': 2,
@@ -128,6 +128,8 @@ export async function getLatestPricesData(): Promise<LatestPricesResponse> {
     'DOJI_NHAN': 5,
     'PNJ_24K': 6,
     'PNJ_TRANGSUC': 7,
+    'BTMC_SJC': 8,
+    'BTMC_NHAN': 9,
   };
 
   items.sort((a, b) => (priorityMap[a.symbol] || 99) - (priorityMap[b.symbol] || 99));
@@ -139,11 +141,28 @@ export async function getLatestPricesData(): Promise<LatestPricesResponse> {
   };
 }
 
+export const HISTORY_RANGE_DAYS: Record<HistoryRange, number> = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+  '6m': 180,
+  '1y': 365,
+};
+
+export function parseHistoryRange(raw: string | null | undefined, fallback: HistoryRange = '7d'): HistoryRange {
+  if (!raw) return fallback;
+  const normalized = raw.trim().toLowerCase() as HistoryRange;
+  return normalized in HISTORY_RANGE_DAYS ? normalized : fallback;
+}
+
 /**
- * Lấy lịch sử biến động giá theo symbol và khoảng thời gian (7d | 30d)
+ * Lấy lịch sử biến động giá theo symbol và khoảng thời gian (7d | 30d | 90d | 6m | 1y)
  */
-export async function getPriceHistoryData(symbol: string, range: '7d' | '30d' = '7d'): Promise<PriceHistoryResponse> {
-  const days = range === '30d' ? 30 : 7;
+export async function getPriceHistoryData(
+  symbol: string,
+  range: HistoryRange = '7d'
+): Promise<PriceHistoryResponse> {
+  const days = HISTORY_RANGE_DAYS[range] ?? 7;
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
