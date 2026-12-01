@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { GoldPriceItem, NewsPaginationResponse, UserSession } from '@goldpulse/types';
 import { MarketTicker } from './market-ticker';
 import { StatCards } from './stat-cards';
+import { WorldGoldCard } from './world-gold-card';
 import { PriceChart } from './price-chart';
 import { AiForecastPanel } from './ai-forecast-panel';
 import { PriceTable } from './price-table';
@@ -192,6 +193,13 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         {/* 3. Thẻ Thống Kê Tổng Quan (Stat Cards) */}
         <section id="stats">
           <StatCards prices={prices} />
+        </section>
+
+        {/* 3.5. So sánh Vàng Thế giới (XAU/USD) vs SJC trong nước */}
+        <section id="world-gold">
+          <WorldGoldCard
+            sjcSellPrice={(prices.find((p) => p.symbol === 'SJC_1L') || prices[0])?.sellPrice ?? 89.5}
+          />
         </section>
 
         {/* 4. Biểu Đồ Tương Tác Chuỗi Thời Gian (Price Chart) */}

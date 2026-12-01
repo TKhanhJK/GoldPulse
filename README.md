@@ -39,6 +39,7 @@
 | Nhóm | Endpoint | Xác thực | Mô tả |
 |---|---|---|---|
 | **Giá vàng** | `GET /api/prices/latest` | Công khai | Giá mới nhất kèm `deltaBuy`, `deltaSell`, `spread` |
+| **Vàng thế giới** | `GET /api/prices/world` | Công khai | Quy đổi XAU/USD → triệu VNĐ/lượng & tính chênh lệch SJC nội – ngoại |
 | **Lịch sử** | `GET /api/prices/history?symbol=SJC_1L&range=7d\|30d` | Công khai | Chuỗi thời gian theo ngày cho biểu đồ |
 | **Dự báo** | `GET /api/forecast?symbol=SJC_1L&days=5` | Công khai | Dự báo Holt's Linear & chỉ báo RSI/SMA |
 | **Tin tức** | `GET /api/news?page=1&limit=6` | Công khai | Danh sách tin tức chính sách có phân trang |

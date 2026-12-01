@@ -229,3 +229,16 @@ export interface AdminAlertItem {
   createdAt: string;
 }
 
+// 10. World Gold (XAU/USD) & Domestic Premium DTOs
+export interface WorldGoldConversion {
+  xauUsdPrice: number;         // USD / troy ounce
+  usdVndRate: number;          // VNĐ / USD
+  convertedVndPerTael: number; // Triệu VNĐ / lượng (1 lượng = 1.205653 troy oz)
+  sjcSellPrice: number;        // Giá bán SJC 1L (triệu VNĐ / lượng)
+  premiumVnd: number;          // Chênh lệch nội - ngoại (triệu VNĐ / lượng)
+  premiumPercent: number;      // Phần trăm chênh lệch (%)
+  isLive: boolean;             // true nếu lấy thành công từ nguồn quốc tế trực tuyến
+  source: string;
+  updatedAt: string;
+}
+

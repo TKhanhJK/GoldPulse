@@ -1,0 +1,225 @@
+'use client';
+
+import React, { useEffect, useState, useMemo } from 'react';
+import { WorldGoldConversion } from '@goldpulse/types';
+import { formatCurrencyVND } from '@/lib/formatters';
+import { Globe, Calculator, ArrowRightLeft, RotateCcw, Wifi, WifiOff } from 'lucide-react';
+
+const TROY_OZ_PER_TAEL = 37.5 / 31.1034768;
+
+interface WorldGoldCardProps {
+  sjcSellPrice: number;
+}
+
+export function WorldGoldCard({ sjcSellPrice }: WorldGoldCardProps) {
+  const [snapshot, setSnapshot] = useState<WorldGoldConversion | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [customXau, setCustomXau] = useState<string>('2700');
+  const [customUsdVnd, setCustomUsdVnd] = useState<string>('25400');
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/prices/world')
+      .then((res) => res.json())
+      .then((json) => {
+        if (mounted && json.success && json.data) {
+          const data: WorldGoldConversion = json.data;
+          setSnapshot(data);
+          setCustomXau(String(data.xauUsdPrice));
+          setCustomUsdVnd(String(data.usdVndRate));
+        }
+      })
+      .catch(() => {
+        // Giữ giá trị tham chiếu mặc định để người dùng vẫn mô phỏng được
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const computed = useMemo(() => {
+    const xau = Number.parseFloat(customXau);
+    const fx = Number.parseFloat(customUsdVnd);
+    const validXau = Number.isFinite(xau) && xau > 0 ? xau : snapshot?.xauUsdPrice ?? 2700;
+    const validFx = Number.isFinite(fx) && fx > 0 ? fx : snapshot?.usdVndRate ?? 25400;
+
+    const converted = Math.round(((validXau * TROY_OZ_PER_TAEL * validFx) / 1_000_000) * 100) / 100;
+    const premiumVnd = Math.round((sjcSellPrice - converted) * 100) / 100;
+    const premiumPercent =
+      converted > 0 ? Math.round(((sjcSellPrice - converted) / converted) * 10000) / 100 : 0;
+
+    return {
+      xauUsdPrice: validXau,
+      usdVndRate: validFx,
+      convertedVndPerTael: converted,
+      premiumVnd,
+      premiumPercent,
+    };
+  }, [customXau, customUsdVnd, sjcSellPrice, snapshot]);
+
+  const isCustomModified =
+    snapshot !== null &&
+    (Number.parseFloat(customXau) !== snapshot.xauUsdPrice ||
+      Number.parseFloat(customUsdVnd) !== snapshot.usdVndRate);
+
+  const handleReset = () => {
+    if (snapshot) {
+      setCustomXau(String(snapshot.xauUsdPrice));
+      setCustomUsdVnd(String(snapshot.usdVndRate));
+    }
+  };
+
+  return (
+    <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+            <Globe className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+                So Sánh Giá Vàng Thế Giới (XAU/USD) vs SJC
+              </h2>
+              {!loading && (
+                <span
+                  className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                    snapshot?.isLive && !isCustomModified
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                  }`}
+                >
+                  {snapshot?.isLive && !isCustomModified ? (
+                    <>
+                      <Wifi className="w-2.5 h-2.5" />
+                      Trực tuyến
+                    </>
+                  ) : (
+                    <>
+                      <WifiOff className="w-2.5 h-2.5" />
+                      {isCustomModified ? 'Đang mô phỏng' : 'Mốc tham chiếu'}
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Quy đổi chuẩn chưa tính thuế/phí: 1 lượng = 37,5g = 1,205653 troy oz
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSimulatorOpen((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+        >
+          <Calculator className="w-3.5 h-3.5 text-blue-600" />
+          <span>{simulatorOpen ? 'Ẩn bộ mô phỏng' : 'Mô phỏng tỷ giá'}</span>
+        </button>
+      </div>
+
+      {/* 4 Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+        <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Vàng Thế Giới (Spot)
+          </span>
+          <div className="mt-1.5 text-lg font-extrabold font-mono text-slate-900">
+            ${computed.xauUsdPrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <span className="text-xs font-sans font-medium text-slate-400 ml-1">/oz</span>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Tỷ Giá USD / VND
+          </span>
+          <div className="mt-1.5 text-lg font-extrabold font-mono text-slate-900">
+            {computed.usdVndRate.toLocaleString('vi-VN')}
+            <span className="text-xs font-sans font-medium text-slate-400 ml-1">đ</span>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-100">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+            Thế Giới Quy Đổi
+          </span>
+          <div className="mt-1.5 text-lg font-extrabold font-mono text-blue-900">
+            {formatCurrencyVND(computed.convertedVndPerTael)}
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/70">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-1">
+            <ArrowRightLeft className="w-3 h-3" />
+            Chênh Lệch SJC — Thế Giới
+          </span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span
+              className={`text-lg font-extrabold font-mono ${
+                computed.premiumVnd >= 0 ? 'text-amber-700' : 'text-emerald-700'
+              }`}
+            >
+              {computed.premiumVnd >= 0 ? '+' : ''}
+              {computed.premiumVnd.toFixed(2)} tr
+            </span>
+            <span className="text-xs font-mono font-semibold text-slate-600">
+              ({computed.premiumPercent >= 0 ? '+' : ''}
+              {computed.premiumPercent.toFixed(2)}%)
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Interactive Rate Simulator */}
+      {simulatorOpen && (
+        <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-end gap-3">
+          <div className="w-full sm:w-48">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Giá XAU/USD ($/oz)
+            </label>
+            <input
+              type="number"
+              step="1"
+              min="500"
+              value={customXau}
+              onChange={(e) => setCustomXau(e.target.value)}
+              className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="w-full sm:w-48">
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Tỷ giá USD/VND (đ)
+            </label>
+            <input
+              type="number"
+              step="50"
+              min="10000"
+              value={customUsdVnd}
+              onChange={(e) => setCustomUsdVnd(e.target.value)}
+              className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          {isCustomModified && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Đặt lại mặc định</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
