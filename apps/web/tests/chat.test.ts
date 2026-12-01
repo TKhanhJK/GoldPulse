@@ -374,6 +374,64 @@ describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
     expect(res.model).toBe('gemini-4-neon');
     expect(res.reply).toContain('Phân tích thành công');
   });
+
+  it('7c. Khi hỏi nội dung không có thông tin hoặc ngoài phạm vi (Bitcoin, thời tiết, BTMC) -> trả lời không biết, không tự đổ bảng giá', async () => {
+    const ctx = createSampleMarketContext();
+    const mockFetcher = vi.fn();
+
+    // 1. Hỏi Bitcoin & thời tiết (dù có chữ "giá", "hôm nay", "bao nhiêu")
+    const offTopicRes = await generateChatReply(
+      {
+        message: 'Giá Bitcoin hôm nay bao nhiêu và thời tiết Hà Nội thế nào?',
+        context: ctx,
+      },
+      { apiKey: 'test_key', fetcher: mockFetcher }
+    );
+    expect(mockFetcher).not.toHaveBeenCalled();
+    expect(offTopicRes.success).toBe(true);
+    expect(offTopicRes.reply?.toLowerCase()).toContain('không');
+    expect(offTopicRes.reply).not.toContain('89.50');
+    expect(offTopicRes.metrics).toEqual([]);
+    expect(offTopicRes.citations).toEqual([]);
+
+    // 2. Hỏi kiến thức chung không liên quan vàng
+    const generalUnknownRes = await generateChatReply(
+      {
+        message: 'Giá phở bò Hà Nội hôm nay bao nhiêu?',
+        context: ctx,
+      },
+      { apiKey: '' }
+    );
+    expect(generalUnknownRes.reply?.toLowerCase()).toContain('không');
+    expect(generalUnknownRes.reply).not.toContain('89.50');
+    expect(generalUnknownRes.metrics).toEqual([]);
+
+    // 3. Hỏi thương hiệu vàng không có trong DB (Bảo Tín Minh Châu)
+    const btmcRes = await generateChatReply(
+      {
+        message: 'Giá vàng Bảo Tín Minh Châu hôm nay bao nhiêu?',
+        context: ctx,
+      },
+      { apiKey: 'test_key', fetcher: mockFetcher }
+    );
+    expect(mockFetcher).not.toHaveBeenCalled();
+    expect(btmcRes.reply).toContain('Bảo Tín Minh Châu');
+    expect(btmcRes.reply?.toLowerCase()).toContain('không có thông tin');
+    expect(btmcRes.reply).not.toContain('89.50');
+    expect(btmcRes.metrics).toEqual([]);
+
+    // 4. Lời chào đơn thuần không tự ý đổ bảng giá
+    const greetingRes = await generateChatReply(
+      {
+        message: 'Xin chào',
+        context: ctx,
+      },
+      { apiKey: '' }
+    );
+    expect(greetingRes.reply).toContain('Trợ lý AI GoldPulse');
+    expect(greetingRes.reply).not.toContain('89.50');
+    expect(greetingRes.metrics).toEqual([]);
+  });
 });
 
 describe('API Route POST /api/chat — Integration & Rate Limiting', () => {

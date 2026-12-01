@@ -39,7 +39,7 @@ const SYSTEM_INSTRUCTION = [
   '2. Trả lời bằng tiếng Việt sắc sảo, có chiều sâu phân tích tài chính (kết nối hợp lý giữa spread mua-bán, chênh lệch nội-ngoại, xu hướng 7 ngày, RSI/SMA và bối cảnh tin NHNN), trình bày mạch lạc bằng gạch đầu dòng và chữ **in đậm** cho số liệu quan trọng.',
   '3. Đơn vị giá vàng trong nước là "triệu VNĐ/lượng", vàng thế giới là "USD/oz". Luôn nêu rõ cả giá Mua vào và Bán ra khi báo giá.',
   '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy phân tích đa chiều rủi ro (spread, premium nội-ngoại, vùng RSI) và nhấn mạnh đây là thông tin tham khảo.',
-  '5. Nếu người dùng hỏi chủ đề hoàn toàn ngoài phạm vi vàng/tài chính hoặc dữ liệu không có trong hệ thống, hãy trả lời lịch sự và gợi ý các chủ đề GoldPulse hỗ trợ.',
+  '5. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi vàng/GoldPulse (như Bitcoin, chứng khoán, thời tiết, giá hàng hóa khác, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] (ví dụ: thương hiệu vàng khác như Bảo Tín Minh Châu/Phú Quý, giá lịch sử năm cũ không có trong dữ liệu), bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá vàng không liên quan.',
 ].join('\n');
 
 /**
@@ -88,6 +88,21 @@ export type GeminiFetcher = (
   json: () => Promise<unknown>;
 }>;
 
+const UNSUPPORTED_GOLD_BRANDS: Array<{ pattern: RegExp; label: string }> = [
+  { pattern: /(bao tin minh chau|\bbtmc\b)/, label: 'Bảo Tín Minh Châu' },
+  { pattern: /(bao tin manh hai|\bbtmh\b)/, label: 'Bảo Tín Mạnh Hải' },
+  { pattern: /phu quy/, label: 'Phú Quý' },
+  { pattern: /mi hong/, label: 'Mi Hồng' },
+  { pattern: /ngoc tham/, label: 'Ngọc Thẩm' },
+  { pattern: /(sacombank|\bsbj\b)/, label: 'Sacombank (SBJ)' },
+  { pattern: /eximbank/, label: 'Eximbank' },
+  { pattern: /vietinbank/, label: 'VietinBank Gold' },
+  { pattern: /vietcombank/, label: 'Vietcombank' },
+];
+
+const OFF_TOPIC_PATTERN =
+  /(bitcoin|\bbtc\b|ethereum|\beth\b|crypto|tien ao|tien dien tu|\bcoin\b|binance|solana|usdt|chung khoan|co phieu|vnindex|vn-index|bat dong san|nha dat|thoi tiet|nhiet do|du bao mua|mua bao|bong da|world cup|ty so|the thao|xo so|vietlott|lo de|gia xang|xang dau|dau tho|iphone|samsung|dien thoai|xe may|\bo to\b|vinfast|kim cuong|\bxag\b|nau an|mon an|du lich|y te|thuoc men|benh vien|lap trinh|\bcode\b|python|javascript|phim anh|ca si|dien vien|thu do)/;
+
 interface ChatIntentFlags {
   asksWorld: boolean;
   asksForecast: boolean;
@@ -95,17 +110,112 @@ interface ChatIntentFlags {
   asksAlert: boolean;
   asksPrice: boolean;
   asksSpread: boolean;
+  asksGreeting: boolean;
+  asksOverview: boolean;
+  hasGoldEntity: boolean;
+  hasTrackedBrand: boolean;
+  hasOffTopic: boolean;
+  unsupportedBrand: string | null;
+  isOutOfScope: boolean;
 }
 
-function detectIntentFlags(message: string): ChatIntentFlags {
-  const n = normalizeVietnameseText(message);
+function detectUnsupportedBrand(normalized: string, ctx?: ChatMarketContext): string | null {
+  for (const item of UNSUPPORTED_GOLD_BRANDS) {
+    if (item.pattern.test(normalized)) {
+      // Nếu DB thực sự có nguồn này thì không coi là unsupported
+      const existsInDb = ctx?.prices.some(
+        (p) =>
+          item.pattern.test(normalizeVietnameseText(p.source)) ||
+          item.pattern.test(normalizeVietnameseText(p.name))
+      );
+      if (!existsInDb) {
+        return item.label;
+      }
+    }
+  }
+  return null;
+}
 
-  const asksWorld = /(the gioi|xau|usd|quoc te|noi ngoai|quy doi|premium|kitco)/.test(n);
-  const asksForecast = /(du bao|xu huong|rsi|sma|ky thuat|holt|tuong lai|ngay toi|tuan toi|nen mua|nen ban|tich san|chot loi|tang hay giam)/.test(n);
-  const asksNews = /(tin tuc|tin moi|chinh sach|nhnn|ngan hang nha nuoc|cafef|nghi dinh|dau thau|bao chi|su kien)/.test(n);
-  const asksAlert = /(canh bao|alert|thong bao|email|nhac gia|dat muc)/.test(n);
-  const asksSpread = /(spread|chenh lech mua ban|mua ban|chenh lech)/.test(n);
-  const asksPrice = /(gia|sjc|doji|pnj|nhan|vang mieng|hom nay|bao nhieu|cao nhat|thap nhat|so sanh)/.test(n);
+function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntentFlags {
+  const n = normalizeVietnameseText(message);
+  const lowerOriginal = message.toLowerCase();
+
+  const hasOffTopic = OFF_TOPIC_PATTERN.test(n);
+  const hasRingGoldKeyword =
+    lowerOriginal.includes('nhẫn') ||
+    /(vang nhan|nhan tron|nhan 9999|nhan 24k|sjc_nhan|doji_nhan)/.test(n);
+  const hasTrackedBrand = /\b(sjc|doji|pnj|sjc_1l|sjc_nhan|doji_hn|doji_hcm|doji_nhan|pnj_24k|pnj_trangsuc)\b/.test(n);
+  const unsupportedBrand = detectUnsupportedBrand(n, ctx);
+
+  const hasGoldEntity =
+    hasTrackedBrand ||
+    hasRingGoldKeyword ||
+    /(vang|gold|24k|9999|luong vang|chi vang|spread|xau|kitco|nhnn|ngan hang nha nuoc|cafef|goldpulse|\brsi\b|\bsma\b|holt|tich san|chot loi)/.test(n);
+
+  const asksGreeting =
+    !hasOffTopic &&
+    !hasGoldEntity &&
+    /^(xin chao|chao|hello|hi|hey|alo|ban la ai|ban lam duoc gi|ban co the giup gi|giup toi|huong dan)(\s|[?!.,]|$)/.test(n);
+
+  const asksOverview =
+    !hasOffTopic &&
+    /(tom tat thi truong|tong quan thi truong|thi truong vang hom nay|tinh hinh vang hom nay)/.test(n);
+
+  // Nếu chứa chủ đề ngoài lề và KHÔNG nhắc tới vàng/GoldPulse -> hoàn toàn ngoài phạm vi
+  if (hasOffTopic && !hasGoldEntity) {
+    return {
+      asksWorld: false,
+      asksForecast: false,
+      asksNews: false,
+      asksAlert: false,
+      asksPrice: false,
+      asksSpread: false,
+      asksGreeting: false,
+      asksOverview: false,
+      hasGoldEntity: false,
+      hasTrackedBrand: false,
+      hasOffTopic: true,
+      unsupportedBrand,
+      isOutOfScope: true,
+    };
+  }
+
+  const asksWorld =
+    /(xau|kitco|noi ngoai|premium|vang the gioi|gia the gioi|the gioi quy doi)/.test(n) ||
+    (/(the gioi|usd|quoc te|quy doi)/.test(n) && hasGoldEntity);
+
+  const asksForecast =
+    !hasOffTopic &&
+    (/(rsi|sma|holt|tich san|chot loi)/.test(n) ||
+      (/(du bao|xu huong|ky thuat|nen mua|nen ban|tang hay giam|ngay toi|tuan toi)/.test(n) &&
+        (hasGoldEntity || /(du bao (gia|xu huong|\d+ ngay)|xu huong (\d+ ngay|thi truong|du bao))/.test(n))));
+
+  const asksNews =
+    !hasOffTopic &&
+    (/(nhnn|ngan hang nha nuoc|cafef|dau thau|nghi dinh|chinh sach)/.test(n) ||
+      (/(tin tuc|tin moi|bao chi)/.test(n) && (hasGoldEntity || /(chinh sach|nhnn|thi truong)/.test(n))));
+
+  const asksAlert =
+    !hasOffTopic &&
+    (/(canh bao|alert|nhac gia|dat muc)/.test(n) ||
+      (/(thong bao|email)/.test(n) && hasGoldEntity));
+
+  const asksSpread =
+    /(spread|chenh lech mua ban)/.test(n) || (/(chenh lech|mua ban)/.test(n) && hasGoldEntity);
+
+  const asksPrice =
+    !unsupportedBrand &&
+    hasGoldEntity &&
+    (hasTrackedBrand ||
+      hasRingGoldKeyword ||
+      /(gia vang|bang gia|vang mieng|hom nay|bao nhieu|cao nhat|thap nhat|so sanh|mua vao|ban ra)/.test(n));
+
+  const hasAnyDomainIntent =
+    asksWorld || asksForecast || asksNews || asksAlert || asksPrice || asksSpread || asksOverview;
+
+  const isOutOfScope =
+    (Boolean(unsupportedBrand) && !hasTrackedBrand) ||
+    (!hasAnyDomainIntent && !asksGreeting);
 
   return {
     asksWorld,
@@ -114,7 +224,31 @@ function detectIntentFlags(message: string): ChatIntentFlags {
     asksAlert,
     asksPrice,
     asksSpread,
+    asksGreeting,
+    asksOverview,
+    hasGoldEntity,
+    hasTrackedBrand,
+    hasOffTopic,
+    unsupportedBrand,
+    isOutOfScope,
   };
+}
+
+/**
+ * Tạo phản hồi trung thực khi không có thông tin hoặc câu hỏi nằm ngoài phạm vi dữ liệu GoldPulse
+ */
+export function buildUnknownInfoReply(unsupportedBrand?: string | null): string {
+  if (unsupportedBrand) {
+    return (
+      `Xin lỗi, tôi **không có thông tin** về giá vàng của **${unsupportedBrand}** trong hệ thống GoldPulse.\n\n` +
+      `Hiện tại GoldPulse chỉ cập nhật dữ liệu thực từ **SJC**, **DOJI** và **PNJ**. Bạn có muốn kiểm tra giá của một trong các thương hiệu này không?`
+    );
+  }
+
+  return (
+    'Xin lỗi, tôi **không biết** hoặc **không có thông tin** về câu hỏi này vì nội dung nằm ngoài dữ liệu của hệ thống GoldPulse.\n\n' +
+    'Tôi chỉ có thể trả lời chính xác dựa trên dữ liệu thực có trên GoldPulse như: giá vàng **SJC, DOJI, PNJ**, quy đổi vàng thế giới **XAU/USD**, biến động 7 ngày & dự báo **RSI/SMA**, tin tức chính sách **NHNN** và **cảnh báo giá cá nhân**.'
+  );
 }
 
 function formatTrendSignalLabel(signal: 'ACCUMULATE' | 'TAKE_PROFIT' | 'NEUTRAL'): string {
@@ -130,7 +264,11 @@ export function buildHighlightMetrics(
   message: string,
   ctx: ChatMarketContext
 ): ChatHighlightMetric[] {
-  const flags = detectIntentFlags(message);
+  const flags = detectIntentFlags(message, ctx);
+  if (flags.isOutOfScope || flags.asksGreeting) {
+    return [];
+  }
+
   const metrics: ChatHighlightMetric[] = [];
 
   const targetItem =
@@ -138,7 +276,7 @@ export function buildHighlightMetrics(
     ctx.prices.find((p) => p.symbol === 'SJC_1L') ||
     ctx.prices[0];
 
-  if (targetItem && (flags.asksPrice || flags.asksSpread || (!flags.asksNews && !flags.asksAlert))) {
+  if (targetItem && (flags.asksPrice || flags.asksSpread || flags.asksOverview)) {
     metrics.push({
       label: `${targetItem.symbol} (Bán ra)`,
       value: `${targetItem.sellPrice.toFixed(2)} tr`,
@@ -146,7 +284,7 @@ export function buildHighlightMetrics(
     });
   }
 
-  if (ctx.worldGold && (flags.asksWorld || flags.asksSpread || (!flags.asksNews && !flags.asksAlert && metrics.length < 2))) {
+  if (ctx.worldGold && (flags.asksWorld || flags.asksSpread || flags.asksOverview)) {
     const sign = ctx.worldGold.premiumVnd > 0 ? '+' : '';
     metrics.push({
       label: 'Vàng TG quy đổi',
@@ -155,7 +293,7 @@ export function buildHighlightMetrics(
     });
   }
 
-  if (ctx.forecast && (flags.asksForecast || metrics.length < 2)) {
+  if (ctx.forecast && (flags.asksForecast || flags.asksOverview)) {
     const lastFc = ctx.forecast.forecastPoints[ctx.forecast.forecastPoints.length - 1];
     metrics.push({
       label: `Dự báo ${ctx.forecast.forecastDays}N (${ctx.forecast.symbol})`,
@@ -174,8 +312,11 @@ export function buildRelevantCitations(
   message: string,
   ctx: ChatMarketContext
 ): ChatCitation[] {
-  const flags = detectIntentFlags(message);
-  if (!flags.asksNews && (flags.asksPrice || flags.asksWorld || flags.asksForecast || flags.asksAlert)) {
+  const flags = detectIntentFlags(message, ctx);
+  if (flags.isOutOfScope || flags.asksGreeting) {
+    return [];
+  }
+  if (!flags.asksNews && !flags.asksOverview) {
     return [];
   }
 
@@ -194,8 +335,12 @@ export function buildRelevantCitations(
  * Gợi ý các câu hỏi tiếp theo dựa trên ngữ cảnh hiện tại
  */
 export function buildSuggestedQuestions(message: string, ctx: ChatMarketContext): string[] {
-  const flags = detectIntentFlags(message);
+  const flags = detectIntentFlags(message, ctx);
   const suggestions: string[] = [];
+
+  if (flags.isOutOfScope || flags.asksGreeting) {
+    return DEFAULT_SUGGESTED_QUESTIONS.slice(0, 3);
+  }
 
   if (!flags.asksWorld) {
     suggestions.push('Chênh lệch vàng SJC và thế giới hiện tại?');
@@ -228,8 +373,33 @@ export function generateLocalFallbackReply(
   message: string,
   ctx: ChatMarketContext
 ): string {
-  const flags = detectIntentFlags(message);
+  const flags = detectIntentFlags(message, ctx);
+
+  // Nếu câu hỏi ngoài phạm vi hoặc hỏi thương hiệu không có trong DB -> trả lời thẳng là không biết/không có thông tin
+  if (flags.isOutOfScope) {
+    return buildUnknownInfoReply(flags.unsupportedBrand);
+  }
+
+  // Lời chào đơn thuần -> giới thiệu ngắn gọn, không tự ý đổ bảng giá
+  if (flags.asksGreeting) {
+    return (
+      'Xin chào! Tôi là **Trợ lý AI GoldPulse**.\n\n' +
+      'Bạn có thể hỏi tôi về giá vàng **SJC, DOJI, PNJ**, chênh lệch vàng thế giới **XAU/USD**, biến động 7 ngày, dự báo **RSI/SMA**, tin tức chính sách **NHNN** hoặc **cảnh báo giá** của bạn.'
+    );
+  }
+
   const parts: string[] = [];
+
+  // Nếu người dùng hỏi trộn lẫn chủ đề ngoài lề cùng với vàng -> nói rõ phần không biết trước
+  if (flags.hasOffTopic && flags.hasGoldEntity) {
+    parts.push(
+      'Tôi **không có thông tin** về các chủ đề nằm ngoài dữ liệu vàng của GoldPulse. Riêng với dữ liệu vàng có trong hệ thống:'
+    );
+  } else if (flags.unsupportedBrand && flags.hasTrackedBrand) {
+    parts.push(
+      `Tôi **không có thông tin** giá vàng của **${flags.unsupportedBrand}** trong hệ thống GoldPulse. Dưới đây là dữ liệu của thương hiệu đang được hỗ trợ:`
+    );
+  }
 
   const targetItem =
     ctx.prices.find((p) => p.symbol === ctx.targetSymbol) ||
@@ -339,34 +509,34 @@ export function generateLocalFallbackReply(
     }
   }
 
-  // 6. Fallback tổng quan (lời chào hoặc câu hỏi chung)
+  // 6. Chỉ tóm tắt tổng quan khi người dùng thực sự hỏi tổng quan thị trường vàng
   if (parts.length === 0) {
-    const overviewLines: string[] = [
-      'Xin chào! Tôi là **Trợ lý AI GoldPulse**. Dưới đây là tóm tắt nhanh thị trường hiện tại:',
-    ];
-    if (targetItem) {
-      overviewLines.push(
-        `• **${targetItem.name} (${targetItem.symbol})**: Mua **${targetItem.buyPrice.toFixed(2)}** — Bán **${targetItem.sellPrice.toFixed(2)}** triệu VNĐ/lượng (Spread: ${targetItem.spread.toFixed(2)} tr)`
-      );
+    if (flags.asksOverview) {
+      const overviewLines: string[] = ['**Tóm tắt nhanh thị trường vàng trên GoldPulse:**'];
+      if (targetItem) {
+        overviewLines.push(
+          `• **${targetItem.name} (${targetItem.symbol})**: Mua **${targetItem.buyPrice.toFixed(2)}** — Bán **${targetItem.sellPrice.toFixed(2)}** triệu VNĐ/lượng (Spread: ${targetItem.spread.toFixed(2)} tr)`
+        );
+      }
+      if (ctx.worldGold) {
+        const sign = ctx.worldGold.premiumVnd > 0 ? '+' : '';
+        overviewLines.push(
+          `• **Vàng thế giới quy đổi**: **${ctx.worldGold.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng** (chênh SJC ${sign}${ctx.worldGold.premiumVnd.toFixed(2)} tr)`
+        );
+      }
+      if (ctx.forecast) {
+        overviewLines.push(
+          `• **Tín hiệu kỹ thuật (${ctx.forecast.symbol})**: RSI(14) = **${ctx.forecast.indicators.rsi}** · **${formatTrendSignalLabel(ctx.forecast.indicators.trendSignal)}**`
+        );
+      }
+      if (ctx.news[0]) {
+        overviewLines.push(`• **Tin nổi bật [${ctx.news[0].source}]**: ${ctx.news[0].title}`);
+      }
+      parts.push(overviewLines.join('\n'));
+    } else {
+      // Không khớp thông tin nào -> trả lời trung thực là không biết / không có thông tin
+      return buildUnknownInfoReply(flags.unsupportedBrand);
     }
-    if (ctx.worldGold) {
-      const sign = ctx.worldGold.premiumVnd > 0 ? '+' : '';
-      overviewLines.push(
-        `• **Vàng thế giới quy đổi**: **${ctx.worldGold.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng** (chênh SJC ${sign}${ctx.worldGold.premiumVnd.toFixed(2)} tr)`
-      );
-    }
-    if (ctx.forecast) {
-      overviewLines.push(
-        `• **Tín hiệu kỹ thuật (${ctx.forecast.symbol})**: RSI(14) = **${ctx.forecast.indicators.rsi}** · **${formatTrendSignalLabel(ctx.forecast.indicators.trendSignal)}**`
-      );
-    }
-    if (ctx.news[0]) {
-      overviewLines.push(`• **Tin nổi bật [${ctx.news[0].source}]**: ${ctx.news[0].title}`);
-    }
-    overviewLines.push(
-      '\nBạn có thể hỏi tôi về giá SJC/DOJI/PNJ, chênh lệch thế giới, dự báo xu hướng hoặc tin chính sách NHNN.'
-    );
-    parts.push(overviewLines.join('\n'));
   }
 
   return parts.join('\n\n');
@@ -514,10 +684,31 @@ export async function generateChatReply(
 
   const maxOutputTokens = modelTier === 'balanced' ? 1000 : 1500;
   const history = input.history ?? [];
+  const intentFlags = detectIntentFlags(input.message, input.context);
 
   const metrics = buildHighlightMetrics(input.message, input.context);
   const citations = buildRelevantCitations(input.message, input.context);
   const suggestedQuestions = buildSuggestedQuestions(input.message, input.context);
+
+  // Chặn sớm các câu hỏi rõ ràng ngoài phạm vi dữ liệu GoldPulse hoặc thương hiệu không có trong DB:
+  // Trả lời thẳng "không biết / không có thông tin", không tự động đổ bảng giá hay gọi LLM tốn token.
+  const shouldShortCircuitUnknown =
+    (Boolean(intentFlags.unsupportedBrand) && !intentFlags.hasTrackedBrand) ||
+    (intentFlags.isOutOfScope && (intentFlags.hasOffTopic || history.length === 0));
+
+  if (shouldShortCircuitUnknown) {
+    return {
+      success: true,
+      reply: buildUnknownInfoReply(intentFlags.unsupportedBrand),
+      mode: 'local-fallback',
+      model: 'goldpulse-guard-v1',
+      citations: [],
+      metrics: [],
+      suggestedQuestions,
+      disclaimer: CHAT_DISCLAIMER,
+      generatedAt: new Date().toISOString(),
+    };
+  }
 
   let mode: ChatProviderMode = 'local-fallback';
   let usedModel = 'goldpulse-local-v1';
