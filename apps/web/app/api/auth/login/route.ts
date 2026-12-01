@@ -2,9 +2,24 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { LoginRequest, AuthResponse } from '@goldpulse/types';
 import { verifyPassword, createToken, AUTH_COOKIE_NAME, getAuthCookieOptions } from '@/lib/auth';
+import { checkRateLimit, buildRateLimitHeaders, getClientIp } from '@/lib/rate-limit';
+
+const LOGIN_RATE_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 }; // 10 lượt / 15 phút
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getClientIp(request);
+    const ipRateCheck = checkRateLimit(`auth:login:ip:${clientIp}`, LOGIN_RATE_LIMIT);
+    if (!ipRateCheck.allowed) {
+      return NextResponse.json<AuthResponse>(
+        {
+          success: false,
+          error: `Quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau ${ipRateCheck.retryAfterSeconds} giây.`,
+        },
+        { status: 429, headers: buildRateLimitHeaders(ipRateCheck) }
+      );
+    }
+
     const body: LoginRequest = await request.json();
     const { email, password } = body;
 

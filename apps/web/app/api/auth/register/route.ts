@@ -3,9 +3,24 @@ import { prisma } from '@goldpulse/database';
 import { RegisterRequest, AuthResponse } from '@goldpulse/types';
 import { hashPassword, createToken, AUTH_COOKIE_NAME, getAuthCookieOptions } from '@/lib/auth';
 import { isValidEmail } from '@/lib/validators';
+import { checkRateLimit, buildRateLimitHeaders, getClientIp } from '@/lib/rate-limit';
+
+const REGISTER_RATE_LIMIT = { limit: 5, windowMs: 15 * 60 * 1000 }; // 5 lượt / 15 phút
 
 export async function POST(request: Request) {
   try {
+    const clientIp = getClientIp(request);
+    const ipRateCheck = checkRateLimit(`auth:register:ip:${clientIp}`, REGISTER_RATE_LIMIT);
+    if (!ipRateCheck.allowed) {
+      return NextResponse.json<AuthResponse>(
+        {
+          success: false,
+          error: `Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau ${ipRateCheck.retryAfterSeconds} giây.`,
+        },
+        { status: 429, headers: buildRateLimitHeaders(ipRateCheck) }
+      );
+    }
+
     const body: RegisterRequest = await request.json();
     const { email, password, name } = body;
 

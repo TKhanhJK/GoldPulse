@@ -10,13 +10,33 @@ function resolveDatabaseUrl(): string | undefined {
     return envUrl;
   }
 
-  // Nếu là SQLite (local development / testing)
-  // Quét tìm file dev.db ở các vị trí khả dĩ trong monorepo
+  const prismaDirCandidates = [
+    path.resolve(process.cwd(), 'packages/database/prisma'),
+    path.resolve(process.cwd(), '../../packages/database/prisma'),
+    path.resolve(process.cwd(), '../database/prisma'),
+    path.resolve(process.cwd(), 'prisma'),
+  ];
+
+  // Nếu DATABASE_URL chỉ định file SQLite riêng (ví dụ file:./test.db cho kiểm thử độc lập)
+  if (envUrl && envUrl.startsWith('file:')) {
+    const rawFile = envUrl.slice('file:'.length);
+    const isDefaultDevDb = rawFile === './dev.db' || rawFile === 'dev.db';
+    if (!isDefaultDevDb) {
+      if (path.isAbsolute(rawFile)) {
+        return `file:${rawFile.replace(/\\/g, '/')}`;
+      }
+      for (const dir of prismaDirCandidates) {
+        if (fs.existsSync(dir)) {
+          return `file:${path.resolve(dir, rawFile).replace(/\\/g, '/')}`;
+        }
+      }
+      return envUrl;
+    }
+  }
+
+  // Mặc định SQLite local development: quét tìm file dev.db ở các vị trí khả dĩ trong monorepo
   const possiblePaths = [
-    path.resolve(process.cwd(), 'packages/database/prisma/dev.db'),
-    path.resolve(process.cwd(), '../../packages/database/prisma/dev.db'),
-    path.resolve(process.cwd(), '../database/prisma/dev.db'),
-    path.resolve(process.cwd(), 'prisma/dev.db'),
+    ...prismaDirCandidates.map((dir) => path.resolve(dir, 'dev.db')),
     path.resolve(process.cwd(), 'dev.db'),
   ];
 

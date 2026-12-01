@@ -7,4 +7,9 @@ export default defineConfig({
       '@': path.resolve(__dirname, '.'),
     },
   },
+  test: {
+    env: {
+      DATABASE_URL: 'file:./test.db',
+    },
+  },
 });
