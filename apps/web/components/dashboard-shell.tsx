@@ -10,7 +10,10 @@ import { WorldGoldCard } from './world-gold-card';
 import { PriceTable } from './price-table';
 import { NewsHub } from './news-hub';
 import { NotificationBell } from './notification-bell';
-import { formatDateVN } from '@/lib/formatters';
+import { BrandLogo } from './brand-logo';
+import { AppearanceControls } from './appearance-controls';
+import { usePreferences } from './preferences-provider';
+import { formatDateLocalized } from '@/lib/formatters';
 import { DEFAULT_FALLBACK_SJC_SELL } from '@/lib/market-constants';
 import { useRealtimeMarket } from '@/lib/use-realtime-market';
 import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield, Pause, Play, Radio } from 'lucide-react';
@@ -20,10 +23,10 @@ const PriceChart = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs mb-8 animate-pulse">
-        <div className="h-6 w-56 rounded bg-slate-200 mb-2" />
-        <div className="h-3 w-72 rounded bg-slate-100 mb-6" />
-        <div className="h-80 w-full rounded-xl bg-slate-100/80" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-6 shadow-xs mb-8 animate-pulse">
+        <div className="h-6 w-56 rounded bg-slate-200 dark:bg-slate-800 mb-2" />
+        <div className="h-3 w-72 rounded bg-slate-100 dark:bg-slate-800/60 mb-6" />
+        <div className="h-80 w-full rounded-xl bg-slate-100/80 dark:bg-slate-800/40" />
       </div>
     ),
   }
@@ -34,14 +37,14 @@ const AiForecastPanel = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs mb-8 animate-pulse">
-        <div className="h-6 w-64 rounded bg-slate-200 mb-4" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-6 shadow-xs mb-8 animate-pulse">
+        <div className="h-6 w-64 rounded bg-slate-200 dark:bg-slate-800 mb-4" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="h-28 rounded-xl bg-slate-100" />
-          <div className="h-28 rounded-xl bg-slate-100" />
-          <div className="h-28 rounded-xl bg-slate-100" />
+          <div className="h-28 rounded-xl bg-slate-100 dark:bg-slate-800/60" />
+          <div className="h-28 rounded-xl bg-slate-100 dark:bg-slate-800/60" />
+          <div className="h-28 rounded-xl bg-slate-100 dark:bg-slate-800/60" />
         </div>
-        <div className="h-80 w-full rounded-xl bg-slate-100/80" />
+        <div className="h-80 w-full rounded-xl bg-slate-100/80 dark:bg-slate-800/40" />
       </div>
     ),
   }
@@ -68,33 +71,8 @@ interface DashboardShellProps {
   updatedAt: string;
 }
 
-const CONNECTION_BADGE_MAP: Record<
-  RealtimeConnectionMode,
-  { label: string; dotClass: string; badgeClass: string }
-> = {
-  sse: {
-    label: 'Trực tiếp (SSE)',
-    dotClass: 'bg-emerald-500 animate-pulse',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
-  polling: {
-    label: 'Tự động (Polling)',
-    dotClass: 'bg-amber-500 animate-pulse',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-  },
-  reconnecting: {
-    label: 'Đang đồng bộ...',
-    dotClass: 'bg-blue-500 animate-ping',
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-  },
-  paused: {
-    label: 'Đã tạm dừng',
-    dotClass: 'bg-slate-400',
-    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
-  },
-};
-
 export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShellProps) {
+  const { t, locale } = usePreferences();
   const [user, setUser] = useState<UserSession | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -117,13 +95,43 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
     initialUpdatedAt: updatedAt,
   });
 
-  const connectionBadge = CONNECTION_BADGE_MAP[connectionMode];
+  const connectionBadgeMap: Record<
+    RealtimeConnectionMode,
+    { label: string; dotClass: string; badgeClass: string }
+  > = {
+    sse: {
+      label: t.hero.connectionSse,
+      dotClass: 'bg-emerald-500 animate-pulse',
+      badgeClass:
+        'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30',
+    },
+    polling: {
+      label: t.hero.connectionPolling,
+      dotClass: 'bg-amber-500 animate-pulse',
+      badgeClass:
+        'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30',
+    },
+    reconnecting: {
+      label: t.hero.connectionReconnecting,
+      dotClass: 'bg-blue-500 animate-ping',
+      badgeClass:
+        'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/30',
+    },
+    paused: {
+      label: t.hero.connectionPaused,
+      dotClass: 'bg-slate-400',
+      badgeClass:
+        'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+    },
+  };
+
+  const connectionBadge = connectionBadgeMap[connectionMode];
 
   // Lấy thông tin user hiện tại nếu có cookie
   useEffect(() => {
     fetch('/api/auth/me')
-      .then(res => res.json())
-      .then(data => {
+      .then((res) => res.json())
+      .then((data) => {
         if (data.success && data.user) {
           setUser(data.user);
         }
@@ -148,50 +156,56 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
+    <div className="flex flex-col min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors">
       {/* 1. Market Ticker Bar trên đỉnh */}
       <MarketTicker prices={livePrices} />
 
       {/* 2. Top Navigation Bar (Duy nhất trên toàn trang chủ) */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black text-lg shadow-sm">
-              GP
-            </div>
-            <div>
-              <span className="font-extrabold text-slate-900 text-lg tracking-tight">
-                Gold<span className="text-amber-600">Pulse</span>
-              </span>
-              <span className="hidden xl:inline-block ml-2 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                Fintech Intelligence
-              </span>
-            </div>
-          </div>
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <Link href="/" className="shrink-0">
+            <BrandLogo variant="navbar" />
+          </Link>
 
           {/* Section & Multi-Page Navigation Links */}
-          <nav className="hidden lg:flex items-center space-x-4 text-xs font-semibold text-slate-600">
-            <a href="#stats" className="hover:text-amber-600 transition-colors">Tổng Quan</a>
-            <Link href="/analytics" className="hover:text-amber-600 transition-colors">Phân Tích Sâu</Link>
-            <Link href="/prediction" className="hover:text-purple-600 text-purple-700 font-bold flex items-center transition-colors">
-              <span className="w-1.5 h-1.5 rounded-full bg-purple-600 mr-1.5 animate-pulse"></span>
-              Dự Báo AI
+          <nav className="hidden lg:flex items-center space-x-3.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <a href="#stats" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+              {t.nav.overview}
+            </a>
+            <Link href="/analytics" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+              {t.nav.deepAnalytics}
             </Link>
-            <a href="#table" className="hover:text-amber-600 transition-colors">Bảng Giá</a>
-            <Link href="/alerts" className="hover:text-amber-600 transition-colors">Quản Lý Cảnh Báo</Link>
-            <a href="#news" className="hover:text-amber-600 transition-colors">Chính Sách</a>
+            <Link
+              href="/prediction"
+              className="hover:text-purple-600 dark:hover:text-purple-300 text-purple-700 dark:text-purple-400 font-bold flex items-center transition-colors"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-600 dark:bg-purple-400 mr-1.5 animate-pulse"></span>
+              {t.nav.aiPrediction}
+            </Link>
+            <a href="#table" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+              {t.nav.priceTable}
+            </a>
+            <Link href="/alerts" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+              {t.nav.manageAlerts}
+            </Link>
+            <a href="#news" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
+              {t.nav.policy}
+            </a>
           </nav>
 
-          {/* Quick Actions & Auth */}
-          <div className="flex items-center gap-3">
+          {/* Quick Actions, Theme/Lang & Auth */}
+          <div className="flex items-center gap-2">
+            {/* Bộ chuyển đổi Ngôn ngữ (VI/EN) & Giao diện (Sáng/Tối) */}
+            <AppearanceControls />
+
             {/* Nút Cảnh báo giá */}
             <button
               type="button"
               onClick={() => setAlertModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 transition-all shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 transition-all shadow-2xs"
             >
-              <Bell className="w-3.5 h-3.5 text-amber-600 animate-bounce" />
-              <span>Cảnh báo giá</span>
+              <Bell className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-bounce" />
+              <span className="hidden sm:inline">{t.nav.priceAlertBtn}</span>
             </button>
 
             {/* Chuông thông báo In-App tự làm mới khi có biến động SSE */}
@@ -201,60 +215,66 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
             {user?.role === 'ADMIN' && (
               <Link
                 href="/admin"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-amber-400 border border-slate-700 transition-all shadow-2xs"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-amber-400 border border-slate-700 transition-all shadow-2xs"
               >
                 <Shield className="w-3.5 h-3.5 text-amber-400" />
-                <span>Trang Quản Trị</span>
+                <span>{t.nav.adminPortal}</span>
               </Link>
             )}
 
             {/* Trạng thái tài khoản người dùng */}
             {user ? (
-              <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setAccountModalOpen(true)}
-                  className="flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-slate-100 transition-colors text-left"
-                  title="Cài đặt hồ sơ & mật khẩu"
+                  className="flex items-center gap-2 rounded-xl px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left"
+                  title={t.nav.accountProfileTitle}
                 >
-                  <div className="hidden sm:flex flex-col text-right">
-                    <span className="text-xs font-bold text-slate-800 leading-tight">
+                  <div className="hidden xl:flex flex-col text-right">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight">
                       {user.name || user.email.split('@')[0]}
                     </span>
                     <span className="text-[10px] text-slate-400 font-mono">
                       {user.email}
                     </span>
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-slate-900 text-amber-400 flex items-center justify-center font-bold text-xs shadow-2xs">
+                  <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center font-bold text-xs shadow-2xs">
                     {(user.name?.[0] || user.email[0]).toUpperCase()}
                   </div>
                 </button>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                  title="Đăng xuất"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/10 transition-colors"
+                  title={t.nav.logout}
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <div className="flex items-center gap-1.5 pl-2 border-l border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => { setAuthMode('login'); setAuthModalOpen(true); }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Đăng nhập</span>
+                  <LogIn className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                  <span className="hidden md:inline">{t.nav.login}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setAuthMode('register'); setAuthModalOpen(true); }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-2xs"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setAuthModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 transition-all shadow-2xs"
                 >
-                  <UserIcon className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Đăng ký</span>
+                  <UserIcon className="w-3.5 h-3.5 text-amber-400 dark:text-slate-950" />
+                  <span className="hidden sm:inline">{t.nav.register}</span>
                 </button>
               </div>
             )}
@@ -263,26 +283,44 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
 
         {/* Mobile Section Quick Navigation */}
         <nav
-          aria-label="Điều hướng nhanh các khu vực trên di động"
-          className="lg:hidden border-t border-slate-100 bg-slate-50/80 px-4 py-2 overflow-x-auto flex items-center gap-2 text-[11px] font-semibold text-slate-600 whitespace-nowrap"
+          aria-label={t.nav.mobileQuickNavAria}
+          className="lg:hidden border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 px-4 py-2 overflow-x-auto flex items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap"
         >
-          <a href="#stats" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
-            Tổng Quan
+          <a
+            href="#stats"
+            className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400"
+          >
+            {t.nav.overview}
           </a>
-          <Link href="/analytics" className="px-2.5 py-1 rounded-full bg-slate-900 text-amber-400 border border-slate-900">
-            Phân Tích Sâu
+          <Link
+            href="/analytics"
+            className="px-2.5 py-1 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 border border-slate-900 dark:border-amber-500"
+          >
+            {t.nav.deepAnalytics}
           </Link>
-          <Link href="/prediction" className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-            Dự Báo AI
+          <Link
+            href="/prediction"
+            className="px-2.5 py-1 rounded-full bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30"
+          >
+            {t.nav.aiPrediction}
           </Link>
-          <Link href="/alerts" className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            Cảnh Báo
+          <Link
+            href="/alerts"
+            className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30"
+          >
+            {t.nav.alerts}
           </Link>
-          <a href="#table" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
-            Bảng Giá
+          <a
+            href="#table"
+            className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400"
+          >
+            {t.nav.priceTable}
           </a>
-          <a href="#news" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
-            Tin Tức
+          <a
+            href="#news"
+            className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-amber-400"
+          >
+            {t.nav.news}
           </a>
         </nav>
       </header>
@@ -291,26 +329,28 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
       <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1">
         {/* Hero Section */}
         <section className="mb-8">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <div className="inline-flex items-center text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 mb-3 shadow-2xs">
-                <Sparkles className="w-3.5 h-3.5 mr-1.5 text-amber-600" />
-                Dữ liệu trực tiếp theo thời gian thực 24/7
+              <div className="inline-flex items-center text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 mb-3 shadow-2xs">
+                <Sparkles className="w-3.5 h-3.5 mr-1.5 text-amber-600 dark:text-amber-400" />
+                {t.hero.liveBadge}
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-                Thị Trường Giá Vàng & Chính Sách Điều Hành
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                {t.hero.title}
               </h1>
-              <p className="text-sm text-slate-600 mt-1.5 max-w-2xl leading-relaxed">
-                Hệ thống tự động tổng hợp giá vàng miếng SJC, DOJI, PNJ, tính toán mức chênh lệch Mua - Bán (Spread), dự báo xu hướng AI và cảnh báo giá qua Email tức thời.
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 max-w-2xl leading-relaxed">
+                {t.hero.subtitle}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs shadow-xs">
-              <div className="flex items-center gap-2.5 pr-3 border-r border-slate-200">
-                <Radio className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 text-xs shadow-xs">
+              <div className="flex items-center gap-2.5 pr-3 border-r border-slate-200 dark:border-slate-800">
+                <Radio className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-400 text-[11px] font-medium">Phiên cập nhật gần nhất</span>
+                    <span className="text-slate-400 dark:text-slate-400 text-[11px] font-medium">
+                      {t.hero.latestSession}
+                    </span>
                     <span
                       className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full border ${connectionBadge.badgeClass}`}
                     >
@@ -318,8 +358,8 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
                       {connectionBadge.label}
                     </span>
                   </div>
-                  <span className="text-slate-900 font-mono font-bold block mt-0.5">
-                    {formatDateVN(liveUpdatedAt)}
+                  <span className="text-slate-900 dark:text-slate-100 font-mono font-bold block mt-0.5">
+                    {formatDateLocalized(liveUpdatedAt, locale)}
                   </span>
                 </div>
               </div>
@@ -329,28 +369,32 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
                   type="button"
                   onClick={() => void refreshNow()}
                   disabled={isRefreshing}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 transition-colors disabled:opacity-60"
-                  title="Làm mới giá ngay lập tức"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 transition-colors disabled:opacity-60"
+                  title={t.hero.refreshTooltip}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 text-amber-600 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  <span>{isRefreshing ? 'Đang tải...' : 'Làm mới'}</span>
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-amber-600 dark:text-amber-400 ${
+                      isRefreshing ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>{isRefreshing ? t.hero.refreshing : t.hero.refresh}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={toggleAutoUpdate}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-                  title={autoUpdateEnabled ? 'Tạm dừng tự động cập nhật' : 'Bật lại tự động cập nhật'}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+                  title={autoUpdateEnabled ? t.hero.pauseTooltip : t.hero.resumeTooltip}
                 >
                   {autoUpdateEnabled ? (
                     <>
                       <Pause className="w-3 h-3" />
-                      <span className="hidden sm:inline">Tạm dừng</span>
+                      <span className="hidden sm:inline">{t.hero.pause}</span>
                     </>
                   ) : (
                     <>
-                      <Play className="w-3 h-3 text-emerald-600" />
-                      <span className="hidden sm:inline">Tiếp tục</span>
+                      <Play className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                      <span className="hidden sm:inline">{t.hero.resume}</span>
                     </>
                   )}
                 </button>
@@ -367,7 +411,10 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         {/* 3.5. So sánh Vàng Thế giới (XAU/USD) vs SJC trong nước */}
         <section id="world-gold">
           <WorldGoldCard
-            sjcSellPrice={(livePrices.find((p) => p.symbol === 'SJC_1L') || livePrices[0])?.sellPrice ?? DEFAULT_FALLBACK_SJC_SELL}
+            sjcSellPrice={
+              (livePrices.find((p) => p.symbol === 'SJC_1L') || livePrices[0])?.sellPrice ??
+              DEFAULT_FALLBACK_SJC_SELL
+            }
             liveSnapshot={worldGold}
           />
         </section>
@@ -384,8 +431,8 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
 
         {/* 6. Bảng Giá Thị Trường Chi Tiết (Price Table) */}
         <section id="table">
-          <PriceTable 
-            prices={livePrices} 
+          <PriceTable
+            prices={livePrices}
             changedSymbols={changedSymbols}
             onOpenAlert={handleOpenAlertForSymbol}
           />
@@ -397,7 +444,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         </section>
       </main>
 
-      {/* Modals (Chỉ tải & gắn vào DOM khi người dùng mở để giảm bundle khởi đầu) */}
+      {/* Modals */}
       {authModalOpen && (
         <AuthModal
           isOpen={authModalOpen}
@@ -412,7 +459,10 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
           isOpen={alertModalOpen}
           onClose={() => setAlertModalOpen(false)}
           user={user}
-          onRequestLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
+          onRequestLogin={() => {
+            setAuthMode('login');
+            setAuthModalOpen(true);
+          }}
           latestPrices={livePrices}
           defaultSymbol={selectedAlertSymbol}
         />
@@ -429,4 +479,3 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
     </div>
   );
 }
-

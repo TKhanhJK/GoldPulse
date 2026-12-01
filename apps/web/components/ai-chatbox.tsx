@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import Image from 'next/image';
 import {
   ChatChartData,
   ChatHistoryTurn,
@@ -10,7 +11,6 @@ import {
   ChatResponsePayload,
 } from '@goldpulse/types';
 import {
-  Bot,
   Send,
   Sparkles,
   X,
@@ -38,22 +38,12 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { CHAT_MAX_MESSAGE_LENGTH } from '@/lib/validators';
-import { formatDateVN } from '@/lib/formatters';
+import { formatDateLocalized } from '@/lib/formatters';
+import { usePreferences } from './preferences-provider';
 
 const CHAT_STORAGE_KEY = 'goldpulse_ai_chat_history_v2';
 const MAX_STORED_MESSAGES = 30;
 const MAX_SENT_HISTORY = 8;
-
-const INITIAL_QUICK_PROMPTS = [
-  'Giá vàng hôm nay thế nào?',
-  'Giá vàng đang có xu hướng tăng hay giảm?',
-  'So sánh giá SJC và PNJ',
-  'Tại sao giá vàng trong nước chênh lệch với thế giới?',
-  'Phân tích biến động giá vàng trong 30 ngày qua',
-];
-
-const DEFAULT_DISCLAIMER =
-  'Thông tin chỉ mang tính tham khảo từ dữ liệu GoldPulse, không phải khuyến nghị đầu tư tài chính.';
 
 interface AiChatboxProps {
   defaultSymbol?: string;
@@ -76,7 +66,7 @@ function renderFormattedContent(content: string): React.ReactNode {
         {tokens.map((token, tokenIdx) => {
           if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
             return (
-              <strong key={tokenIdx} className="font-semibold text-slate-900">
+              <strong key={tokenIdx} className="font-semibold text-slate-900 dark:text-white">
                 {token.slice(2, -2)}
               </strong>
             );
@@ -89,7 +79,7 @@ function renderFormattedContent(content: string): React.ReactNode {
   });
 }
 
-function ChatMiniChart({ chart }: { chart: ChatChartData }) {
+function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolean }) {
   if (!chart.data || chart.data.length < 2) return null;
 
   const numericValues = chart.data
@@ -103,11 +93,15 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
     Math.ceil((maxVal + pad) * 10) / 10,
   ];
 
+  const gridColor = isDark ? '#334155' : '#E2E8F0';
+  const tickColor = isDark ? '#94A3B8' : '#475569';
+  const primaryLineColor = isDark ? '#F8FAFC' : '#0F172A';
+
   return (
-    <div className="mt-2 w-full max-w-[96%] bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
+    <div className="mt-2 w-full max-w-[96%] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 shadow-2xs">
       <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 truncate">
-          <BarChart3 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+          <BarChart3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span className="truncate">{chart.title}</span>
         </div>
         <span className="text-[10px] text-slate-400 shrink-0">{chart.unit}</span>
@@ -117,16 +111,16 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === 'brand_comparison' ? (
             <BarChart data={chart.data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: '#475569' }}
+                tick={{ fontSize: 10, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 domain={yDomain}
-                tick={{ fontSize: 10, fill: '#64748B' }}
+                tick={{ fontSize: 10, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -134,8 +128,10 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
                 contentStyle={{
                   fontSize: '11px',
                   borderRadius: '10px',
-                  borderColor: '#E2E8F0',
-                  boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                  backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                  color: isDark ? '#F1F5F9' : '#0F172A',
+                  boxShadow: '0 4px 12px rgba(15,23,42,0.12)',
                 }}
                 formatter={(val) =>
                   typeof val === 'number' ? [`${val.toFixed(2)} ${chart.unit}`, ''] : ['—', '']
@@ -153,24 +149,24 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
               <Bar
                 dataKey="value"
                 name={chart.primaryLabel}
-                fill="#D97706"
+                fill="#F59E0B"
                 radius={[4, 4, 0, 0]}
                 maxBarSize={22}
               />
             </BarChart>
           ) : (
             <LineChart data={chart.data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10, fill: '#475569' }}
+                tick={{ fontSize: 10, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
                 minTickGap={16}
               />
               <YAxis
                 domain={yDomain}
-                tick={{ fontSize: 10, fill: '#64748B' }}
+                tick={{ fontSize: 10, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -178,8 +174,10 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
                 contentStyle={{
                   fontSize: '11px',
                   borderRadius: '10px',
-                  borderColor: '#E2E8F0',
-                  boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                  backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                  color: isDark ? '#F1F5F9' : '#0F172A',
+                  boxShadow: '0 4px 12px rgba(15,23,42,0.12)',
                 }}
                 formatter={(val) =>
                   typeof val === 'number' ? [`${val.toFixed(2)} ${chart.unit}`, ''] : ['—', '']
@@ -189,7 +187,7 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
                 type="monotone"
                 dataKey="value"
                 name={chart.primaryLabel}
-                stroke="#0F172A"
+                stroke={primaryLineColor}
                 strokeWidth={2}
                 dot={false}
                 connectNulls={false}
@@ -199,10 +197,10 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
                   type="monotone"
                   dataKey="secondaryValue"
                   name={chart.secondaryLabel}
-                  stroke="#D97706"
+                  stroke="#F59E0B"
                   strokeWidth={2}
                   strokeDasharray={chart.type === 'prediction' ? '4 3' : undefined}
-                  dot={chart.type === 'prediction' ? { r: 2, fill: '#D97706' } : false}
+                  dot={chart.type === 'prediction' ? { r: 2, fill: '#F59E0B' } : false}
                   connectNulls={false}
                 />
               )}
@@ -211,11 +209,13 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
         </ResponsiveContainer>
       </div>
 
-      <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-500">
+      <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-500 dark:text-slate-400">
         <span className="inline-flex items-center gap-1">
           <span
             className={`inline-block w-2.5 h-1.5 rounded-xs ${
-              chart.type === 'brand_comparison' ? 'bg-amber-600' : 'bg-slate-900'
+              chart.type === 'brand_comparison'
+                ? 'bg-amber-500'
+                : 'bg-slate-900 dark:bg-slate-100'
             }`}
           />
           {chart.primaryLabel}
@@ -224,7 +224,7 @@ function ChatMiniChart({ chart }: { chart: ChatChartData }) {
           <span className="inline-flex items-center gap-1">
             <span
               className={`inline-block w-2.5 h-1.5 rounded-xs ${
-                chart.type === 'brand_comparison' ? 'bg-slate-400' : 'bg-amber-600'
+                chart.type === 'brand_comparison' ? 'bg-slate-400' : 'bg-amber-500'
               }`}
             />
             {chart.secondaryLabel}
@@ -269,6 +269,7 @@ function saveMessagesToStorage(messages: ChatMessageItem[]): void {
 }
 
 export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxProps) {
+  const { t, locale, isDark } = usePreferences();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -282,26 +283,22 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Khôi phục lịch sử hội thoại đã lưu trên trình duyệt
   useEffect(() => {
     setMessages(loadMessagesFromStorage());
     setHydrated(true);
   }, []);
 
-  // Lưu lịch sử mỗi khi danh sách tin nhắn thay đổi
   useEffect(() => {
     if (!hydrated) return;
     saveMessagesToStorage(messages);
   }, [messages, hydrated]);
 
-  // Cuộn xuống tin nhắn mới nhất khi mở hoặc có tin mới
   useEffect(() => {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, isSending, isOpen]);
 
-  // Focus ô nhập liệu khi mở hộp thoại và hỗ trợ phím Escape để đóng
   useEffect(() => {
     if (!isOpen) return;
     inputRef.current?.focus();
@@ -321,7 +318,9 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
       if (!trimmed || isSending) return;
 
       if (trimmed.length > CHAT_MAX_MESSAGE_LENGTH) {
-        setErrorMessage(`Câu hỏi tối đa ${CHAT_MAX_MESSAGE_LENGTH} ký tự.`);
+        setErrorMessage(
+          `${t.chatbox.errMaxLengthPrefix} ${CHAT_MAX_MESSAGE_LENGTH} ${t.chatbox.errMaxLengthSuffix}`
+        );
         return;
       }
 
@@ -360,16 +359,12 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
         const data = (await res.json()) as ChatResponsePayload;
 
         if (!res.ok || !data.success || !data.reply) {
-          setErrorMessage(data.error || 'Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại.');
+          setErrorMessage(data.error || t.chatbox.errNoReply);
           return;
         }
 
-        if (data.mode) {
-          setActiveMode(data.mode);
-        }
-        if (data.model) {
-          setActiveModel(data.model);
-        }
+        if (data.mode) setActiveMode(data.mode);
+        if (data.model) setActiveModel(data.model);
 
         const assistantMsg: ChatMessageItem = {
           id: createMessageId(),
@@ -388,12 +383,21 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
 
         setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), assistantMsg]);
       } catch {
-        setErrorMessage('Mất kết nối tới máy chủ GoldPulse. Vui lòng kiểm tra mạng và thử lại.');
+        setErrorMessage(t.chatbox.errConnection);
       } finally {
         setIsSending(false);
       }
     },
-    [defaultSymbol, isSending, messages, modelTier]
+    [
+      defaultSymbol,
+      isSending,
+      messages,
+      modelTier,
+      t.chatbox.errConnection,
+      t.chatbox.errMaxLengthPrefix,
+      t.chatbox.errMaxLengthSuffix,
+      t.chatbox.errNoReply,
+    ]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -428,31 +432,35 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
       {/* Cửa sổ Chat Drawer */}
       {isOpen && (
         <section
-          aria-label="Trợ lý AI Tài chính GoldPulse"
-          className="mb-3 w-[calc(100vw-2rem)] sm:w-[410px] h-[560px] max-h-[80vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          aria-label={t.chatbox.ariaSection}
+          className="mb-3 w-[calc(100vw-2rem)] sm:w-[410px] h-[560px] max-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="bg-slate-900 text-white px-4 pt-3.5 pb-2.5 shrink-0">
+          <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 pt-3.5 pb-2.5 shrink-0 border-b border-slate-800">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm shrink-0">
-                  <Bot className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl overflow-hidden border border-amber-400/50 bg-[#0D1A2D] shadow-sm shrink-0">
+                  <Image
+                    src="/images/goldpulse-mark.png"
+                    alt="GoldPulse AI"
+                    width={36}
+                    height={36}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h2 className="text-sm font-bold tracking-tight truncate">
-                      Trợ lý AI GoldPulse
-                    </h2>
+                    <h2 className="text-sm font-bold tracking-tight truncate">{t.chatbox.title}</h2>
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0 max-w-[130px] truncate">
                       <Sparkles className="w-2.5 h-2.5 shrink-0" />
                       <span className="truncate">
-                        {activeMode === 'gemini' && activeModel ? activeModel : 'Dữ liệu thực'}
+                        {activeMode === 'gemini' && activeModel
+                          ? activeModel
+                          : t.chatbox.liveDataBadge}
                       </span>
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 truncate">
-                    Hỏi đáp giá SJC/DOJI/PNJ, dự báo & tin NHNN
-                  </p>
+                  <p className="text-[11px] text-slate-300 truncate">{t.chatbox.subtitle}</p>
                 </div>
               </div>
 
@@ -462,8 +470,8 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                     type="button"
                     onClick={() => onOpenAlert(defaultSymbol)}
                     className="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800 transition-colors"
-                    title="Mở thiết lập Cảnh báo giá"
-                    aria-label="Mở thiết lập Cảnh báo giá"
+                    title={t.chatbox.openAlertTitle}
+                    aria-label={t.chatbox.openAlertTitle}
                   >
                     <Bell className="w-4 h-4" />
                   </button>
@@ -473,8 +481,8 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                     type="button"
                     onClick={handleClearHistory}
                     className="p-1.5 rounded-lg text-slate-300 hover:text-red-300 hover:bg-slate-800 transition-colors"
-                    title="Xóa lịch sử trò chuyện phiên này"
-                    aria-label="Xóa lịch sử trò chuyện"
+                    title={t.chatbox.clearHistoryTitle}
+                    aria-label={t.chatbox.clearHistoryTitle}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -483,8 +491,8 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                   type="button"
                   onClick={() => setIsOpen(false)}
                   className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
-                  title="Đóng trợ lý (Esc)"
-                  aria-label="Đóng trợ lý AI"
+                  title={t.chatbox.closeTitle}
+                  aria-label={t.chatbox.closeAria}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -493,10 +501,10 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
 
             {/* Thanh chuyển đổi chế độ Model AI */}
             <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <span className="text-[10px] font-medium text-slate-400">Chế độ AI:</span>
+              <span className="text-[10px] font-medium text-slate-400">{t.chatbox.aiModeLabel}</span>
               <div
                 role="group"
-                aria-label="Chọn chế độ model AI"
+                aria-label={t.chatbox.aiModeAria}
                 className="inline-flex rounded-lg bg-slate-800/90 p-0.5 border border-slate-700/80"
               >
                 <button
@@ -508,10 +516,10 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       ? 'bg-amber-500 text-slate-950 shadow-2xs'
                       : 'text-slate-300 hover:text-white'
                   }`}
-                  title="Ưu tiên Gemini 2.5 Pro — phân tích chuyên sâu mạnh nhất"
+                  title={t.chatbox.deepModeTitle}
                 >
                   <Brain className="w-3 h-3" />
-                  <span>Chuyên sâu</span>
+                  <span>{t.chatbox.deepMode}</span>
                 </button>
                 <button
                   type="button"
@@ -522,43 +530,41 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       ? 'bg-amber-500 text-slate-950 shadow-2xs'
                       : 'text-slate-300 hover:text-white'
                   }`}
-                  title="Ưu tiên Gemini 2.5 Flash — phản hồi nhanh, cân bằng"
+                  title={t.chatbox.balancedModeTitle}
                 >
                   <Zap className="w-3 h-3" />
-                  <span>Cân bằng</span>
+                  <span>{t.chatbox.balancedMode}</span>
                 </button>
               </div>
             </div>
           </div>
 
           {/* Danh sách tin nhắn */}
-          <div className="flex-1 overflow-y-auto bg-slate-50/90 px-4 py-4 space-y-3.5">
+          <div className="flex-1 overflow-y-auto bg-slate-50/90 dark:bg-slate-950/60 px-4 py-4 space-y-3.5">
             {messages.length === 0 ? (
               <div className="space-y-4">
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-700 mb-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                    Xin chào! Tôi có thể giúp gì cho bạn?
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400 mb-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    {t.chatbox.greetingTitle}
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Tôi kết nối trực tiếp với dữ liệu giá vàng <strong>SJC, DOJI, PNJ</strong>, quy đổi{' '}
-                    <strong>XAU/USD</strong>, mô hình dự báo <strong>Holt&apos;s Linear / RSI</strong> và tin tức{' '}
-                    <strong>NHNN</strong> trên GoldPulse.
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {t.chatbox.greetingBody}
                   </p>
                 </div>
 
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                    Gợi ý câu hỏi nhanh
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                    {t.chatbox.quickPromptsTitle}
                   </p>
                   <div className="grid grid-cols-1 gap-2">
-                    {INITIAL_QUICK_PROMPTS.map((prompt) => (
+                    {t.chatbox.quickPrompts.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
                         disabled={isSending}
                         onClick={() => void sendMessage(prompt)}
-                        className="text-left text-xs font-medium text-slate-700 bg-white hover:bg-amber-50 hover:text-amber-900 hover:border-amber-300 border border-slate-200 rounded-xl px-3 py-2.5 transition-all shadow-2xs disabled:opacity-50"
+                        className="text-left text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-500/15 hover:text-amber-900 dark:hover:text-amber-300 hover:border-amber-300 dark:hover:border-amber-500/40 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 transition-all shadow-2xs disabled:opacity-50"
                       >
                         {prompt}
                       </button>
@@ -575,8 +581,8 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                   <div
                     className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs ${
                       msg.role === 'user'
-                        ? 'bg-slate-900 text-white rounded-br-md'
-                        : 'bg-white border border-slate-200 text-slate-700 rounded-bl-md'
+                        ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-medium rounded-br-md'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 rounded-bl-md'
                     }`}
                   >
                     {msg.role === 'user' ? msg.content : renderFormattedContent(msg.content)}
@@ -588,16 +594,16 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       {msg.metrics.map((metric, idx) => (
                         <div
                           key={`${msg.id}_metric_${idx}`}
-                          className="bg-amber-50/70 border border-amber-200/80 rounded-xl px-2.5 py-1.5"
+                          className="bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 rounded-xl px-2.5 py-1.5"
                         >
-                          <div className="text-[10px] font-semibold text-amber-800 truncate">
+                          <div className="text-[10px] font-semibold text-amber-800 dark:text-amber-300 truncate">
                             {metric.label}
                           </div>
-                          <div className="text-xs font-mono font-bold text-slate-900 tabular-nums">
+                          <div className="text-xs font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                             {metric.value}
                           </div>
                           {metric.subtext && (
-                            <div className="text-[10px] text-slate-600 font-mono tabular-nums truncate">
+                            <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono tabular-nums truncate">
                               {metric.subtext}
                             </div>
                           )}
@@ -606,9 +612,9 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                     </div>
                   )}
 
-                  {/* Biểu đồ mini trực quan (khi câu hỏi liên quan lịch sử 30d, so sánh hoặc dự báo) */}
+                  {/* Biểu đồ mini trực quan */}
                   {msg.role === 'assistant' && msg.chart && msg.chart.data.length >= 2 && (
-                    <ChatMiniChart chart={msg.chart} />
+                    <ChatMiniChart chart={msg.chart} isDark={isDark} />
                   )}
 
                   {/* Trích dẫn nguồn tin tức */}
@@ -620,13 +626,15 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                           href={cite.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-700 transition-colors group"
+                          className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-700 dark:text-slate-200 transition-colors group"
                         >
                           <span className="truncate">
-                            <span className="font-semibold text-amber-700 mr-1">[{cite.source}]</span>
+                            <span className="font-semibold text-amber-700 dark:text-amber-400 mr-1">
+                              [{cite.source}]
+                            </span>
                             {cite.title}
                           </span>
-                          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-amber-600 shrink-0" />
+                          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-amber-600 dark:group-hover:text-amber-400 shrink-0" />
                         </a>
                       ))}
                     </div>
@@ -635,21 +643,24 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                   {/* Nguồn dữ liệu & Thời điểm cập nhật */}
                   {msg.role === 'assistant' &&
                     ((msg.dataSources && msg.dataSources.length > 0) || msg.dataUpdatedAt) && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 max-w-[94%] text-[10px] text-slate-500">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 max-w-[94%] text-[10px] text-slate-500 dark:text-slate-400">
                         {msg.dataSources &&
                           msg.dataSources.map((src, idx) => (
                             <span
                               key={`${msg.id}_src_${idx}`}
-                              className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 rounded-md px-1.5 py-0.5 font-medium text-slate-600"
+                              className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 rounded-md px-1.5 py-0.5 font-medium text-slate-600 dark:text-slate-300"
                             >
-                              <Database className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                              <Database className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400 shrink-0" />
                               <span className="truncate max-w-[180px]">{src}</span>
                             </span>
                           ))}
                         {msg.dataUpdatedAt && (
                           <span className="inline-flex items-center gap-1 text-slate-400">
                             <Clock className="w-2.5 h-2.5 shrink-0" />
-                            <span>Cập nhật {formatDateVN(msg.dataUpdatedAt)}</span>
+                            <span>
+                              {t.chatbox.updatedPrefix}{' '}
+                              {formatDateLocalized(msg.dataUpdatedAt, locale)}
+                            </span>
                           </span>
                         )}
                       </div>
@@ -669,7 +680,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       key={suggestion}
                       type="button"
                       onClick={() => void sendMessage(suggestion)}
-                      className="text-[11px] font-medium bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-900 border border-slate-200 hover:border-amber-300 rounded-full px-2.5 py-1 transition-colors"
+                      className="text-[11px] font-medium bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-500/15 text-slate-600 dark:text-slate-300 hover:text-amber-900 dark:hover:text-amber-300 border border-slate-200 dark:border-slate-700 hover:border-amber-300 rounded-full px-2.5 py-1 transition-colors"
                     >
                       {suggestion}
                     </button>
@@ -680,9 +691,9 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
             {/* Trạng thái đang phân tích */}
             {isSending && (
               <div className="flex items-start">
-                <div className="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-2xl rounded-bl-md px-3.5 py-2.5 text-xs text-slate-600 shadow-2xs">
-                  <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
-                  <span>Đang phân tích dữ liệu thị trường...</span>
+                <div className="inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl rounded-bl-md px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 shadow-2xs">
+                  <Loader2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-spin" />
+                  <span>{t.chatbox.analyzing}</span>
                 </div>
               </div>
             )}
@@ -691,7 +702,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
             {errorMessage && (
               <div
                 role="alert"
-                className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 rounded-xl px-3 py-2 text-xs"
+                className="flex items-start gap-2 bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 text-red-700 dark:text-rose-300 rounded-xl px-3 py-2 text-xs"
               >
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
@@ -704,7 +715,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
           {/* Form nhập tin nhắn */}
           <form
             onSubmit={handleSubmit}
-            className="bg-white border-t border-slate-200 px-3 pt-2.5 pb-2 shrink-0"
+            className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-3 pt-2.5 pb-2 shrink-0"
           >
             <div className="flex items-end gap-2">
               <textarea
@@ -715,23 +726,23 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                 onKeyDown={handleInputKeyDown}
                 maxLength={CHAT_MAX_MESSAGE_LENGTH}
                 disabled={isSending}
-                placeholder="Hỏi về giá SJC, chênh lệch thế giới, dự báo..."
-                aria-label="Nhập câu hỏi cho trợ lý AI GoldPulse"
-                className="flex-1 resize-none rounded-xl border border-slate-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 max-h-24 disabled:bg-slate-50"
+                placeholder={t.chatbox.placeholder}
+                aria-label={t.chatbox.inputAria}
+                className="flex-1 resize-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 max-h-24 disabled:bg-slate-50 dark:disabled:bg-slate-800/50"
               />
               <button
                 type="submit"
                 disabled={isSending || inputValue.trim().length === 0}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                aria-label="Gửi câu hỏi"
-                title="Gửi câu hỏi (Enter)"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-amber-400 dark:text-slate-950 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                aria-label={t.chatbox.sendAria}
+                title={t.chatbox.sendTitle}
               >
                 <Send className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span className="truncate">{DEFAULT_DISCLAIMER}</span>
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400 dark:text-slate-500">
+              <span className="truncate">{t.chatbox.disclaimer}</span>
               {remainingChars <= 100 && (
                 <span className="font-mono shrink-0">{remainingChars}</span>
               )}
@@ -745,17 +756,17 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
-        aria-label={isOpen ? 'Đóng Trợ lý AI GoldPulse' : 'Mở Trợ lý AI GoldPulse'}
-        className="group inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white border border-slate-700/80 shadow-xl hover:shadow-2xl transition-all"
+        aria-label={isOpen ? t.chatbox.closeAria : t.chatbox.openAria}
+        className="group inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white border border-slate-700/80 dark:border-amber-500/40 shadow-xl hover:shadow-2xl transition-all"
       >
         <span className="relative flex items-center justify-center w-7 h-7 rounded-full bg-amber-500 text-slate-950">
           {isOpen ? <X className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
           {!isOpen && (
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 animate-pulse" />
+            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 dark:ring-slate-800 animate-pulse" />
           )}
         </span>
         <span className="text-xs font-bold tracking-tight pr-1">
-          {isOpen ? 'Thu gọn' : 'Trợ lý AI'}
+          {isOpen ? t.chatbox.collapseBtn : t.chatbox.openBtn}
         </span>
       </button>
     </div>

@@ -1,3 +1,5 @@
+import type { Locale } from './preferences';
+
 /**
  * Format giá vàng (triệu VNĐ/lượng)
  * Ví dụ: 88.5 -> "88.500.000 ₫" hoặc "88.50 triệu/lượng"
@@ -38,3 +40,31 @@ export function formatDateVN(dateStr: string | Date): string {
   }
 }
 
+export function formatDateLocalized(dateStr: string | Date, locale: Locale = 'vi'): string {
+  if (locale === 'vi') return formatDateVN(dateStr);
+  try {
+    const d = new Date(dateStr);
+    return new Intl.DateTimeFormat('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+    }).format(d);
+  } catch {
+    return String(dateStr);
+  }
+}
+
+export function formatDateOnlyLocalized(dateStr: string | Date, locale: Locale = 'vi'): string {
+  try {
+    const d = new Date(dateStr);
+    return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(d);
+  } catch {
+    return String(dateStr);
+  }
+}

@@ -5,6 +5,13 @@
 :root {
   --background: #F8FAFC;
   --foreground: #0F172A;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0B1120;
+  --foreground: #F1F5F9;
+  color-scheme: dark;
 }
 
 html {
@@ -19,6 +26,7 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 /* Tabular figures cho font mono số liệu tài chính */
@@ -29,7 +37,7 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Custom scrollbar cho giao diện sáng */
+/* Custom scrollbar cho giao diện sáng & tối */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -39,12 +47,24 @@ body {
   background: #F1F5F9;
 }
 
+.dark ::-webkit-scrollbar-track {
+  background: #0F172A;
+}
+
 ::-webkit-scrollbar-thumb {
   background: #CBD5E1;
   border-radius: 3px;
 }
 
+.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
 ::-webkit-scrollbar-thumb:hover {
+  background: #F59E0B;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
   background: #F59E0B;
 }
 

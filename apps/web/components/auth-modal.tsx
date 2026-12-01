@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { UserSession } from '@goldpulse/types';
 import { X, Lock, Mail, User, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
+import { BrandLogo } from './brand-logo';
+import { usePreferences } from './preferences-provider';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -12,6 +14,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }: AuthModalProps) {
+  const { t } = usePreferences();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,7 +22,6 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Đồng bộ tab login/register mỗi khi modal mở lại với initialMode mới
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
@@ -27,7 +29,6 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
     }
   }, [isOpen, initialMode]);
 
-  // Hỗ trợ đóng modal bằng phím Escape
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -57,12 +58,11 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Thao tác không thành công. Vui lòng thử lại.');
+        throw new Error(data.error || t.authModal.fallbackError);
       }
 
       onSuccess(data.user);
       onClose();
-      // Reset form
       setEmail('');
       setPassword('');
       setName('');
@@ -75,58 +75,66 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div 
-        className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+      <div
+        className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <div className="flex items-center gap-2">
-            <span className="flex h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-            <h3 className="font-semibold text-slate-800 text-lg">
-              {mode === 'login' ? 'Đăng nhập GoldPulse' : 'Tạo tài khoản mới'}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo variant="footer" />
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
+              {mode === 'login' ? t.authModal.loginTitle : t.authModal.registerTitle}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab switch */}
-        <div className="flex border-b border-slate-100 p-1 bg-slate-100/60 mx-6 mt-5 rounded-xl">
+        <div className="flex border-b border-slate-100 dark:border-slate-800 p-1 bg-slate-100/60 dark:bg-slate-800/80 mx-6 mt-5 rounded-xl">
           <button
             type="button"
-            onClick={() => { setMode('login'); setError(null); }}
+            onClick={() => {
+              setMode('login');
+              setError(null);
+            }}
             className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
               mode === 'login'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
-            Đăng nhập
+            {t.authModal.loginTab}
           </button>
           <button
             type="button"
-            onClick={() => { setMode('register'); setError(null); }}
+            onClick={() => {
+              setMode('register');
+              setError(null);
+            }}
             className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
               mode === 'register'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
             }`}
           >
-            Đăng ký tài khoản
+            {t.authModal.registerTab}
           </button>
         </div>
 
         {/* Error Notification */}
         {error && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2.5 text-sm text-red-600">
+          <div className="mx-6 mt-4 p-3 rounded-lg bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 flex items-center gap-2.5 text-sm text-red-600 dark:text-rose-300">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -136,8 +144,8 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {mode === 'register' && (
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                Họ và tên
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                {t.authModal.fullNameLabel}
               </label>
               <div className="relative">
                 <User className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
@@ -145,16 +153,16 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Nguyễn Văn A"
-                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
+                  placeholder={t.authModal.fullNamePlaceholder}
+                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-              Địa chỉ Email
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              {t.authModal.emailLabel}
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
@@ -164,14 +172,14 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
-                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
+                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-              Mật khẩu
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              {t.authModal.passwordLabel}
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
@@ -181,8 +189,8 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tối thiểu 6 ký tự"
-                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
+                placeholder={t.authModal.passwordPlaceholder}
+                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
               />
             </div>
           </div>
@@ -195,11 +203,11 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Đang xử lý...</span>
+                <span>{t.authModal.processing}</span>
               </>
             ) : (
               <>
-                <span>{mode === 'login' ? 'Đăng nhập ngay' : 'Đăng ký nhận cảnh báo'}</span>
+                <span>{mode === 'login' ? t.authModal.loginSubmit : t.authModal.registerSubmit}</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
@@ -207,11 +215,10 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
         </form>
 
         {/* Footer info */}
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 text-center text-xs text-slate-500">
-          Bằng việc đăng ký, bạn có thể thiết lập cảnh báo giá biến động tức thời qua email.
+        <div className="px-6 py-3.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
+          {t.authModal.footerNote}
         </div>
       </div>
     </div>
   );
 }
-
