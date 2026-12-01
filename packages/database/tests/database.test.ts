@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { prisma } from '../src/client';
+import path from 'path';
+import { prisma, resolveDatabaseUrl } from '../src/client';
 
 describe('Database Layer Verification', () => {
   beforeAll(async () => {
@@ -80,5 +81,20 @@ describe('Database Layer Verification', () => {
     expect(log.id).toBeDefined();
     expect(log.status).toBe('SUCCESS');
     expect(log.itemsCount).toBe(10);
+  });
+
+  it('phân giải đúng đường dẫn SQLite tương đối từ apps/web, root và test.db cũng như PostgreSQL', () => {
+    const repoRoot = path.resolve(process.cwd(), '../..');
+    const webDir = path.resolve(repoRoot, 'apps/web');
+    const expectedDev = `file:${path.resolve(repoRoot, 'packages/database/prisma/dev.db').replace(/\\/g, '/')}`;
+    const expectedTest = `file:${path.resolve(repoRoot, 'packages/database/prisma/test.db').replace(/\\/g, '/')}`;
+
+    expect(resolveDatabaseUrl('file:../../packages/database/prisma/dev.db', webDir)).toBe(expectedDev);
+    expect(resolveDatabaseUrl('file:./packages/database/prisma/dev.db', repoRoot)).toBe(expectedDev);
+    expect(resolveDatabaseUrl('file:./dev.db', webDir)).toBe(expectedDev);
+    expect(resolveDatabaseUrl('file:./test.db', webDir)).toBe(expectedTest);
+    expect(resolveDatabaseUrl('postgresql://user:pass@localhost:5432/db', webDir)).toBe(
+      'postgresql://user:pass@localhost:5432/db'
+    );
   });
 });
