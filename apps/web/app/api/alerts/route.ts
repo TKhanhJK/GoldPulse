@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { CreateAlertRequest } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
+import { verifySameOriginRequest } from '@/lib/csrf';
 import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
+
+export const MAX_ALERTS_PER_USER = 20;
 
 /**
  * GET /api/alerts - Lấy danh sách quy tắc cảnh báo của người dùng hiện tại
@@ -62,11 +65,27 @@ export async function GET(request: Request) {
  */
 export async function POST(request: Request) {
   try {
+    const csrfError = verifySameOriginRequest(request);
+    if (csrfError) return csrfError;
+
     const user = await getUserFromRequest(request);
     if (!user) {
       return NextResponse.json(
         { success: false, error: 'Yêu cầu đăng nhập để thiết lập cảnh báo giá' },
         { status: 401 }
+      );
+    }
+
+    const existingCount = await prisma.priceAlert.count({
+      where: { userId: user.id },
+    });
+    if (existingCount >= MAX_ALERTS_PER_USER) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Mỗi tài khoản chỉ được tạo tối đa ${MAX_ALERTS_PER_USER} quy tắc cảnh báo giá`,
+        },
+        { status: 400 }
       );
     }
 
@@ -138,6 +157,9 @@ export async function POST(request: Request) {
  */
 export async function DELETE(request: Request) {
   try {
+    const csrfError = verifySameOriginRequest(request);
+    if (csrfError) return csrfError;
+
     const user = await getUserFromRequest(request);
     if (!user) {
       return NextResponse.json(
@@ -190,6 +212,9 @@ export async function DELETE(request: Request) {
  */
 export async function PATCH(request: Request) {
   try {
+    const csrfError = verifySameOriginRequest(request);
+    if (csrfError) return csrfError;
+
     const user = await getUserFromRequest(request);
     if (!user) {
       return NextResponse.json(

@@ -19,14 +19,20 @@ describe('Website Optimizations (Security Headers, Health Check, Caching & SEO) 
       expect(map.get('X-Frame-Options')).toBe('DENY');
       expect(map.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
       expect(map.get('Permissions-Policy')).toContain('camera=()');
+      expect(map.get('Content-Security-Policy')).toContain("default-src 'self'");
+      expect(map.get('Content-Security-Policy')).toContain("object-src 'none'");
+      expect(map.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
       expect(map.has('Strict-Transport-Security')).toBe(false);
     });
 
-    it('tự động bổ sung HSTS ở môi trường production', () => {
+    it('tự động bổ sung HSTS và upgrade-insecure-requests ở môi trường production', () => {
       const headers = getSecurityHeaders(true);
       const hsts = headers.find((h) => h.key === 'Strict-Transport-Security');
+      const csp = headers.find((h) => h.key === 'Content-Security-Policy');
       expect(hsts).toBeDefined();
       expect(hsts?.value).toContain('max-age=31536000');
+      expect(csp?.value).toContain('upgrade-insecure-requests');
+      expect(csp?.value).not.toContain("'unsafe-eval'");
     });
   });
 

@@ -342,7 +342,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       ? 'bg-amber-500 text-slate-950 shadow-2xs'
                       : 'text-slate-300 hover:text-white'
                   }`}
-                  title="Ưu tiên Gemini 4 Carbon — phân tích chuyên sâu mạnh nhất"
+                  title="Ưu tiên Gemini 2.5 Pro — phân tích chuyên sâu mạnh nhất"
                 >
                   <Brain className="w-3 h-3" />
                   <span>Chuyên sâu</span>
@@ -356,7 +356,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       ? 'bg-amber-500 text-slate-950 shadow-2xs'
                       : 'text-slate-300 hover:text-white'
                   }`}
-                  title="Ưu tiên Gemini 4 Neon — phản hồi nhanh, cân bằng"
+                  title="Ưu tiên Gemini 2.5 Flash — phản hồi nhanh, cân bằng"
                 >
                   <Zap className="w-3 h-3" />
                   <span>Cân bằng</span>

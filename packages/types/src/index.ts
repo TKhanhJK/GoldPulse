@@ -193,6 +193,8 @@ export interface AlertCheckResult {
   totalChecked: number;
   totalTriggered: number;
   triggeredAlertIds: string[];
+  totalFailed?: number;
+  failedAlertIds?: string[];
 }
 
 // 9. Admin Dashboard DTOs

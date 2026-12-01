@@ -4,6 +4,7 @@ import { checkAndTriggerPriceAlerts } from '../lib/alert-engine';
 import { createToken } from '../lib/auth';
 import { getCronSecret } from '../lib/api-services';
 import { POST as postAlertCheck } from '../app/api/alerts/check/route';
+import { POST as postCreateAlert, MAX_ALERTS_PER_USER } from '../app/api/alerts/route';
 import { prisma } from '@goldpulse/database';
 import { GoldPriceItem } from '@goldpulse/types';
 
@@ -307,6 +308,110 @@ describe('Price Alert Engine & Notification Service Tests', () => {
     expect(failResult.success).toBe(false);
     expect(failResult.simulated).toBe(false);
     expect(failResult.error).toContain('SMTP 535');
+  });
+
+  it('9. Khi gửi email thất bại -> ghi AlertLog FAILED, không khóa cooldown và trả vào failedAlertIds', async () => {
+    const failAlert = await prisma.priceAlert.create({
+      data: {
+        userId: testUserId,
+        symbol: 'PNJ_24K',
+        targetPrice: 80.0,
+        condition: 'ABOVE',
+        isActive: true,
+      },
+    });
+
+    try {
+      const result = await checkAndTriggerPriceAlerts(
+        [
+          {
+            id: 'p-pnj',
+            symbol: 'PNJ_24K',
+            name: 'Vàng PNJ 24K',
+            source: 'PNJ',
+            buyPrice: 81.0,
+            sellPrice: 82.0,
+            deltaBuy: 0,
+            deltaSell: 0,
+            spread: 1.0,
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+        {
+          transporter: {
+            sendMail: async () => {
+              throw new Error('SMTP connection timeout');
+            },
+          },
+        }
+      );
+
+      expect(result.triggeredAlertIds).not.toContain(failAlert.id);
+      expect(result.failedAlertIds).toContain(failAlert.id);
+      expect(result.totalFailed).toBeGreaterThanOrEqual(1);
+
+      const refreshed = await prisma.priceAlert.findUnique({ where: { id: failAlert.id } });
+      expect(refreshed?.lastTriggeredAt).toBeNull();
+
+      const failedLogs = await prisma.alertLog.findMany({
+        where: { alertId: failAlert.id, status: 'FAILED' },
+      });
+      expect(failedLogs.length).toBe(1);
+      expect(failedLogs[0].message).toContain('SMTP connection timeout');
+    } finally {
+      await prisma.priceAlert.delete({ where: { id: failAlert.id } });
+    }
+  });
+
+  it('10. POST /api/alerts giới hạn số lượng quy tắc tối đa trên mỗi tài khoản', async () => {
+    const quotaUser = await prisma.user.create({
+      data: {
+        email: `quota_alert_${Date.now()}@goldpulse.vn`,
+        passwordHash: 'dummy_hash',
+        name: 'Quota User',
+      },
+    });
+
+    try {
+      await prisma.priceAlert.createMany({
+        data: Array.from({ length: MAX_ALERTS_PER_USER }, (_, idx) => ({
+          userId: quotaUser.id,
+          symbol: 'SJC_1L',
+          targetPrice: 90 + idx * 0.1,
+          condition: 'ABOVE',
+          isActive: true,
+        })),
+      });
+
+      const token = createToken({
+        id: quotaUser.id,
+        email: quotaUser.email,
+        name: quotaUser.name,
+        role: 'USER',
+      });
+
+      const res = await postCreateAlert(
+        new Request('http://localhost:3000/api/alerts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            symbol: 'SJC_1L',
+            targetPrice: 99,
+            condition: 'ABOVE',
+          }),
+        })
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.success).toBe(false);
+      expect(body.error).toContain(String(MAX_ALERTS_PER_USER));
+    } finally {
+      await prisma.user.delete({ where: { id: quotaUser.id } });
+    }
   });
 });
 

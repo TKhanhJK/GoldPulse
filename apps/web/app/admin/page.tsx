@@ -141,10 +141,11 @@ export default function AdminDashboardPage() {
       const res = await fetch('/api/alerts/check', { method: 'POST' });
       const data = await res.json();
       if (res.ok && data.success) {
-        const { totalChecked, totalTriggered } = data.result;
+        const { totalChecked, totalTriggered, totalFailed = 0 } = data.result;
+        const failedSuffix = totalFailed > 0 ? ` (${totalFailed} email gửi thất bại)` : '';
         setActionMessage({
-          type: 'success',
-          text: `Đã quét ${totalChecked} quy tắc cảnh báo. Kích hoạt gửi ${totalTriggered} email thành công!`,
+          type: totalFailed > 0 && totalTriggered === 0 ? 'error' : 'success',
+          text: `Đã quét ${totalChecked} quy tắc cảnh báo. Kích hoạt gửi ${totalTriggered} email thành công${failedSuffix}!`,
         });
         loadAdminData();
       } else {

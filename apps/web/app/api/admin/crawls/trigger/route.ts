@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/admin-auth';
+import { verifySameOriginRequest } from '@/lib/csrf';
 import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
 import { checkAndTriggerPriceAlerts } from '@/lib/alert-engine';
 import { notifyMarketPricesUpdated } from '@/lib/realtime-service';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(request: Request) {
+  const csrfError = verifySameOriginRequest(request);
+  if (csrfError) return csrfError;
+
   const auth = await verifyAdminRequest(request);
   if (auth.errorResponse) return auth.errorResponse;
 

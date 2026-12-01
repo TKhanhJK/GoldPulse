@@ -12,12 +12,11 @@ import {
   serializeMarketContextForPrompt,
 } from './chat-context';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-carbon';
-export const BALANCED_GEMINI_MODEL = 'gemini-4-neon';
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro';
+export const BALANCED_GEMINI_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_GEMINI_FALLBACK_MODELS = [
-  'gemini-4-neon',
-  'gemini-2.5-pro',
   'gemini-2.5-flash',
+  'gemini-2.0-flash',
 ] as const;
 
 const GEMINI_TIMEOUT_MS = 25_000;

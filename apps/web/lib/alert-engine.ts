@@ -1,16 +1,21 @@
 import { prisma } from '@goldpulse/database';
 import { GoldPriceItem, AlertCheckResult } from '@goldpulse/types';
-import { sendPriceAlertEmail } from './email-service';
+import { sendPriceAlertEmail, MailTransporterLike } from './email-service';
 import { getLatestPricesData } from './api-services';
 
 // Thời gian tối thiểu giữa các lần gửi cảnh báo lặp lại cho cùng 1 quy tắc (tránh spam email)
 export const ALERT_COOLDOWN_MINUTES = 120; // 2 tiếng
 
+export interface CheckAlertsOptions {
+  transporter?: MailTransporterLike;
+}
+
 /**
  * Động cơ quét và kiểm tra các quy tắc cảnh báo giá vàng của người dùng
  */
 export async function checkAndTriggerPriceAlerts(
-  inputPrices?: GoldPriceItem[]
+  inputPrices?: GoldPriceItem[],
+  options?: CheckAlertsOptions
 ): Promise<AlertCheckResult> {
   // 1. Lấy danh sách giá vàng mới nhất nếu không được truyền vào
   let prices = inputPrices;
@@ -37,6 +42,7 @@ export async function checkAndTriggerPriceAlerts(
 
   const now = new Date();
   const triggeredAlertIds: string[] = [];
+  const failedAlertIds: string[] = [];
 
   for (const alert of activeAlerts) {
     const currentPriceItem = priceMap.get(alert.symbol);
@@ -70,37 +76,58 @@ export async function checkAndTriggerPriceAlerts(
     if (shouldTrigger) {
       try {
         // Gửi email cảnh báo
-        const dispatchResult = await sendPriceAlertEmail({
-          email: alert.user.email,
-          name: alert.user.name,
-          symbol: alert.symbol,
-          symbolName: currentPriceItem.name,
-          condition: alert.condition as 'ABOVE' | 'BELOW',
-          targetPrice: alert.targetPrice,
-          currentPrice: currentCheckPrice,
-          triggeredAt: now,
-        });
+        const dispatchResult = await sendPriceAlertEmail(
+          {
+            email: alert.user.email,
+            name: alert.user.name,
+            symbol: alert.symbol,
+            symbolName: currentPriceItem.name,
+            condition: alert.condition as 'ABOVE' | 'BELOW',
+            targetPrice: alert.targetPrice,
+            currentPrice: currentCheckPrice,
+            triggeredAt: now,
+          },
+          options?.transporter
+        );
 
-        // Cập nhật trạng thái và ghi log kiểm toán
-        await prisma.$transaction([
-          prisma.priceAlert.update({
-            where: { id: alert.id },
-            data: { lastTriggeredAt: now },
-          }),
-          prisma.alertLog.create({
+        if (dispatchResult.success) {
+          // Chỉ cập nhật lastTriggeredAt (khóa cooldown) khi gửi email thành công
+          await prisma.$transaction([
+            prisma.priceAlert.update({
+              where: { id: alert.id },
+              data: { lastTriggeredAt: now },
+            }),
+            prisma.alertLog.create({
+              data: {
+                alertId: alert.id,
+                sentPrice: currentCheckPrice,
+                sentToEmail: alert.user.email,
+                status: 'SUCCESS',
+                message: `Kích hoạt cảnh báo giá: ${alert.condition} ${alert.targetPrice} tr/lượng (giá thực tế: ${currentCheckPrice})`,
+              },
+            }),
+          ]);
+
+          triggeredAlertIds.push(alert.id);
+        } else {
+          // Ghi log kiểm toán lỗi nhưng KHÔNG khóa cooldown để phiên sau có thể gửi lại
+          await prisma.alertLog.create({
             data: {
               alertId: alert.id,
               sentPrice: currentCheckPrice,
               sentToEmail: alert.user.email,
-              status: dispatchResult.success ? 'SUCCESS' : 'FAILED',
-              message: dispatchResult.error || `Kích hoạt cảnh báo giá: ${alert.condition} ${alert.targetPrice} tr/lượng (giá thực tế: ${currentCheckPrice})`,
+              status: 'FAILED',
+              message:
+                dispatchResult.error ||
+                `Gửi email thất bại cho cảnh báo ${alert.condition} ${alert.targetPrice} tr/lượng`,
             },
-          }),
-        ]);
+          });
 
-        triggeredAlertIds.push(alert.id);
+          failedAlertIds.push(alert.id);
+        }
       } catch (err) {
         console.error(`[ALERT ENGINE ERROR] Thất bại khi kích hoạt cảnh báo alertId=${alert.id}:`, err);
+        failedAlertIds.push(alert.id);
       }
     }
   }
@@ -109,6 +136,8 @@ export async function checkAndTriggerPriceAlerts(
     totalChecked: activeAlerts.length,
     totalTriggered: triggeredAlertIds.length,
     triggeredAlertIds,
+    totalFailed: failedAlertIds.length,
+    failedAlertIds,
   };
 }
 

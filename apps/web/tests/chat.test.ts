@@ -316,16 +316,16 @@ describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
       envPrimaryModel: '',
       envFallbackModels: '',
     });
-    expect(deepChain[0]).toBe('gemini-4-carbon');
-    expect(deepChain).toContain('gemini-4-neon');
-    expect(deepChain).toContain('gemini-2.5-pro');
+    expect(deepChain[0]).toBe('gemini-2.5-pro');
+    expect(deepChain).toContain('gemini-2.5-flash');
+    expect(deepChain).toContain('gemini-2.0-flash');
 
     const balancedChain = resolveGeminiModelChain({
       modelTier: 'balanced',
       envBalancedModel: '',
       envFallbackModels: '',
     });
-    expect(balancedChain[0]).toBe('gemini-4-neon');
+    expect(balancedChain[0]).toBe('gemini-2.5-flash');
 
     const ctx = createSampleMarketContext();
     const calledModels: string[] = [];
@@ -333,7 +333,7 @@ describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
 
     const cascadingFetcher = vi.fn(async (url: string) => {
       calledModels.push(url);
-      if (url.includes('gemini-4-carbon')) {
+      if (url.includes('gemini-2.5-pro')) {
         return {
           ok: false,
           status: 404,
@@ -359,19 +359,19 @@ describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
       { message: 'Phân tích thị trường vàng hôm nay', context: ctx, modelTier: 'deep' },
       {
         apiKey: 'test_key',
-        model: 'gemini-4-carbon',
-        fallbackModels: ['gemini-4-neon', 'gemini-2.5-pro'],
+        model: 'gemini-2.5-pro',
+        fallbackModels: ['gemini-2.5-flash', 'gemini-2.0-flash'],
         fetcher: cascadingFetcher,
       }
     );
     warnSpy.mockRestore();
 
     expect(calledModels).toHaveLength(2);
-    expect(calledModels[0]).toContain('gemini-4-carbon');
-    expect(calledModels[1]).toContain('gemini-4-neon');
+    expect(calledModels[0]).toContain('gemini-2.5-pro');
+    expect(calledModels[1]).toContain('gemini-2.5-flash');
     expect(res.success).toBe(true);
     expect(res.mode).toBe('gemini');
-    expect(res.model).toBe('gemini-4-neon');
+    expect(res.model).toBe('gemini-2.5-flash');
     expect(res.reply).toContain('Phân tích thành công');
   });
 

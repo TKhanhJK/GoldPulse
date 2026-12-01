@@ -163,21 +163,23 @@ export function PriceAlertModal({
 
   // Xử lý xóa cảnh báo
   const handleDeleteAlert = async (id: string) => {
+    setError(null);
     try {
       const res = await fetch(`/api/alerts?id=${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (res.ok && data.success) {
         setAlerts(prev => prev.filter(a => a.id !== id));
       } else {
-        alert(data.error || 'Không thể xóa cảnh báo');
+        setError(data.error || 'Không thể xóa cảnh báo');
       }
     } catch {
-      alert('Lỗi kết nối khi xóa cảnh báo');
+      setError('Lỗi kết nối khi xóa cảnh báo');
     }
   };
 
   // Xử lý bật/tắt cảnh báo
   const handleToggleAlert = async (id: string, currentActive: boolean) => {
+    setError(null);
     try {
       const res = await fetch(`/api/alerts?id=${id}`, {
         method: 'PATCH',
@@ -187,9 +189,11 @@ export function PriceAlertModal({
       const data = await res.json();
       if (res.ok && data.success) {
         setAlerts(prev => prev.map(a => a.id === id ? { ...a, isActive: !currentActive } : a));
+      } else {
+        setError(data.error || 'Không thể cập nhật trạng thái cảnh báo');
       }
     } catch {
-      console.error('Không thể cập nhật trạng thái alert');
+      setError('Lỗi kết nối khi cập nhật trạng thái cảnh báo');
     }
   };
 
@@ -420,7 +424,12 @@ export function PriceAlertModal({
                               </div>
                               <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
                                 {matchedCurrent && (
-                                  <span>Hiện tại: <strong className="font-mono text-slate-700">{matchedCurrent.sellPrice.toFixed(2)} tr</strong></span>
+                                  <span>
+                                    {isAbove ? 'Giá bán hiện tại: ' : 'Giá mua hiện tại: '}
+                                    <strong className="font-mono text-slate-700">
+                                      {(isAbove ? matchedCurrent.sellPrice : matchedCurrent.buyPrice).toFixed(2)} tr
+                                    </strong>
+                                  </span>
                                 )}
                                 {item.lastTriggeredAt && (
                                   <span className="flex items-center gap-1 text-slate-400">

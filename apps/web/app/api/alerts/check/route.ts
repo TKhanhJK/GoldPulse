@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkAndTriggerPriceAlerts } from '@/lib/alert-engine';
 import { verifyAdminRequest } from '@/lib/admin-auth';
 import { isValidCronAuthHeader } from '@/lib/api-services';
+import { verifySameOriginRequest } from '@/lib/csrf';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,9 @@ export const dynamic = 'force-dynamic';
  * Yêu cầu xác thực quyền ADMIN hoặc Bearer CRON_SECRET hợp lệ.
  */
 export async function POST(request: Request) {
+  const csrfError = verifySameOriginRequest(request);
+  if (csrfError) return csrfError;
+
   const isCronAuthorized = isValidCronAuthHeader(request.headers.get('authorization'));
   if (!isCronAuthorized) {
     const adminAuth = await verifyAdminRequest(request);
