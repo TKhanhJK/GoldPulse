@@ -102,6 +102,7 @@ export interface NewsPaginationResponse {
     totalItems: number;
     totalPages: number;
   };
+  sources?: string[];
   data: NewsItem[];
 }
 

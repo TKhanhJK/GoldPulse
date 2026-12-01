@@ -260,6 +260,31 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
             )}
           </div>
         </div>
+
+        {/* Mobile Section Quick Navigation */}
+        <nav
+          aria-label="Điều hướng nhanh các khu vực trên di động"
+          className="lg:hidden border-t border-slate-100 bg-slate-50/80 px-4 py-2 overflow-x-auto flex items-center gap-2 text-[11px] font-semibold text-slate-600 whitespace-nowrap"
+        >
+          <a href="#stats" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
+            Tổng Quan
+          </a>
+          <a href="#world-gold" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
+            Thế Giới
+          </a>
+          <a href="#chart" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
+            Biểu Đồ
+          </a>
+          <a href="#forecast" className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+            Dự Báo AI
+          </a>
+          <a href="#table" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
+            Bảng Giá
+          </a>
+          <a href="#news" className="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-amber-400">
+            Tin Tức
+          </a>
+        </nav>
       </header>
 
       {/* Main Page Content */}

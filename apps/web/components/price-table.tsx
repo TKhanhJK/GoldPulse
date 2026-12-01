@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { GoldPriceItem, PriceChangeDirection } from '@goldpulse/types';
 import { formatCurrencyVND, formatDelta, formatDateVN } from '@/lib/formatters';
-import { TrendingUp, TrendingDown, Minus, Clock, ShieldCheck, Bell, Search, ArrowUpDown } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Clock, ShieldCheck, Bell, Search, ArrowUpDown, Download } from 'lucide-react';
 
 type PriceSortKey = 'default' | 'sell_asc' | 'sell_desc' | 'spread_asc' | 'delta_desc';
 
@@ -55,6 +55,52 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
       }
     });
   }, [prices, selectedSource, searchQuery, sortBy]);
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Mã sản phẩm',
+      'Loại vàng',
+      'Đơn vị',
+      'Giá mua (triệu VNĐ/lượng)',
+      'Biến động mua',
+      'Giá bán (triệu VNĐ/lượng)',
+      'Biến động bán',
+      'Chênh lệch Spread',
+      'Cập nhật',
+    ];
+
+    const escapeCell = (val: string | number) => {
+      const str = String(val);
+      return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+
+    const rows = filteredPrices.map((item) =>
+      [
+        item.symbol,
+        item.name,
+        item.source,
+        item.buyPrice.toFixed(2),
+        item.deltaBuy.toFixed(2),
+        item.sellPrice.toFixed(2),
+        item.deltaSell.toFixed(2),
+        item.spread.toFixed(2),
+        formatDateVN(item.updatedAt),
+      ]
+        .map(escapeCell)
+        .join(',')
+    );
+
+    const csvContent = `\uFEFF${headers.map(escapeCell).join(',')}\n${rows.join('\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `goldpulse-prices-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs mb-8">
@@ -116,6 +162,17 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredPrices.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors disabled:opacity-40"
+            title="Xuất bảng giá đang hiển thị ra file CSV"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-600" />
+            <span>Xuất CSV</span>
+          </button>
         </div>
       </div>
 

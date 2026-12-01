@@ -137,6 +137,15 @@ describe('RESTful API Services & Logic Integration Tests', () => {
         const time1 = new Date(page1.data[1].publishedAt).getTime();
         expect(time0).toBeGreaterThanOrEqual(time1);
       }
+
+      // Kiểm tra danh sách nguồn và bộ lọc theo nguồn + từ khóa tìm kiếm
+      expect(Array.isArray(page1.sources)).toBe(true);
+      expect(page1.sources).toContain('TEST_SOURCE');
+
+      const filteredBySource = await getNewsData(1, 10, { source: 'TEST_SOURCE', query: 'phân trang #1' });
+      expect(filteredBySource.success).toBe(true);
+      expect(filteredBySource.data.length).toBeGreaterThanOrEqual(1);
+      expect(filteredBySource.data.every((item) => item.source === 'TEST_SOURCE')).toBe(true);
     });
   });
 

@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   ResponsiveContainer,
-  LineChart,
+  ComposedChart,
+  Area,
   Line,
   XAxis,
   YAxis,
@@ -13,6 +14,7 @@ import {
 } from 'recharts';
 import { PriceForecastResponse } from '@goldpulse/types';
 import { formatCurrencyVND } from '@/lib/formatters';
+import { GOLD_SYMBOL_OPTIONS } from '@/lib/market-constants';
 import {
   Brain,
   Sparkles,
@@ -31,6 +33,7 @@ interface ForecastChartDatum {
   forecastPrice: number | null;
   lowerBound: number | null;
   upperBound: number | null;
+  confidenceRange: [number, number] | null;
   type: 'historical' | 'forecast';
 }
 
@@ -40,12 +43,7 @@ interface ForecastTooltipProps {
   label?: string;
 }
 
-const FORECAST_SYMBOLS = [
-  { symbol: 'SJC_1L', label: 'Vàng miếng SJC 1L - 10L' },
-  { symbol: 'SJC_NHAN', label: 'Vàng nhẫn SJC 99,99%' },
-  { symbol: 'DOJI_HN', label: 'DOJI Hà Nội' },
-  { symbol: 'PNJ_24K', label: 'Vàng PNJ 24K' },
-];
+const FORECAST_SYMBOLS = GOLD_SYMBOL_OPTIONS;
 
 export function AiForecastPanel() {
   const [symbol, setSymbol] = useState('SJC_1L');
@@ -101,6 +99,7 @@ export function AiForecastPanel() {
         forecastPrice: isLast ? p.sellPrice : null,
         lowerBound: isLast ? p.sellPrice : null,
         upperBound: isLast ? p.sellPrice : null,
+        confidenceRange: isLast ? [p.sellPrice, p.sellPrice] : null,
         type: 'historical',
       });
     });
@@ -112,6 +111,7 @@ export function AiForecastPanel() {
         forecastPrice: p.forecastPrice,
         lowerBound: p.lowerBound,
         upperBound: p.upperBound,
+        confidenceRange: [p.lowerBound, p.upperBound],
         type: 'forecast',
       });
     });
@@ -353,7 +353,7 @@ export function AiForecastPanel() {
           </div>
         ) : (
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
+          <ComposedChart data={chartData} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
             <XAxis
               dataKey="date"
@@ -378,6 +378,16 @@ export function AiForecastPanel() {
               wrapperStyle={{ paddingBottom: 10, fontSize: 12, fontWeight: 500 }}
               iconType="circle"
             />
+            {/* Dải Vùng Tin Cậy 95% (LowerBound - UpperBound) */}
+            <Area
+              name="Vùng tin cậy 95%"
+              type="monotone"
+              dataKey="confidenceRange"
+              stroke="none"
+              fill="#8B5CF6"
+              fillOpacity={0.14}
+              connectNulls={true}
+            />
             {/* Đường Giá Lịch Sử Thực Tế (Nét liền) */}
             <Line
               name="Giá Bán thực tế"
@@ -400,7 +410,7 @@ export function AiForecastPanel() {
               activeDot={{ r: 6, fill: '#8B5CF6', stroke: '#FFF', strokeWidth: 2 }}
               connectNulls={true}
             />
-          </LineChart>
+          </ComposedChart>
         </ResponsiveContainer>
         )}
       </div>

@@ -41,6 +41,19 @@ describe('AI Price Forecasting & Technical Indicators Tests', () => {
       const rsi = calculateRSI(bearishPrices, 14);
       expect(rsi).toBeLessThanOrEqual(35);
     });
+
+    it('Wilder Smoothed RSI xử lý đúng chuỗi giá đi ngang (trả về 50) và làm mịn biến động', () => {
+      const flatPrices = Array.from({ length: 20 }, () => 88.5);
+      expect(calculateRSI(flatPrices, 14)).toBe(50);
+
+      // Chuỗi có 14 phiên tăng rồi đảo chiều giảm nhẹ 5 phiên -> Wilder RSI phản ứng mượt mà hơn Simple RSI
+      const reversalPrices = [
+        80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 93.5, 93, 92.5, 92, 91.5,
+      ];
+      const rsi = calculateRSI(reversalPrices, 14);
+      expect(rsi).toBeGreaterThan(50);
+      expect(rsi).toBeLessThan(85);
+    });
   });
 
   describe('3. Holt-Winters Linear Forecasting', () => {

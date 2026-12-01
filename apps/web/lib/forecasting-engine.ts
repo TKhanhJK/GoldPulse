@@ -4,6 +4,7 @@ import {
   PriceForecastResponse,
   PriceHistoryPoint,
 } from '@goldpulse/types';
+import { DEFAULT_FALLBACK_SJC_SELL } from './market-constants';
 
 /**
  * Tính toán đường trung bình động đơn giản (Simple Moving Average - SMA)
@@ -16,37 +17,48 @@ export function calculateSMA(prices: number[], period: number): number {
 }
 
 /**
- * Tính toán Chỉ số Sức mạnh Tương đối (Relative Strength Index - RSI 14 ngày)
+ * Tính toán Chỉ số Sức mạnh Tương đối (Relative Strength Index - Wilder's Smoothed RSI 14 ngày)
  * RSI = 100 - (100 / (1 + RS))
  * Vùng < 30: Quá bán (Oversold -> Mua/Tích sản)
  * Vùng > 70: Quá mua (Overbought -> Chốt lời)
  */
 export function calculateRSI(prices: number[], period: number = 14): number {
-  if (prices.length <= period) {
+  if (prices.length <= period || period <= 0) {
     return 50; // Giá trị trung lập mặc định khi không đủ dữ liệu
   }
 
-  let gains = 0;
-  let losses = 0;
+  // 1. Khởi tạo mức trung bình tăng/giảm cho `period` biến động đầu tiên
+  let initialGains = 0;
+  let initialLosses = 0;
 
-  // Tính biến động cho period ngày đầu tiên
-  for (let i = prices.length - period; i < prices.length; i++) {
+  for (let i = 1; i <= period; i++) {
     const diff = prices[i] - prices[i - 1];
     if (diff >= 0) {
-      gains += diff;
+      initialGains += diff;
     } else {
-      losses += Math.abs(diff);
+      initialLosses += Math.abs(diff);
     }
   }
 
-  const avgGain = gains / period;
-  const avgLoss = losses / period;
+  let avgGain = initialGains / period;
+  let avgLoss = initialLosses / period;
 
+  // 2. Làm mịn lũy thừa theo chuẩn Wilder (Wilder's Smoothing) cho các phiên còn lại
+  for (let i = period + 1; i < prices.length; i++) {
+    const diff = prices[i] - prices[i - 1];
+    const gain = diff > 0 ? diff : 0;
+    const loss = diff < 0 ? Math.abs(diff) : 0;
+
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+  }
+
+  if (avgLoss === 0 && avgGain === 0) return 50;
   if (avgLoss === 0) return 100;
   if (avgGain === 0) return 0;
 
   const rs = avgGain / avgLoss;
-  const rsi = 100 - (100 / (1 + rs));
+  const rsi = 100 - 100 / (1 + rs);
   return Math.round(rsi * 10) / 10;
 }
 
@@ -188,7 +200,7 @@ export async function getForecastData(
 
   const historicalPoints: PriceHistoryPoint[] = Array.from(dailyPointsMap.values());
   const sellPrices = historicalPoints.map((p) => p.sellPrice);
-  const currentPrice = sellPrices[sellPrices.length - 1] || 89.5;
+  const currentPrice = sellPrices[sellPrices.length - 1] || DEFAULT_FALLBACK_SJC_SELL;
 
   // Tính toán các chỉ báo kỹ thuật
   const rsi = calculateRSI(sellPrices, 14);

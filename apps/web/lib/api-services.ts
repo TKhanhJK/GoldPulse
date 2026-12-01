@@ -182,22 +182,52 @@ export async function getPriceHistoryData(symbol: string, range: '7d' | '30d' = 
   };
 }
 
+export interface NewsFilterOptions {
+  source?: string;
+  query?: string;
+}
+
 /**
- * Lấy danh sách tin tức chính sách có phân trang
+ * Lấy danh sách tin tức chính sách có phân trang, lọc theo nguồn và tìm kiếm từ khóa
  */
-export async function getNewsData(page = 1, limit = 6): Promise<NewsPaginationResponse> {
+export async function getNewsData(
+  page = 1,
+  limit = 6,
+  filters?: NewsFilterOptions
+): Promise<NewsPaginationResponse> {
   const safePage = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(50, Math.floor(limit))) : 6;
   const skip = (safePage - 1) * safeLimit;
 
-  const [totalItems, items] = await Promise.all([
-    prisma.news.count(),
+  const sourceFilter = filters?.source?.trim();
+  const queryFilter = filters?.query?.trim();
+
+  const where: Record<string, unknown> = {};
+  if (sourceFilter && sourceFilter.toUpperCase() !== 'ALL') {
+    where.source = sourceFilter;
+  }
+  if (queryFilter) {
+    where.OR = [
+      { title: { contains: queryFilter } },
+      { summary: { contains: queryFilter } },
+      { source: { contains: queryFilter } },
+    ];
+  }
+
+  const [totalItems, items, distinctSources] = await Promise.all([
+    prisma.news.count({ where }),
     prisma.news.findMany({
+      where,
       skip,
       take: safeLimit,
       orderBy: {
         publishedAt: 'desc',
       },
+    }),
+    prisma.news.findMany({
+      select: { source: true },
+      distinct: ['source'],
+      orderBy: { source: 'asc' },
     }),
   ]);
 
@@ -209,7 +239,8 @@ export async function getNewsData(page = 1, limit = 6): Promise<NewsPaginationRe
       totalItems,
       totalPages: Math.ceil(totalItems / safeLimit) || 1,
     },
-    data: items.map(n => ({
+    sources: distinctSources.map((s) => s.source),
+    data: items.map((n) => ({
       id: n.id,
       title: n.title,
       summary: n.summary,
