@@ -1,8 +1,8 @@
 # TÀI LIỆU THIẾT KẾ SẢN PHẨM: GOLDPULSE (ENTERPRISE FINTECH PLATFORM)
 
-> **Dự án**: GoldPulse — Nền tảng Phân tích Giá vàng Việt Nam, Dự báo AI & Tin tức Chính sách  
-> **Phiên bản**: 2.1 (Production-Ready)  
-> **Mục tiêu**: Nền tảng Fintech hoàn chỉnh phục vụ nhà đầu tư cá nhân, quỹ đầu tư tích sản và làm đồ án kỹ thuật chuẩn mực (Code sạch, Clean Architecture, Bảo mật CSP/CSRF/RBAC, Đầy đủ kiểm thử tự động).
+> **Dự án**: GoldPulse – Fintech Intelligence (Nền tảng Phân tích, Dự báo AI & Cảnh báo Giá vàng Việt Nam)  
+> **Phiên bản**: 3.0 (Fintech Intelligence)  
+> **Mục tiêu**: Nền tảng Fintech tích hợp AI hoàn chỉnh phục vụ nhà đầu tư cá nhân và phân tích thị trường vàng chuyên sâu (Advanced Analytics, AI Prediction 7/14/30 ngày kèm kiểm định MAE/RMSE/MAPE, Smart Price Alerts với In-App & Email, AI Assistant toàn cục hỗ trợ biểu đồ, Bảo mật CSP/CSRF/RBAC và 129/129 kiểm thử tự động).
 
 ---
 
@@ -156,11 +156,13 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
 - **Mã nguồn sạch (Clean Code)**: Phân tầng nghiêm ngặt giữa Data Access (Prisma), Business Logic (Services/Adapters) và Presentation (Next.js Pages/Components).
 - **TypeScript Strict Mode**: Không sử dụng kiểu `any` tùy tiện, 100% dữ liệu truyền qua API đều có interface và schema kiểm soát.
 - **Hệ thống Kiểm thử Tự động (Automated Test Suite)**:
-  - **113 bài kiểm thử** bao phủ toàn diện toàn Monorepo:
-    - Kiểm thử bóc tách HTML/XML/JSON, chuẩn hóa đơn vị tiền tệ và HTTP retry của các Adapter giá vàng.
+  - **129 bài kiểm thử** (19 tệp test) bao phủ toàn diện toàn Monorepo:
+    - Kiểm thử bóc tách HTML/XML/JSON, chuẩn hóa đơn vị tiền tệ, BTMC adapter và HTTP retry của các Adapter giá vàng.
     - Kiểm thử khử trùng lặp URL, parse ngày xuất bản tiếng Việt (`publishedAt`) và cách ly lỗi của Crawler tin tức.
+    - Kiểm thử Advanced Market Analytics (`/api/analytics/{history,compare,insights}`), Z-Score anomaly detection và thống kê đa khung thời gian (`7d/30d/90d/6m/1y`).
+    - Kiểm thử Module AI Prediction độc lập (`Damped Holt's Linear Trend` 7/14/30 ngày, Walk-Forward MAE/RMSE/MAPE, XAU/USD DEMO mode minh bạch, AI giải thích).
     - Kiểm thử thuật toán Holt's Linear, Wilder's Smoothed RSI, SMA và tín hiệu thị trường.
     - Kiểm thử bảo mật xác thực người dùng, đổi mật khẩu/hồ sơ, bcrypt, JWT, CSP, Same-Origin CSRF và Rate Limiting (in-memory & Upstash Redis REST).
-    - Kiểm thử động cơ cảnh báo giá (ABOVE/BELOW, cooldown không khóa khi SMTP lỗi, giới hạn 20 cảnh báo/user) và gửi email SMTP.
-    - Kiểm thử Realtime SSE stream, quy đổi vàng thế giới XAU/USD, AI Chatbox grounding/guardrails và Admin RBAC + phân trang/thao tác quản trị.
+    - Kiểm thử Smart Price Alert (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, inline edit PATCH, cooldown không khóa khi SMTP lỗi, giới hạn 20 cảnh báo/user), In-App Notifications (`/api/notifications`) và gửi email SMTP.
+    - Kiểm thử Realtime SSE stream, quy đổi vàng thế giới XAU/USD, AI Assistant (lịch sử 30d, so sánh SJC vs PNJ, giải thích chênh lệch nội-ngoại, AI Prediction, biểu đồ JSON nội tuyến, guardrails) và Admin RBAC + phân trang/thao tác quản trị.
 - **Quy trình Git**: Commit rõ ràng, chuẩn Conventional Commits theo quy định tại `AGENTS.md`.

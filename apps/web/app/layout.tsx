@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Coins } from 'lucide-react';
+import { GlobalChatboxMount } from '@/components/global-chatbox-mount';
 
 const inter = Inter({
   subsets: ['latin', 'vietnamese'],
@@ -98,6 +99,9 @@ export default function RootLayout({
             </div>
           </div>
         </footer>
+
+        {/* Trợ lý AI Tài chính nổi toàn cục trên toàn bộ hệ thống */}
+        <GlobalChatboxMount />
       </body>
     </html>
   );

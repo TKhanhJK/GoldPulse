@@ -1,9 +1,9 @@
-# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v2.1)
+# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v3.0 — FINTECH INTELLIGENCE)
 
-> **Dự án**: GoldPulse — Nền tảng Phân tích Giá vàng Việt Nam, Dự báo AI & Tin tức Chính sách  
-> **Phiên bản**: 2.1 (Production-Ready)  
+> **Dự án**: GoldPulse – Fintech Intelligence (Nền tảng Phân tích, Dự báo AI & Cảnh báo Giá vàng Việt Nam)  
+> **Phiên bản**: 3.0 (Fintech Intelligence)  
 > **Ngày cập nhật**: 2026-12-01  
-> **Trạng thái**: Đã nghiệm thu & Đạt 100% kiểm thử tự động (113/113 tests passed)
+> **Trạng thái**: Đã nghiệm thu & Đạt 100% kiểm thử tự động (129/129 tests passed across 3 workspaces)
 
 ---
 
@@ -413,34 +413,61 @@ Kết hợp xung lực RSI và độ dốc xu hướng (Trend Slope) của mô h
 
 ---
 
-## 9. Chiến lược Kiểm thử Tự động Toàn diện (48/48 Tests Passed)
+## 9. Chiến lược Kiểm thử Tự động Toàn diện (129/129 Tests Passed)
 
 Dự án thiết lập hệ thống kiểm thử tự động bằng **Vitest** bao phủ 100% các thành phần nghiệp vụ, tuân thủ nguyên tắc cách ly và không phụ thuộc mạng:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│               KẾT QUẢ KIỂM THỬ TỰ ĐỘNG TOÀN HỆ THỐNG                   │
+│            KẾT QUẢ KIỂM THỬ TỰ ĐỘNG TOÀN HỆ THỐNG (v3.0)               │
 ├───────────────────────────────┬────────────┬─────────────┬─────────────┤
 │ Gói / Module                  │ Tệp Test   │ Số bài Test │ Trạng thái  │
 ├───────────────────────────────┼────────────┼─────────────┼─────────────┤
-│ @goldpulse/crawler            │ 2 tệp      │ 9 tests     │ ✅ 100% Pass│
-│  • crawler.test.ts            │            │ 5 tests     │             │
-│  • news-crawler.test.ts       │            │ 4 tests     │             │
+│ @goldpulse/crawler            │ 2 tệp      │ 16 tests    │ ✅ 100% Pass│
+│  • crawler.test.ts (SJC/DOJI/ │            │  9 tests    │             │
+│    PNJ/BTMC + HTTP retry)     │            │             │             │
+│  • news-crawler.test.ts       │            │  7 tests    │             │
 ├───────────────────────────────┼────────────┼─────────────┼─────────────┤
-│ @goldpulse/database           │ 1 tệp      │ 3 tests     │ ✅ 100% Pass│
-│  • database.test.ts           │            │ 3 tests     │             │
+│ @goldpulse/database           │ 1 tệp      │  4 tests    │ ✅ 100% Pass│
+│  • database.test.ts           │            │  4 tests    │             │
 ├───────────────────────────────┼────────────┼─────────────┼─────────────┤
-│ @goldpulse/web                │ 6 tệp      │ 36 tests    │ ✅ 100% Pass│
-│  • forecasting.test.ts        │            │ 9 tests     │             │
-│  • auth.test.ts               │            │ 5 tests     │             │
-│  • alerts.test.ts             │            │ 5 tests     │             │
-│  • admin.test.ts              │            │ 5 tests     │             │
-│  • formatters.test.ts         │            │ 4 tests     │             │
-│  • api.test.ts                │            │ 8 tests     │             │
+│ @goldpulse/web                │ 16 tệp     │ 109 tests   │ ✅ 100% Pass│
+│  • analytics.test.ts (Phase 1)│            │  5 tests    │             │
+│  • prediction.test.ts (Phase2)│            │  5 tests    │             │
+│  • smart-alerts.test.ts (P3)  │            │  1 test     │             │
+│  • chat.test.ts (Phase 4)     │            │ 15 tests    │             │
+│  • alerts.test.ts             │            │ 10 tests    │             │
+│  • forecasting.test.ts        │            │ 10 tests    │             │
+│  • api.test.ts                │            │  9 tests    │             │
+│  • optimizations.test.ts      │            │  9 tests    │             │
+│  • auth.test.ts               │            │  8 tests    │             │
+│  • realtime.test.ts           │            │  8 tests    │             │
+│  • admin.test.ts              │            │  7 tests    │             │
+│  • rate-limit.test.ts         │            │  5 tests    │             │
+│  • validators.test.ts         │            │  5 tests    │             │
+│  • world-gold.test.ts         │            │  5 tests    │             │
+│  • formatters.test.ts         │            │  4 tests    │             │
+│  • csrf.test.ts               │            │  3 tests    │             │
 ├───────────────────────────────┴────────────┴─────────────┴─────────────┤
-│ TỔNG CỘNG: 9 tệp kiểm thử — 48 bài kiểm thử hoàn tất xuất sắc          │
+│ TỔNG CỘNG: 19 tệp kiểm thử — 129 bài kiểm thử hoàn tất xuất sắc        │
 └────────────────────────────────────────────────────────────────────────┘
 ```
+
+### 9.1. Bổ sung Kiến trúc v3.0 — 4 Phân hệ Fintech Intelligence
+
+1. **Phase 1 — Advanced Gold Market Analytics (`/analytics`)**:
+   - `packages/crawler/src/adapters/btmc.adapter.ts`: Thu thập giá vàng Bảo Tín Minh Châu (`BTMC_SJC`, `BTMC_NHAN`).
+   - `apps/web/lib/analytics-service.ts` + `/api/analytics/{history,compare,insights}`: Lịch sử `7d/30d/90d/6m/1y` (cảnh báo minh bạch khi lịch sử DB chưa đủ), so sánh đa thương hiệu, quy đổi XAU/USD ghi rõ giả định thuế/phí, phát hiện phiên biến động bất thường Z-Score.
+2. **Phase 2 — AI Gold Price Prediction (`/prediction`)**:
+   - Module độc lập `apps/web/lib/prediction/` (`model.ts`, `explainer.ts`, `service.ts`, `index.ts`) + `GET /api/prediction`.
+   - Dự báo 7/14/30 ngày cho SJC, DOJI, PNJ, BTMC và XAU/USD (DEMO MODE minh bạch khi DB chưa có chuỗi XAU/USD); Walk-Forward Backtest tính MAE, RMSE, MAPE; hỗ trợ tùy chọn nối Python ML microservice qua `AI_PREDICTION_SERVICE_URL`.
+3. **Phase 3 — Smart Gold Price Alert & In-App Notifications (`/alerts`)**:
+   - Mở rộng bảng `PriceAlert` thêm `percentThreshold Float?` và `baselinePrice Float?` cho điều kiện `PERCENT_UP` / `PERCENT_DOWN`.
+   - Bổ sung bảng `Notification` (`userId`, `alertId`, `title`, `message`, `type`, `isRead`, `createdAt`) cùng API `GET/PATCH /api/notifications` và component `NotificationBell` gắn trên thanh điều hướng.
+   - Hỗ trợ chỉnh sửa inline (`PATCH /api/alerts`), cập nhật `baselinePrice` và cooldown 120 phút chống spam.
+4. **Phase 4 — AI Financial Assistant toàn cục**:
+   - `GlobalChatboxMount` gắn trên `apps/web/app/layout.tsx`, lưu lịch sử trên `localStorage`.
+   - `chat-context.ts` và `chat-service.ts` tích hợp lịch sử 30 ngày, module `AI Prediction`, giải thích chênh lệch nội – ngoại, so sánh thương hiệu và sinh dữ liệu biểu đồ có cấu trúc (`ChatChartData`) để render mini-chart Recharts nội tuyến kèm nguồn dữ liệu (`dataSources`) và thời điểm cập nhật (`dataUpdatedAt`).
 
 ---
 

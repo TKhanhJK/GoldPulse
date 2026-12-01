@@ -1,19 +1,25 @@
 import { prisma } from '@goldpulse/database';
 import {
+  AiPredictionResponse,
+  AlertCondition,
   GoldPriceItem,
   NewsItem,
   PriceForecastResponse,
+  PriceHistoryPoint,
   UserSession,
   WorldGoldConversion,
 } from '@goldpulse/types';
 import { getLatestPricesData, getNewsData, getPriceHistoryData } from './api-services';
 import { getForecastData } from './forecasting-engine';
+import { getAiPredictionData } from './prediction';
 import { fetchWorldGoldSnapshot } from './world-gold-service';
+import { DEFAULT_FALLBACK_SJC_SELL } from './market-constants';
 
 export interface UserActiveAlertSummary {
   symbol: string;
   targetPrice: number;
-  condition: 'ABOVE' | 'BELOW';
+  condition: AlertCondition;
+  percentThreshold?: number | null;
 }
 
 export interface PriceTrend7dSummary {
@@ -33,7 +39,10 @@ export interface ChatMarketContext {
   prices: GoldPriceItem[];
   worldGold: WorldGoldConversion | null;
   forecast: PriceForecastResponse | null;
+  prediction?: AiPredictionResponse | null;
   trend7d?: PriceTrend7dSummary | null;
+  trend30d?: PriceTrend7dSummary | null;
+  history30dPoints?: PriceHistoryPoint[];
   news: NewsItem[];
   userAlerts: UserActiveAlertSummary[];
   user: UserSession | null;
@@ -61,7 +70,11 @@ export function detectTargetSymbol(message: string, fallbackSymbol?: string): st
   if (normalized.includes('sjc_nhan') || (normalized.includes('sjc') && normalized.includes('nhan'))) {
     return 'SJC_NHAN';
   }
-  if (normalized.includes('doji_hcm') || (normalized.includes('doji') && (normalized.includes('hcm') || normalized.includes('sai gon') || normalized.includes('tp')))) {
+  if (
+    normalized.includes('doji_hcm') ||
+    (normalized.includes('doji') &&
+      (normalized.includes('hcm') || normalized.includes('sai gon') || normalized.includes('tp')))
+  ) {
     return 'DOJI_HCM';
   }
   if (normalized.includes('doji_nhan') || (normalized.includes('doji') && normalized.includes('nhan'))) {
@@ -76,6 +89,12 @@ export function detectTargetSymbol(message: string, fallbackSymbol?: string): st
   if (normalized.includes('pnj')) {
     return 'PNJ_24K';
   }
+  if (normalized.includes('btmc_nhan') || ((normalized.includes('btmc') || normalized.includes('bao tin minh chau')) && normalized.includes('nhan'))) {
+    return 'BTMC_NHAN';
+  }
+  if (normalized.includes('btmc') || normalized.includes('bao tin minh chau')) {
+    return 'BTMC_SJC';
+  }
   if (normalized.includes('nhan') && !normalized.includes('nhnn')) {
     return 'SJC_NHAN';
   }
@@ -86,9 +105,33 @@ export function detectTargetSymbol(message: string, fallbackSymbol?: string): st
   return fallbackSymbol || 'SJC_1L';
 }
 
+function summarizeHistoryPoints(symbol: string, pts: PriceHistoryPoint[]): PriceTrend7dSummary | null {
+  if (pts.length < 2) return null;
+  const sellPrices = pts.map((p) => p.sellPrice);
+  const startSellPrice = sellPrices[0];
+  const endSellPrice = sellPrices[sellPrices.length - 1];
+  const highSellPrice = Math.max(...sellPrices);
+  const lowSellPrice = Math.min(...sellPrices);
+  const changeVnd = Math.round((endSellPrice - startSellPrice) * 100) / 100;
+  const changePercent =
+    startSellPrice > 0
+      ? Math.round(((endSellPrice - startSellPrice) / startSellPrice) * 10000) / 100
+      : 0;
+  return {
+    symbol,
+    pointsCount: pts.length,
+    startSellPrice,
+    endSellPrice,
+    highSellPrice,
+    lowSellPrice,
+    changeVnd,
+    changePercent,
+  };
+}
+
 /**
- * Thu thập ảnh chụp dữ liệu thị trường thực tế từ các service nội bộ của GoldPulse.
- * Dùng Promise.allSettled để cách ly lỗi nếu một thành phần tạm gián đoạn.
+ * Thu thập ảnh chụp dữ liệu thị trường thực tế từ các service nội bộ của GoldPulse:
+ * giá mới nhất, vàng thế giới, lịch sử 7d & 30d, dự báo AI Prediction, tin tức và cảnh báo cá nhân.
  */
 export async function buildChatMarketContext(options: {
   message: string;
@@ -98,69 +141,51 @@ export async function buildChatMarketContext(options: {
   const targetSymbol = detectTargetSymbol(options.message, options.selectedSymbol);
   const user = options.user ?? null;
 
-  const [pricesResult, newsResult, forecastResult, history7dResult, alertsResult] = await Promise.allSettled([
-    getLatestPricesData(),
-    getNewsData(1, 5),
-    getForecastData(targetSymbol, 5),
-    getPriceHistoryData(targetSymbol, '7d'),
-    user
-      ? prisma.priceAlert.findMany({
-          where: { userId: user.id, isActive: true },
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          select: { symbol: true, targetPrice: true, condition: true },
-        })
-      : Promise.resolve([]),
-  ]);
+  const [pricesResult, newsResult, forecastResult, predictionResult, history30dResult, alertsResult] =
+    await Promise.allSettled([
+      getLatestPricesData(),
+      getNewsData(1, 5),
+      getForecastData(targetSymbol, 5),
+      getAiPredictionData(targetSymbol, 7),
+      getPriceHistoryData(targetSymbol, '30d'),
+      user
+        ? prisma.priceAlert.findMany({
+            where: { userId: user.id, isActive: true },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: { symbol: true, targetPrice: true, condition: true, percentThreshold: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
   const prices = pricesResult.status === 'fulfilled' ? pricesResult.value.data : [];
   const updatedAt =
-    pricesResult.status === 'fulfilled'
-      ? pricesResult.value.updatedAt
-      : new Date().toISOString();
+    pricesResult.status === 'fulfilled' ? pricesResult.value.updatedAt : new Date().toISOString();
 
   const sjcItem = prices.find((p) => p.symbol === 'SJC_1L') || prices[0];
   let worldGold: WorldGoldConversion | null = null;
   try {
-    worldGold = await fetchWorldGoldSnapshot(sjcItem?.sellPrice ?? 89.5);
+    worldGold = await fetchWorldGoldSnapshot(sjcItem?.sellPrice ?? DEFAULT_FALLBACK_SJC_SELL);
   } catch {
     worldGold = null;
   }
 
   const news = newsResult.status === 'fulfilled' ? newsResult.value.data : [];
   const forecast = forecastResult.status === 'fulfilled' ? forecastResult.value : null;
+  const prediction = predictionResult.status === 'fulfilled' ? predictionResult.value : null;
 
-  let trend7d: PriceTrend7dSummary | null = null;
-  if (history7dResult.status === 'fulfilled' && history7dResult.value.data.length >= 2) {
-    const pts = history7dResult.value.data;
-    const sellPrices = pts.map((p) => p.sellPrice);
-    const startSellPrice = sellPrices[0];
-    const endSellPrice = sellPrices[sellPrices.length - 1];
-    const highSellPrice = Math.max(...sellPrices);
-    const lowSellPrice = Math.min(...sellPrices);
-    const changeVnd = Math.round((endSellPrice - startSellPrice) * 100) / 100;
-    const changePercent =
-      startSellPrice > 0
-        ? Math.round(((endSellPrice - startSellPrice) / startSellPrice) * 10000) / 100
-        : 0;
-    trend7d = {
-      symbol: targetSymbol,
-      pointsCount: pts.length,
-      startSellPrice,
-      endSellPrice,
-      highSellPrice,
-      lowSellPrice,
-      changeVnd,
-      changePercent,
-    };
-  }
+  const history30dPoints =
+    history30dResult.status === 'fulfilled' ? history30dResult.value.data : [];
+  const trend30d = summarizeHistoryPoints(targetSymbol, history30dPoints);
+  const trend7d = summarizeHistoryPoints(targetSymbol, history30dPoints.slice(-7));
 
   const userAlerts: UserActiveAlertSummary[] =
     alertsResult.status === 'fulfilled'
       ? alertsResult.value.map((a) => ({
           symbol: a.symbol,
           targetPrice: a.targetPrice,
-          condition: a.condition === 'BELOW' ? 'BELOW' : 'ABOVE',
+          condition: a.condition as AlertCondition,
+          percentThreshold: a.percentThreshold,
         }))
       : [];
 
@@ -170,7 +195,10 @@ export async function buildChatMarketContext(options: {
     prices,
     worldGold,
     forecast,
+    prediction,
     trend7d,
+    trend30d,
+    history30dPoints,
     news,
     userAlerts,
     user,
@@ -202,7 +230,7 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
     sections.push(
       `2. GIÁ VÀNG THẾ GIỚI & CHÊNH LỆCH NỘI - NGOẠI (${statusLabel}):\n` +
         `- XAU/USD: ${wg.xauUsdPrice.toFixed(2)} USD/oz | Tỷ giá USD/VND: ${wg.usdVndRate.toLocaleString('vi-VN')} VNĐ\n` +
-        `- Quy đổi thế giới: ${wg.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng\n` +
+        `- Quy đổi thế giới (chưa thuế/phí): ${wg.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng\n` +
         `- Giá bán SJC 1L: ${wg.sjcSellPrice.toFixed(2)} triệu VNĐ/lượng\n` +
         `- Chênh lệch nội - ngoại: ${premSign}${wg.premiumVnd.toFixed(2)} triệu VNĐ/lượng (${premSign}${wg.premiumPercent.toFixed(2)}%)`
     );
@@ -218,7 +246,29 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
     );
   }
 
-  if (ctx.forecast) {
+  if (ctx.trend30d) {
+    const t30 = ctx.trend30d;
+    const sign = t30.changeVnd > 0 ? '+' : '';
+    sections.push(
+      `2.6. BIẾN ĐỘNG 30 NGÀY GẦN NHẤT (${t30.symbol} - ${t30.pointsCount} phiên):\n` +
+        `- Giá bán đầu kỳ → hiện tại: ${t30.startSellPrice.toFixed(2)} → ${t30.endSellPrice.toFixed(2)} triệu VNĐ/lượng (${sign}${t30.changeVnd.toFixed(2)} tr | ${sign}${t30.changePercent.toFixed(2)}%)\n` +
+        `- Biên độ 30 ngày (Thấp nhất – Cao nhất): ${t30.lowSellPrice.toFixed(2)} – ${t30.highSellPrice.toFixed(2)} triệu VNĐ/lượng`
+    );
+  }
+
+  if (ctx.prediction) {
+    const pr = ctx.prediction;
+    const valStr =
+      pr.validation.mae !== null
+        ? `Walk-Forward (${pr.validation.sampleSize} phiên): MAE=${pr.validation.mae}, RMSE=${pr.validation.rmse}, MAPE=${pr.validation.mape}%`
+        : pr.validation.note;
+    sections.push(
+      `3. MODULE AI PREDICTION (${pr.symbol} - ${pr.horizonDays} ngày - ${pr.modelName}):\n` +
+        `- Xu hướng: ${pr.trend} | Hiện tại: ${pr.currentPrice.toFixed(2)} → Dự báo: ${pr.predictedEndPrice.toFixed(2)} ${pr.unit} (${pr.expectedChangePercent >= 0 ? '+' : ''}${pr.expectedChangePercent.toFixed(2)}%, độ bất định 95%: ±${pr.uncertaintyPercent.toFixed(2)}%)\n` +
+        `- Kiểm định sai số: ${valStr}\n` +
+        `- Lý giải: ${pr.explanation.whySummary}`
+    );
+  } else if (ctx.forecast) {
     const fc = ctx.forecast;
     const lastPoint = fc.forecastPoints[fc.forecastPoints.length - 1];
     const forecastSummary = lastPoint
@@ -235,7 +285,10 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
 
   if (ctx.news.length > 0) {
     const newsLines = ctx.news.slice(0, 4).map((n, idx) => {
-      const dateStr = typeof n.publishedAt === 'string' ? n.publishedAt.slice(0, 10) : n.publishedAt.toISOString().slice(0, 10);
+      const dateStr =
+        typeof n.publishedAt === 'string'
+          ? n.publishedAt.slice(0, 10)
+          : n.publishedAt.toISOString().slice(0, 10);
       return `${idx + 1}. [${n.source} | ${dateStr}] ${n.title} — ${n.summary}`;
     });
     sections.push(`4. TIN TỨC CHÍNH SÁCH MỚI NHẤT:\n${newsLines.join('\n')}`);
@@ -245,9 +298,10 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
     const alertText =
       ctx.userAlerts.length > 0
         ? ctx.userAlerts
-            .map(
-              (a) =>
-                `- ${a.symbol}: ${a.condition === 'ABOVE' ? 'Vượt trên' : 'Dưới'} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng`
+            .map((a) =>
+              a.condition === 'PERCENT_UP' || a.condition === 'PERCENT_DOWN'
+                ? `- ${a.symbol}: ${a.condition === 'PERCENT_UP' ? 'Tăng' : 'Giảm'} ≥ ${a.percentThreshold ?? 0}%`
+                : `- ${a.symbol}: ${a.condition === 'ABOVE' ? 'Vượt trên' : 'Dưới'} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng`
             )
             .join('\n')
         : 'Người dùng chưa thiết lập cảnh báo giá nào đang bật.';

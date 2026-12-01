@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
+  ChatChartData,
   ChatHistoryTurn,
   ChatMessageItem,
   ChatModelTier,
@@ -21,18 +22,34 @@ import {
   MessageSquare,
   Zap,
   Brain,
+  Database,
+  Clock,
+  BarChart3,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
 import { CHAT_MAX_MESSAGE_LENGTH } from '@/lib/validators';
+import { formatDateVN } from '@/lib/formatters';
 
-const CHAT_STORAGE_KEY = 'goldpulse_ai_chat_history_v1';
+const CHAT_STORAGE_KEY = 'goldpulse_ai_chat_history_v2';
 const MAX_STORED_MESSAGES = 30;
 const MAX_SENT_HISTORY = 8;
 
 const INITIAL_QUICK_PROMPTS = [
-  'Giá vàng SJC, DOJI, PNJ hôm nay thế nào?',
-  'Chênh lệch vàng SJC và thế giới là bao nhiêu?',
-  'Phân tích dự báo xu hướng 5 ngày tới',
-  'Tóm tắt tin tức chính sách NHNN mới nhất',
+  'Giá vàng hôm nay thế nào?',
+  'Giá vàng đang có xu hướng tăng hay giảm?',
+  'So sánh giá SJC và PNJ',
+  'Tại sao giá vàng trong nước chênh lệch với thế giới?',
+  'Phân tích biến động giá vàng trong 30 ngày qua',
 ];
 
 const DEFAULT_DISCLAIMER =
@@ -72,10 +89,156 @@ function renderFormattedContent(content: string): React.ReactNode {
   });
 }
 
-function loadMessagesFromSession(): ChatMessageItem[] {
+function ChatMiniChart({ chart }: { chart: ChatChartData }) {
+  if (!chart.data || chart.data.length < 2) return null;
+
+  const numericValues = chart.data
+    .flatMap((d) => [d.value, d.secondaryValue])
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const minVal = numericValues.length > 0 ? Math.min(...numericValues) : 0;
+  const maxVal = numericValues.length > 0 ? Math.max(...numericValues) : 100;
+  const pad = Math.max(0.4, (maxVal - minVal) * 0.15);
+  const yDomain: [number, number] = [
+    Math.max(0, Math.floor((minVal - pad) * 10) / 10),
+    Math.ceil((maxVal + pad) * 10) / 10,
+  ];
+
+  return (
+    <div className="mt-2 w-full max-w-[96%] bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 truncate">
+          <BarChart3 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span className="truncate">{chart.title}</span>
+        </div>
+        <span className="text-[10px] text-slate-400 shrink-0">{chart.unit}</span>
+      </div>
+
+      <div className="h-36 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          {chart.type === 'brand_comparison' ? (
+            <BarChart data={chart.data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10, fill: '#475569' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                domain={yDomain}
+                tick={{ fontSize: 10, fill: '#64748B' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  fontSize: '11px',
+                  borderRadius: '10px',
+                  borderColor: '#E2E8F0',
+                  boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                }}
+                formatter={(val) =>
+                  typeof val === 'number' ? [`${val.toFixed(2)} ${chart.unit}`, ''] : ['—', '']
+                }
+              />
+              {chart.secondaryLabel && (
+                <Bar
+                  dataKey="secondaryValue"
+                  name={chart.secondaryLabel}
+                  fill="#94A3B8"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={22}
+                />
+              )}
+              <Bar
+                dataKey="value"
+                name={chart.primaryLabel}
+                fill="#D97706"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={22}
+              />
+            </BarChart>
+          ) : (
+            <LineChart data={chart.data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10, fill: '#475569' }}
+                axisLine={false}
+                tickLine={false}
+                minTickGap={16}
+              />
+              <YAxis
+                domain={yDomain}
+                tick={{ fontSize: 10, fill: '#64748B' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  fontSize: '11px',
+                  borderRadius: '10px',
+                  borderColor: '#E2E8F0',
+                  boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                }}
+                formatter={(val) =>
+                  typeof val === 'number' ? [`${val.toFixed(2)} ${chart.unit}`, ''] : ['—', '']
+                }
+              />
+              <Line
+                type="monotone"
+                dataKey="value"
+                name={chart.primaryLabel}
+                stroke="#0F172A"
+                strokeWidth={2}
+                dot={false}
+                connectNulls={false}
+              />
+              {chart.secondaryLabel && (
+                <Line
+                  type="monotone"
+                  dataKey="secondaryValue"
+                  name={chart.secondaryLabel}
+                  stroke="#D97706"
+                  strokeWidth={2}
+                  strokeDasharray={chart.type === 'prediction' ? '4 3' : undefined}
+                  dot={chart.type === 'prediction' ? { r: 2, fill: '#D97706' } : false}
+                  connectNulls={false}
+                />
+              )}
+            </LineChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+
+      <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-500">
+        <span className="inline-flex items-center gap-1">
+          <span
+            className={`inline-block w-2.5 h-1.5 rounded-xs ${
+              chart.type === 'brand_comparison' ? 'bg-amber-600' : 'bg-slate-900'
+            }`}
+          />
+          {chart.primaryLabel}
+        </span>
+        {chart.secondaryLabel && (
+          <span className="inline-flex items-center gap-1">
+            <span
+              className={`inline-block w-2.5 h-1.5 rounded-xs ${
+                chart.type === 'brand_comparison' ? 'bg-slate-400' : 'bg-amber-600'
+              }`}
+            />
+            {chart.secondaryLabel}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function loadMessagesFromStorage(): ChatMessageItem[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY);
+    const raw = window.localStorage.getItem(CHAT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -93,15 +256,15 @@ function loadMessagesFromSession(): ChatMessageItem[] {
   }
 }
 
-function saveMessagesToSession(messages: ChatMessageItem[]): void {
+function saveMessagesToStorage(messages: ChatMessageItem[]): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       CHAT_STORAGE_KEY,
       JSON.stringify(messages.slice(-MAX_STORED_MESSAGES))
     );
   } catch {
-    // Bỏ qua lỗi quota của sessionStorage
+    // Bỏ qua lỗi quota của localStorage
   }
 }
 
@@ -119,16 +282,16 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Khôi phục lịch sử hội thoại tạm trong phiên trình duyệt
+  // Khôi phục lịch sử hội thoại đã lưu trên trình duyệt
   useEffect(() => {
-    setMessages(loadMessagesFromSession());
+    setMessages(loadMessagesFromStorage());
     setHydrated(true);
   }, []);
 
   // Lưu lịch sử mỗi khi danh sách tin nhắn thay đổi
   useEffect(() => {
     if (!hydrated) return;
-    saveMessagesToSession(messages);
+    saveMessagesToStorage(messages);
   }, [messages, hydrated]);
 
   // Cuộn xuống tin nhắn mới nhất khi mở hoặc có tin mới
@@ -217,6 +380,9 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
           model: data.model,
           citations: data.citations,
           metrics: data.metrics,
+          chart: data.chart,
+          dataSources: data.dataSources,
+          dataUpdatedAt: data.dataUpdatedAt,
           suggestedQuestions: data.suggestedQuestions,
         };
 
@@ -247,7 +413,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
     setErrorMessage(null);
     if (typeof window !== 'undefined') {
       try {
-        window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
+        window.localStorage.removeItem(CHAT_STORAGE_KEY);
       } catch {
         // Ignore
       }
@@ -440,6 +606,11 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                     </div>
                   )}
 
+                  {/* Biểu đồ mini trực quan (khi câu hỏi liên quan lịch sử 30d, so sánh hoặc dự báo) */}
+                  {msg.role === 'assistant' && msg.chart && msg.chart.data.length >= 2 && (
+                    <ChatMiniChart chart={msg.chart} />
+                  )}
+
                   {/* Trích dẫn nguồn tin tức */}
                   {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
                     <div className="mt-2 space-y-1 w-full max-w-[94%]">
@@ -460,6 +631,29 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       ))}
                     </div>
                   )}
+
+                  {/* Nguồn dữ liệu & Thời điểm cập nhật */}
+                  {msg.role === 'assistant' &&
+                    ((msg.dataSources && msg.dataSources.length > 0) || msg.dataUpdatedAt) && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 max-w-[94%] text-[10px] text-slate-500">
+                        {msg.dataSources &&
+                          msg.dataSources.map((src, idx) => (
+                            <span
+                              key={`${msg.id}_src_${idx}`}
+                              className="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 rounded-md px-1.5 py-0.5 font-medium text-slate-600"
+                            >
+                              <Database className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                              <span className="truncate max-w-[180px]">{src}</span>
+                            </span>
+                          ))}
+                        {msg.dataUpdatedAt && (
+                          <span className="inline-flex items-center gap-1 text-slate-400">
+                            <Clock className="w-2.5 h-2.5 shrink-0" />
+                            <span>Cập nhật {formatDateVN(msg.dataUpdatedAt)}</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                 </div>
               ))
             )}

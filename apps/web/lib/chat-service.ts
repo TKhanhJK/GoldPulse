@@ -1,4 +1,5 @@
 import {
+  ChatChartData,
   ChatCitation,
   ChatHighlightMetric,
   ChatHistoryTurn,
@@ -25,20 +26,20 @@ export const CHAT_DISCLAIMER =
   'Thông tin từ trợ lý AI GoldPulse dựa trên dữ liệu thị trường thực tế và chỉ mang tính tham khảo, không phải lời khuyên đầu tư tài chính.';
 
 export const DEFAULT_SUGGESTED_QUESTIONS = [
-  'Giá vàng SJC, DOJI, PNJ hôm nay thế nào?',
-  'Chênh lệch vàng SJC với thế giới là bao nhiêu?',
-  'Phân tích xu hướng dự báo 5 ngày tới',
-  'Tóm tắt tin tức chính sách NHNN mới nhất',
+  'Giá vàng hôm nay thế nào?',
+  'So sánh giá SJC và PNJ hôm nay',
+  'Tại sao giá vàng trong nước chênh lệch với thế giới?',
+  'Phân tích biến động giá vàng trong 30 ngày qua',
 ];
 
 const SYSTEM_INSTRUCTION = [
-  'Bạn là Chuyên gia Phân tích Tài chính AI của nền tảng GoldPulse (chuyên theo dõi giá vàng Việt Nam SJC, DOJI, PNJ, vàng thế giới XAU/USD, biến động 7 ngày, dự báo định lượng Holt\'s Linear/RSI/SMA và tin tức chính sách NHNN).',
+  'Bạn là Chuyên gia Phân tích Tài chính AI của nền tảng GoldPulse (chuyên theo dõi giá vàng Việt Nam SJC, DOJI, PNJ, Bảo Tín Minh Châu khi có dữ liệu, vàng thế giới XAU/USD, lịch sử 7–30 ngày, module dự báo AI Prediction Damped Holt / Walk-Forward MAE-RMSE-MAPE, chỉ báo RSI/SMA và tin tức chính sách NHNN).',
   'QUY TẮC BẮT BUỘC:',
-  '1. Chỉ sử dụng số liệu giá, biến động 7 ngày, chỉ báo RSI/SMA, chênh lệch và tin tức có trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] được cung cấp. TUYỆT ĐỐI không tự bịa số liệu hoặc giá vàng mới.',
-  '2. Trả lời bằng tiếng Việt sắc sảo, có chiều sâu phân tích tài chính (kết nối hợp lý giữa spread mua-bán, chênh lệch nội-ngoại, xu hướng 7 ngày, RSI/SMA và bối cảnh tin NHNN), trình bày mạch lạc bằng gạch đầu dòng và chữ **in đậm** cho số liệu quan trọng.',
-  '3. Đơn vị giá vàng trong nước là "triệu VNĐ/lượng", vàng thế giới là "USD/oz". Luôn nêu rõ cả giá Mua vào và Bán ra khi báo giá.',
-  '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy phân tích đa chiều rủi ro (spread, premium nội-ngoại, vùng RSI) và nhấn mạnh đây là thông tin tham khảo.',
-  '5. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi vàng/GoldPulse (như Bitcoin, chứng khoán, thời tiết, giá hàng hóa khác, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] (ví dụ: thương hiệu vàng khác như Bảo Tín Minh Châu/Phú Quý, giá lịch sử năm cũ không có trong dữ liệu), bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá vàng không liên quan.',
+  '1. Chỉ sử dụng số liệu giá, biến động 7/30 ngày, chỉ báo RSI/SMA, kết quả AI Prediction, chênh lệch và tin tức có trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] được cung cấp. TUYỆT ĐỐI không tự bịa số liệu hoặc giá vàng mới.',
+  '2. Trả lời bằng tiếng Việt sắc sảo, có chiều sâu phân tích tài chính (kết nối hợp lý giữa spread mua-bán, chênh lệch nội-ngoại, xu hướng 7–30 ngày, AI Prediction, RSI/SMA và bối cảnh tin NHNN), trình bày mạch lạc bằng gạch đầu dòng và chữ **in đậm** cho số liệu quan trọng.',
+  '3. Đơn vị giá vàng trong nước là "triệu VNĐ/lượng", vàng thế giới là "USD/oz". Luôn nêu rõ cả giá Mua vào và Bán ra khi báo giá, và nêu nguồn/thời điểm cập nhật khi thích hợp.',
+  '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy phân tích đa chiều rủi ro (spread, premium nội-ngoại, vùng RSI, độ bất định dự báo) và nhấn mạnh đây là thông tin tham khảo.',
+  '5. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi vàng/GoldPulse (như Bitcoin, chứng khoán, thời tiết, giá hàng hóa khác, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] (ví dụ: thương hiệu vàng chưa có trong DB, giá lịch sử năm cũ không có trong dữ liệu), bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá vàng không liên quan.',
 ].join('\n');
 
 /**
@@ -104,7 +105,10 @@ const OFF_TOPIC_PATTERN =
 
 interface ChatIntentFlags {
   asksWorld: boolean;
+  asksWhyGap: boolean;
   asksForecast: boolean;
+  asksHistory30d: boolean;
+  asksComparison: boolean;
   asksNews: boolean;
   asksAlert: boolean;
   asksPrice: boolean;
@@ -142,8 +146,19 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
   const hasOffTopic = OFF_TOPIC_PATTERN.test(n);
   const hasRingGoldKeyword =
     lowerOriginal.includes('nhẫn') ||
-    /(vang nhan|nhan tron|nhan 9999|nhan 24k|sjc_nhan|doji_nhan)/.test(n);
-  const hasTrackedBrand = /\b(sjc|doji|pnj|sjc_1l|sjc_nhan|doji_hn|doji_hcm|doji_nhan|pnj_24k|pnj_trangsuc)\b/.test(n);
+    /(vang nhan|nhan tron|nhan 9999|nhan 24k|sjc_nhan|doji_nhan|btmc_nhan)/.test(n);
+  const hasBtmcInDb = Boolean(
+    ctx?.prices.some(
+      (p) =>
+        p.source.toUpperCase() === 'BTMC' ||
+        p.symbol.toUpperCase().startsWith('BTMC_')
+    )
+  );
+  const baseBrandMatch =
+    /\b(sjc|doji|pnj|sjc_1l|sjc_nhan|doji_hn|doji_hcm|doji_nhan|pnj_24k|pnj_trangsuc)\b/.test(n);
+  const btmcBrandMatch =
+    hasBtmcInDb && /(bao tin minh chau|\bbtmc\b|btmc_sjc|btmc_nhan)/.test(n);
+  const hasTrackedBrand = baseBrandMatch || btmcBrandMatch;
   const unsupportedBrand = detectUnsupportedBrand(n, ctx);
 
   const hasGoldEntity =
@@ -164,7 +179,10 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
   if (hasOffTopic && !hasGoldEntity) {
     return {
       asksWorld: false,
+      asksWhyGap: false,
       asksForecast: false,
+      asksHistory30d: false,
+      asksComparison: false,
       asksNews: false,
       asksAlert: false,
       asksPrice: false,
@@ -182,6 +200,28 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
   const asksWorld =
     /(xau|kitco|noi ngoai|premium|vang the gioi|gia the gioi|the gioi quy doi)/.test(n) ||
     (/(the gioi|usd|quoc te|quy doi)/.test(n) && hasGoldEntity);
+
+  const asksWhyGap =
+    !hasOffTopic &&
+    asksWorld &&
+    /(tai sao|vi sao|nguyen nhan|ly do)/.test(n);
+
+  const asksHistory30d =
+    !hasOffTopic &&
+    (/(30 ngay|1 thang|thang qua|lich su gia|bien dong.*(ngay|thang|tuan)|trong \d+ ngay qua)/.test(n) &&
+      (hasGoldEntity || /(30 ngay|thang qua|bien dong gia vang|lich su gia vang)/.test(n)));
+
+  const mentionedBrandsCount = [
+    /\bsjc\b/.test(n),
+    /\bdoji\b/.test(n),
+    /\bpnj\b/.test(n),
+    btmcBrandMatch,
+  ].filter(Boolean).length;
+
+  const asksComparison =
+    !hasOffTopic &&
+    hasGoldEntity &&
+    (mentionedBrandsCount >= 2 || (/so sanh/.test(n) && !asksWorld));
 
   const asksForecast =
     !hasOffTopic &&
@@ -204,13 +244,25 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
 
   const asksPrice =
     !unsupportedBrand &&
+    !asksWhyGap &&
+    !asksHistory30d &&
     hasGoldEntity &&
     (hasTrackedBrand ||
       hasRingGoldKeyword ||
+      asksComparison ||
       /(gia vang|bang gia|vang mieng|hom nay|bao nhieu|cao nhat|thap nhat|so sanh|mua vao|ban ra)/.test(n));
 
   const hasAnyDomainIntent =
-    asksWorld || asksForecast || asksNews || asksAlert || asksPrice || asksSpread || asksOverview;
+    asksWorld ||
+    asksWhyGap ||
+    asksForecast ||
+    asksHistory30d ||
+    asksComparison ||
+    asksNews ||
+    asksAlert ||
+    asksPrice ||
+    asksSpread ||
+    asksOverview;
 
   const isOutOfScope =
     (Boolean(unsupportedBrand) && !hasTrackedBrand) ||
@@ -218,7 +270,10 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
 
   return {
     asksWorld,
+    asksWhyGap,
     asksForecast,
+    asksHistory30d,
+    asksComparison,
     asksNews,
     asksAlert,
     asksPrice,
@@ -256,6 +311,70 @@ function formatTrendSignalLabel(signal: 'ACCUMULATE' | 'TAKE_PROFIT' | 'NEUTRAL'
   return 'Trung lập / Quan sát (NEUTRAL)';
 }
 
+function formatPredictionTrendLabel(trend: 'UP' | 'DOWN' | 'SIDEWAYS'): string {
+  if (trend === 'UP') return 'Tăng (UP)';
+  if (trend === 'DOWN') return 'Giảm (DOWN)';
+  return 'Đi ngang (SIDEWAYS)';
+}
+
+function formatShortDateLabel(isoOrDate: string): string {
+  const datePart = isoOrDate.slice(0, 10);
+  const parts = datePart.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}`;
+  }
+  return datePart;
+}
+
+function selectComparisonPrices(message: string, ctx: ChatMarketContext) {
+  const n = normalizeVietnameseText(message);
+  const wantsSjc = /\bsjc\b/.test(n);
+  const wantsDoji = /\bdoji\b/.test(n);
+  const wantsPnj = /\bpnj\b/.test(n);
+  const wantsBtmc = /(bao tin minh chau|\bbtmc\b)/.test(n);
+
+  const requestedBrands: string[] = [];
+  if (wantsSjc) requestedBrands.push('SJC');
+  if (wantsDoji) requestedBrands.push('DOJI');
+  if (wantsPnj) requestedBrands.push('PNJ');
+  if (wantsBtmc) requestedBrands.push('BTMC');
+
+  if (requestedBrands.length >= 2) {
+    const picked = requestedBrands
+      .map((brand) => {
+        if (brand === 'SJC') {
+          return (
+            ctx.prices.find((p) => p.symbol === 'SJC_1L') ||
+            ctx.prices.find((p) => p.source.toUpperCase() === 'SJC')
+          );
+        }
+        if (brand === 'DOJI') {
+          return (
+            ctx.prices.find((p) => p.symbol === 'DOJI_HN') ||
+            ctx.prices.find((p) => p.source.toUpperCase() === 'DOJI')
+          );
+        }
+        if (brand === 'PNJ') {
+          return (
+            ctx.prices.find((p) => p.symbol === 'PNJ_24K') ||
+            ctx.prices.find((p) => p.source.toUpperCase() === 'PNJ')
+          );
+        }
+        return (
+          ctx.prices.find((p) => p.symbol === 'BTMC_SJC') ||
+          ctx.prices.find((p) => p.source.toUpperCase() === 'BTMC')
+        );
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (picked.length >= 2) {
+      return picked;
+    }
+  }
+
+  return ctx.prices.slice(0, 5);
+}
+
 /**
  * Chọn các chỉ số nổi bật (metric chips) phù hợp với câu hỏi để hiển thị trực quan trên UI
  */
@@ -275,11 +394,20 @@ export function buildHighlightMetrics(
     ctx.prices.find((p) => p.symbol === 'SJC_1L') ||
     ctx.prices[0];
 
-  if (targetItem && (flags.asksPrice || flags.asksSpread || flags.asksOverview)) {
+  if (targetItem && (flags.asksPrice || flags.asksSpread || flags.asksOverview || flags.asksComparison)) {
     metrics.push({
       label: `${targetItem.symbol} (Bán ra)`,
       value: `${targetItem.sellPrice.toFixed(2)} tr`,
       subtext: `Mua ${targetItem.buyPrice.toFixed(2)} | Spread ${targetItem.spread.toFixed(2)} tr`,
+    });
+  }
+
+  if (ctx.trend30d && flags.asksHistory30d) {
+    const sign = ctx.trend30d.changeVnd > 0 ? '+' : '';
+    metrics.push({
+      label: `Biến động ${ctx.trend30d.pointsCount} phiên (${ctx.trend30d.symbol})`,
+      value: `${sign}${ctx.trend30d.changePercent.toFixed(2)}%`,
+      subtext: `${sign}${ctx.trend30d.changeVnd.toFixed(2)} tr · ${ctx.trend30d.lowSellPrice.toFixed(2)}–${ctx.trend30d.highSellPrice.toFixed(2)} tr`,
     });
   }
 
@@ -292,7 +420,14 @@ export function buildHighlightMetrics(
     });
   }
 
-  if (ctx.forecast && (flags.asksForecast || flags.asksOverview)) {
+  if (ctx.prediction && (flags.asksForecast || flags.asksOverview)) {
+    const sign = ctx.prediction.expectedChangePercent > 0 ? '+' : '';
+    metrics.push({
+      label: `AI Dự báo ${ctx.prediction.horizonDays}N (${ctx.prediction.symbol})`,
+      value: `${ctx.prediction.predictedEndPrice.toFixed(2)} tr`,
+      subtext: `${sign}${ctx.prediction.expectedChangePercent.toFixed(2)}% · Bất định ±${ctx.prediction.uncertaintyPercent.toFixed(1)}%`,
+    });
+  } else if (ctx.forecast && (flags.asksForecast || flags.asksOverview)) {
     const lastFc = ctx.forecast.forecastPoints[ctx.forecast.forecastPoints.length - 1];
     metrics.push({
       label: `Dự báo ${ctx.forecast.forecastDays}N (${ctx.forecast.symbol})`,
@@ -302,6 +437,176 @@ export function buildHighlightMetrics(
   }
 
   return metrics.slice(0, 3);
+}
+
+/**
+ * Xây dựng dữ liệu biểu đồ có cấu trúc (server-side từ DB thật) để render inline trong Chatbox
+ * khi người dùng hỏi về biến động 30 ngày, so sánh thương hiệu hoặc dự báo AI.
+ */
+export function buildChatChartData(
+  message: string,
+  ctx: ChatMarketContext
+): ChatChartData | undefined {
+  const flags = detectIntentFlags(message, ctx);
+  if (flags.isOutOfScope || flags.asksGreeting) {
+    return undefined;
+  }
+
+  if (flags.asksHistory30d && ctx.history30dPoints && ctx.history30dPoints.length >= 2) {
+    const pts = ctx.history30dPoints.slice(-30);
+    return {
+      type: 'history_30d',
+      title: `Biến động giá ${ctx.targetSymbol} (${pts.length} phiên gần nhất)`,
+      unit: 'triệu VNĐ/lượng',
+      primaryLabel: 'Bán ra',
+      secondaryLabel: 'Mua vào',
+      data: pts.map((pt) => ({
+        label: formatShortDateLabel(pt.timestamp),
+        value: pt.sellPrice,
+        secondaryValue: pt.buyPrice,
+      })),
+    };
+  }
+
+  if (flags.asksComparison && ctx.prices.length >= 2) {
+    const compared = selectComparisonPrices(message, ctx);
+    if (compared.length >= 2) {
+      return {
+        type: 'brand_comparison',
+        title: 'So sánh giá Mua vào – Bán ra theo thương hiệu',
+        unit: 'triệu VNĐ/lượng',
+        primaryLabel: 'Bán ra',
+        secondaryLabel: 'Mua vào',
+        data: compared.map((p) => ({
+          label: p.symbol,
+          value: p.sellPrice,
+          secondaryValue: p.buyPrice,
+        })),
+      };
+    }
+  }
+
+  if (flags.asksForecast) {
+    if (ctx.prediction && ctx.prediction.forecastPoints.length >= 1) {
+      const actuals = ctx.prediction.historicalPoints.slice(-8);
+      const actualPart =
+        actuals.length > 0
+          ? actuals.map((pt, idx) => ({
+              label: formatShortDateLabel(pt.timestamp),
+              value: pt.sellPrice,
+              secondaryValue: idx === actuals.length - 1 ? pt.sellPrice : null,
+            }))
+          : [
+              {
+                label: 'Hôm nay',
+                value: ctx.prediction.currentPrice,
+                secondaryValue: ctx.prediction.currentPrice,
+              },
+            ];
+
+      const points = [
+        ...actualPart,
+        ...ctx.prediction.forecastPoints.map((pt) => ({
+          label: formatShortDateLabel(pt.timestamp),
+          value: null,
+          secondaryValue: pt.forecastPrice,
+        })),
+      ];
+      if (points.length >= 2) {
+        return {
+          type: 'prediction',
+          title: `Dự báo ${ctx.prediction.horizonDays} ngày — ${ctx.prediction.symbol}`,
+          unit: ctx.prediction.unit,
+          primaryLabel: 'Thực tế',
+          secondaryLabel: 'Dự báo AI',
+          data: points,
+        };
+      }
+    } else if (ctx.forecast && ctx.forecast.forecastPoints.length >= 1) {
+      const hist = ctx.forecast.historicalPoints.slice(-6);
+      const actualPart =
+        hist.length > 0
+          ? hist.map((pt, idx) => ({
+              label: formatShortDateLabel(pt.timestamp),
+              value: pt.sellPrice,
+              secondaryValue: idx === hist.length - 1 ? pt.sellPrice : null,
+            }))
+          : [
+              {
+                label: 'Hôm nay',
+                value: ctx.forecast.currentPrice,
+                secondaryValue: ctx.forecast.currentPrice,
+              },
+            ];
+
+      return {
+        type: 'prediction',
+        title: `Dự báo ${ctx.forecast.forecastDays} ngày — ${ctx.forecast.symbol}`,
+        unit: 'triệu VNĐ/lượng',
+        primaryLabel: 'Thực tế',
+        secondaryLabel: 'Dự báo AI',
+        data: [
+          ...actualPart,
+          ...ctx.forecast.forecastPoints.map((pt) => ({
+            label: formatShortDateLabel(pt.timestamp),
+            value: null,
+            secondaryValue: pt.forecastPrice,
+          })),
+        ],
+      };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Liệt kê rõ các nguồn dữ liệu thực tế đã được truy xuất để minh bạch cho người dùng
+ */
+export function buildDataSources(message: string, ctx: ChatMarketContext): string[] {
+  const flags = detectIntentFlags(message, ctx);
+  if (flags.isOutOfScope || flags.asksGreeting) {
+    return [];
+  }
+
+  const sources: string[] = [];
+
+  if (
+    ctx.prices.length > 0 &&
+    (flags.asksPrice || flags.asksSpread || flags.asksComparison || flags.asksOverview || flags.asksHistory30d)
+  ) {
+    const brands = Array.from(new Set(ctx.prices.map((p) => p.source))).join('/');
+    sources.push(`GoldPulse DB (${brands})`);
+  }
+
+  if (ctx.worldGold && (flags.asksWorld || flags.asksOverview)) {
+    sources.push(`Vàng TG (${ctx.worldGold.source})`);
+  }
+
+  if ((ctx.prediction || ctx.forecast) && (flags.asksForecast || flags.asksOverview)) {
+    sources.push(
+      ctx.prediction
+        ? `AI Prediction (${ctx.prediction.modelName})`
+        : "Định lượng (Holt's Linear + RSI)"
+    );
+  }
+
+  if (ctx.news.length > 0 && (flags.asksNews || flags.asksOverview)) {
+    const newsProviders = Array.from(new Set(ctx.news.map((n) => n.source)))
+      .slice(0, 3)
+      .join(', ');
+    sources.push(`Tin tức (${newsProviders})`);
+  }
+
+  if (flags.asksAlert) {
+    sources.push('Smart Alert GoldPulse');
+  }
+
+  if (sources.length === 0) {
+    sources.push('GoldPulse Market Database');
+  }
+
+  return sources;
 }
 
 /**
@@ -341,17 +646,20 @@ export function buildSuggestedQuestions(message: string, ctx: ChatMarketContext)
     return DEFAULT_SUGGESTED_QUESTIONS.slice(0, 3);
   }
 
+  if (!flags.asksComparison) {
+    suggestions.push('So sánh giá SJC và PNJ hôm nay');
+  }
+  if (!flags.asksHistory30d) {
+    suggestions.push('Phân tích biến động giá vàng trong 30 ngày qua');
+  }
   if (!flags.asksWorld) {
-    suggestions.push('Chênh lệch vàng SJC và thế giới hiện tại?');
+    suggestions.push('Tại sao giá vàng trong nước chênh lệch với thế giới?');
   }
   if (!flags.asksForecast) {
-    suggestions.push(`Phân tích RSI và dự báo 5 ngày cho ${ctx.targetSymbol}`);
+    suggestions.push(`Giá vàng ${ctx.targetSymbol} đang có xu hướng tăng hay giảm?`);
   }
   if (!flags.asksNews) {
     suggestions.push('Tóm tắt tin tức chính sách NHNN mới nhất');
-  }
-  if (!flags.asksPrice) {
-    suggestions.push('So sánh giá SJC, DOJI và PNJ hôm nay');
   }
   if (!flags.asksAlert) {
     suggestions.push(
@@ -383,7 +691,7 @@ export function generateLocalFallbackReply(
   if (flags.asksGreeting) {
     return (
       'Xin chào! Tôi là **Trợ lý AI GoldPulse**.\n\n' +
-      'Bạn có thể hỏi tôi về giá vàng **SJC, DOJI, PNJ**, chênh lệch vàng thế giới **XAU/USD**, biến động 7 ngày, dự báo **RSI/SMA**, tin tức chính sách **NHNN** hoặc **cảnh báo giá** của bạn.'
+      'Bạn có thể hỏi tôi về giá vàng **SJC, DOJI, PNJ**, so sánh giữa các thương hiệu, lý do chênh lệch vàng thế giới **XAU/USD**, biến động **30 ngày qua**, dự báo **AI Prediction**, tin tức chính sách **NHNN** hoặc **cảnh báo giá** của bạn.'
     );
   }
 
@@ -409,35 +717,39 @@ export function generateLocalFallbackReply(
   if (flags.asksAlert) {
     if (ctx.user) {
       if (ctx.userAlerts.length > 0) {
-        const lines = ctx.userAlerts.map(
-          (a) =>
-            `• **${a.symbol}**: Thông báo khi giá **${a.condition === 'ABOVE' ? 'vượt trên' : 'rơi xuống dưới'} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng**`
-        );
+        const lines = ctx.userAlerts.map((a) => {
+          const ruleDesc =
+            a.condition === 'PERCENT_UP'
+              ? `tăng ≥ ${a.percentThreshold ?? 0}%`
+              : a.condition === 'PERCENT_DOWN'
+                ? `giảm ≥ ${a.percentThreshold ?? 0}%`
+                : `${a.condition === 'ABOVE' ? 'vượt trên' : 'rơi xuống dưới'} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng`;
+          return `• **${a.symbol}**: Thông báo khi giá **${ruleDesc}**`;
+        });
         parts.push(`Các cảnh báo giá đang bật của bạn (${ctx.user.email}):\n${lines.join('\n')}`);
       } else {
         parts.push(
-          `Tài khoản **${ctx.user.email}** hiện chưa có cảnh báo giá nào đang kích hoạt. Bạn có thể bấm nút **"Cảnh báo giá"** trên thanh điều hướng để tạo quy tắc nhận thông báo qua Email.`
+          `Tài khoản **${ctx.user.email}** hiện chưa có cảnh báo giá nào đang kích hoạt. Bạn có thể mở trang **Cảnh báo thông minh (/alerts)** để tạo quy tắc nhận thông báo In-App và qua Email.`
         );
       }
     } else {
       parts.push(
-        'Để thiết lập **Cảnh báo giá vàng qua Email** (tự động gửi khi giá vượt ngưỡng hoặc giảm dưới mức mục tiêu), bạn hãy đăng nhập tài khoản GoldPulse và bấm nút **"Cảnh báo giá"** ở góc trên bên phải.'
+        'Để thiết lập **Cảnh báo giá vàng thông minh** (theo ngưỡng giá hoặc % tăng/giảm, gửi thông báo In-App & Email), bạn hãy đăng nhập tài khoản GoldPulse và mở trang **Cảnh báo** trên thanh điều hướng.'
       );
     }
   }
 
-  // 2. Giá vàng trong nước & Spread
-  if (flags.asksPrice || (flags.asksSpread && !flags.asksWorld)) {
+  // 2. Giá vàng trong nước, So sánh thương hiệu & Spread
+  if (flags.asksPrice || flags.asksComparison || (flags.asksSpread && !flags.asksWorld)) {
     if (ctx.prices.length > 0) {
       const normalized = normalizeVietnameseText(message);
-      const asksComparison =
-        normalized.includes('so sanh') ||
+      const isMultiBrandView =
+        flags.asksComparison ||
         normalized.includes('tat ca') ||
-        (normalized.includes('sjc') && (normalized.includes('doji') || normalized.includes('pnj'))) ||
-        (!normalized.includes('doji') && !normalized.includes('pnj') && !normalized.includes('nhan'));
+        (!normalized.includes('doji') && !normalized.includes('pnj') && !normalized.includes('btmc') && !normalized.includes('nhan'));
 
-      const selectedList = asksComparison
-        ? ctx.prices.slice(0, 5)
+      const selectedList = isMultiBrandView
+        ? selectComparisonPrices(message, ctx)
         : [targetItem].filter((x): x is NonNullable<typeof x> => Boolean(x));
 
       const lines = selectedList.map((p) => {
@@ -447,33 +759,97 @@ export function generateLocalFallbackReply(
             : `${p.deltaSell > 0 ? '+' : ''}${p.deltaSell.toFixed(2)} tr`;
         return `• **${p.name}** (${p.symbol}): Mua **${p.buyPrice.toFixed(2)}** — Bán **${p.sellPrice.toFixed(2)}** triệu VNĐ/lượng (Spread: ${p.spread.toFixed(2)} tr, biến động bán: ${deltaText})`;
       });
-      parts.push(`**Giá vàng trong nước mới nhất trên GoldPulse:**\n${lines.join('\n')}`);
+
+      let comparisonNote = '';
+      if (flags.asksComparison && selectedList.length >= 2) {
+        const first = selectedList[0];
+        const second = selectedList[1];
+        const diffSell = Math.round((first.sellPrice - second.sellPrice) * 100) / 100;
+        const diffSign = diffSell > 0 ? '+' : '';
+        comparisonNote = `\n→ Chênh lệch giá bán giữa **${first.symbol}** và **${second.symbol}**: **${diffSign}${diffSell.toFixed(2)} triệu VNĐ/lượng**.`;
+      }
+
+      parts.push(
+        `**${flags.asksComparison ? 'So sánh giá vàng theo thương hiệu' : 'Giá vàng trong nước mới nhất trên GoldPulse'}:**\n${lines.join('\n')}${comparisonNote}`
+      );
     } else {
       parts.push('Hiện hệ thống chưa có bản ghi giá vàng mới trong cơ sở dữ liệu.');
     }
   }
 
-  // 3. Vàng thế giới & chênh lệch nội - ngoại
+  // 2.5. Phân tích biến động lịch sử 30 ngày qua
+  if (flags.asksHistory30d) {
+    if (ctx.trend30d) {
+      const t30 = ctx.trend30d;
+      const sign = t30.changeVnd > 0 ? '+' : '';
+      const partialNote =
+        t30.pointsCount < 30
+          ? `\n• *Lưu ý dữ liệu*: DB hiện có **${t30.pointsCount} phiên thực tế** trong khung 30 ngày gần nhất (không tự nội suy dữ liệu giả).`
+          : '';
+      parts.push(
+        `**Phân tích biến động lịch sử 30 ngày (${t30.symbol} — ${t30.pointsCount} phiên):**\n` +
+          `• Giá bán đầu kỳ → hiện tại: **${t30.startSellPrice.toFixed(2)}** → **${t30.endSellPrice.toFixed(2)} triệu VNĐ/lượng** (**${sign}${t30.changeVnd.toFixed(2)} tr** | **${sign}${t30.changePercent.toFixed(2)}%**)\n` +
+          `• Biên độ dao động: Thấp nhất **${t30.lowSellPrice.toFixed(2)}** — Cao nhất **${t30.highSellPrice.toFixed(2)} triệu VNĐ/lượng**` +
+          partialNote
+      );
+    } else {
+      parts.push(
+        'Hiện cơ sở dữ liệu chưa đủ tối thiểu 2 phiên lịch sử trong 30 ngày qua để tính toán biến động.'
+      );
+    }
+  }
+
+  // 3. Vàng thế giới & chênh lệch nội - ngoại (bao gồm giải thích nguyên nhân)
   if (flags.asksWorld) {
     if (ctx.worldGold) {
       const wg = ctx.worldGold;
       const sign = wg.premiumVnd > 0 ? '+' : '';
       const modeNote = wg.isLive ? 'dữ liệu trực tuyến' : 'dữ liệu tham chiếu ngoại tuyến';
-      parts.push(
+      const baseWorldText =
         `**Quy đổi Vàng Thế giới & Chênh lệch SJC** (${modeNote}):\n` +
-          `• Giá **XAU/USD**: **${wg.xauUsdPrice.toFixed(2)} USD/oz** (tỷ giá USD/VND: ${wg.usdVndRate.toLocaleString('vi-VN')} đ)\n` +
-          `• Quy đổi tương đương: **${wg.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng**\n` +
-          `• Giá bán SJC 1L hiện tại: **${wg.sjcSellPrice.toFixed(2)} triệu VNĐ/lượng**\n` +
-          `• Chênh lệch nội – ngoại: **${sign}${wg.premiumVnd.toFixed(2)} triệu VNĐ/lượng (${sign}${wg.premiumPercent.toFixed(2)}%)**`
-      );
+        `• Giá **XAU/USD**: **${wg.xauUsdPrice.toFixed(2)} USD/oz** (tỷ giá USD/VND: ${wg.usdVndRate.toLocaleString('vi-VN')} đ)\n` +
+        `• Quy đổi tương đương: **${wg.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng** *(chưa gồm thuế, phí nhập khẩu & gia công)*\n` +
+        `• Giá bán SJC 1L hiện tại: **${wg.sjcSellPrice.toFixed(2)} triệu VNĐ/lượng**\n` +
+        `• Chênh lệch nội – ngoại: **${sign}${wg.premiumVnd.toFixed(2)} triệu VNĐ/lượng (${sign}${wg.premiumPercent.toFixed(2)}%)**`;
+
+      if (flags.asksWhyGap) {
+        parts.push(
+          `${baseWorldText}\n\n` +
+            `**Nguyên nhân chính tạo ra chênh lệch giá vàng trong nước và thế giới:**\n` +
+            `• **Chi phí & thuế chưa tính vào giá quy đổi**: Giá quy đổi từ XAU/USD chưa bao gồm thuế nhập khẩu, bảo hiểm, vận chuyển, chi phí chế tác và biên lợi nhuận kinh doanh.\n` +
+            `• **Cơ chế quản lý nguồn cung (Nghị định 24/2012/NĐ-CP)**: Nguồn cung vàng miếng SJC chịu sự điều tiết của Ngân hàng Nhà nước nên phản ứng mạnh khi nhu cầu tích trữ nội địa tăng cao.\n` +
+            `• **Tỷ giá USD/VND & tâm lý thị trường**: Biến động tỷ giá và chênh lệch cung – cầu vật chất trong nước khiến mức premium nới rộng hoặc thu hẹp theo từng giai đoạn.`
+        );
+      } else {
+        parts.push(baseWorldText);
+      }
     } else {
       parts.push('Hiện chưa lấy được dữ liệu quy đổi vàng thế giới XAU/USD.');
     }
   }
 
-  // 4. Dự báo định lượng & Chỉ báo kỹ thuật
+  // 4. Dự báo định lượng (Ưu tiên module AI Prediction, fallback về Forecasting Engine)
   if (flags.asksForecast) {
-    if (ctx.forecast) {
+    if (ctx.prediction) {
+      const pr = ctx.prediction;
+      const sign = pr.expectedChangePercent > 0 ? '+' : '';
+      const valText =
+        pr.validation.mae !== null
+          ? `MAE **${pr.validation.mae}** | RMSE **${pr.validation.rmse}** | MAPE **${pr.validation.mape}%** (${pr.validation.sampleSize} phiên Walk-Forward)`
+          : pr.validation.note;
+      const techLine = ctx.forecast
+        ? `\n• Chỉ báo kỹ thuật: **RSI(14) = ${ctx.forecast.indicators.rsi}** | **SMA-7 = ${ctx.forecast.indicators.sma7.toFixed(2)}** | **SMA-20 = ${ctx.forecast.indicators.sma20.toFixed(2)}**`
+        : '';
+
+      parts.push(
+        `**Dự báo AI Prediction ${pr.horizonDays} ngày (${pr.symbol} — ${pr.modelName}):**\n` +
+          `• Xu hướng: **${formatPredictionTrendLabel(pr.trend)}** | Hiện tại **${pr.currentPrice.toFixed(2)}** → Dự báo **${pr.predictedEndPrice.toFixed(2)} ${pr.unit}** (**${sign}${pr.expectedChangePercent.toFixed(2)}%**, độ bất định 95%: ±${pr.uncertaintyPercent.toFixed(2)}%)\n` +
+          `• Kiểm định mô hình: ${valText}` +
+          techLine +
+          `\n• Lý giải: ${pr.explanation.whySummary}` +
+          (pr.explanation.risks[0] ? `\n• Rủi ro cần lưu ý: ${pr.explanation.risks[0]}` : '')
+      );
+    } else if (ctx.forecast) {
       const fc = ctx.forecast;
       const lastPoint = fc.forecastPoints[fc.forecastPoints.length - 1];
       const deltaForecast = lastPoint
@@ -523,7 +899,11 @@ export function generateLocalFallbackReply(
           `• **Vàng thế giới quy đổi**: **${ctx.worldGold.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng** (chênh SJC ${sign}${ctx.worldGold.premiumVnd.toFixed(2)} tr)`
         );
       }
-      if (ctx.forecast) {
+      if (ctx.prediction) {
+        overviewLines.push(
+          `• **AI Prediction (${ctx.prediction.symbol}, ${ctx.prediction.horizonDays}N)**: **${formatPredictionTrendLabel(ctx.prediction.trend)}** (${ctx.prediction.predictedEndPrice.toFixed(2)} ${ctx.prediction.unit})`
+        );
+      } else if (ctx.forecast) {
         overviewLines.push(
           `• **Tín hiệu kỹ thuật (${ctx.forecast.symbol})**: RSI(14) = **${ctx.forecast.indicators.rsi}** · **${formatTrendSignalLabel(ctx.forecast.indicators.trendSignal)}**`
         );
@@ -687,6 +1067,8 @@ export async function generateChatReply(
 
   const metrics = buildHighlightMetrics(input.message, input.context);
   const citations = buildRelevantCitations(input.message, input.context);
+  const chart = buildChatChartData(input.message, input.context);
+  const dataSources = buildDataSources(input.message, input.context);
   const suggestedQuestions = buildSuggestedQuestions(input.message, input.context);
 
   // Chặn sớm các câu hỏi rõ ràng ngoài phạm vi dữ liệu GoldPulse hoặc thương hiệu không có trong DB:
@@ -703,6 +1085,7 @@ export async function generateChatReply(
       model: 'goldpulse-guard-v1',
       citations: [],
       metrics: [],
+      dataSources: [],
       suggestedQuestions,
       disclaimer: CHAT_DISCLAIMER,
       generatedAt: new Date().toISOString(),
@@ -753,6 +1136,9 @@ export async function generateChatReply(
     model: usedModel,
     citations,
     metrics,
+    chart,
+    dataSources,
+    dataUpdatedAt: input.context.updatedAt,
     suggestedQuestions,
     disclaimer: CHAT_DISCLAIMER,
     generatedAt: new Date().toISOString(),

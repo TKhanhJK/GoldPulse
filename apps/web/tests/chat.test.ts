@@ -514,10 +514,155 @@ describe('API Route POST /api/chat — Integration & Rate Limiting', () => {
       expect(typeof data.reply).toBe('string');
       expect(data.reply.length).toBeGreaterThan(20);
       expect(data.disclaimer).toBe(CHAT_DISCLAIMER);
+      expect(Array.isArray(data.dataSources)).toBe(true);
+      expect(data.dataSources.length).toBeGreaterThan(0);
+      expect(data.dataUpdatedAt).toBeTruthy();
     } finally {
       if (origKey !== undefined) {
         process.env.GEMINI_API_KEY = origKey;
       }
     }
+  });
+});
+
+describe('AI Financial Chatbox — Phase 4 Fintech Intelligence Upgrades', () => {
+  it('10. Phân tích biến động 30 ngày trả kèm số liệu trend30d và biểu đồ history_30d', async () => {
+    const ctx = createSampleMarketContext({
+      trend30d: {
+        symbol: 'SJC_1L',
+        pointsCount: 15,
+        startSellPrice: 86.0,
+        endSellPrice: 89.5,
+        highSellPrice: 90.1,
+        lowSellPrice: 85.8,
+        changeVnd: 3.5,
+        changePercent: 4.07,
+      },
+      history30dPoints: [
+        { timestamp: '2026-11-10T00:00:00.000Z', buyPrice: 84.0, sellPrice: 86.0 },
+        { timestamp: '2026-11-20T00:00:00.000Z', buyPrice: 86.2, sellPrice: 88.0 },
+        { timestamp: '2026-12-01T00:00:00.000Z', buyPrice: 87.5, sellPrice: 89.5 },
+      ],
+    });
+
+    const res = await generateChatReply(
+      { message: 'Phân tích biến động giá vàng trong 30 ngày qua', context: ctx },
+      { apiKey: '' }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.reply).toContain('+3.50 tr');
+    expect(res.reply).toContain('+4.07%');
+    expect(res.reply).toContain('15 phiên thực tế');
+    expect(res.chart?.type).toBe('history_30d');
+    expect(res.chart?.data).toHaveLength(3);
+    expect(res.dataSources?.length).toBeGreaterThan(0);
+    expect(res.dataUpdatedAt).toBe(ctx.updatedAt);
+  });
+
+  it('11. So sánh SJC và PNJ trả chênh lệch cụ thể và biểu đồ brand_comparison', async () => {
+    const ctx = createSampleMarketContext();
+    const res = await generateChatReply(
+      { message: 'So sánh giá SJC và PNJ', context: ctx },
+      { apiKey: '' }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.reply).toContain('SJC_1L');
+    expect(res.reply).toContain('PNJ_24K');
+    expect(res.reply).toContain('+2.60 triệu VNĐ/lượng');
+    expect(res.chart?.type).toBe('brand_comparison');
+    expect(res.chart?.data.map((d) => d.label)).toEqual(['SJC_1L', 'PNJ_24K']);
+  });
+
+  it('12. Giải thích nguyên nhân chênh lệch giá vàng trong nước và thế giới dựa trên số liệu thật', async () => {
+    const ctx = createSampleMarketContext();
+    const res = await generateChatReply(
+      { message: 'Tại sao giá vàng trong nước chênh lệch với thế giới?', context: ctx },
+      { apiKey: '' }
+    );
+
+    expect(res.success).toBe(true);
+    expect(res.reply).toContain('2700.00 USD/oz');
+    expect(res.reply).toContain('+6.82');
+    expect(res.reply).toContain('Nghị định 24');
+    expect(res.reply).toContain('thuế');
+    expect(res.dataSources?.some((s) => s.includes('Vàng TG'))).toBe(true);
+  });
+
+  it('13. Tích hợp module AI Prediction (MAE/RMSE/MAPE + chart prediction) và cảnh báo phần trăm', async () => {
+    const ctx = createSampleMarketContext({
+      prediction: {
+        success: true,
+        symbol: 'SJC_1L',
+        displayName: 'Vàng miếng SJC 1L - 10L',
+        unit: 'triệu VNĐ/lượng',
+        horizonDays: 7,
+        currentPrice: 89.5,
+        predictedEndPrice: 91.2,
+        expectedChange: 1.7,
+        expectedChangePercent: 1.9,
+        trend: 'UP',
+        uncertaintyPercent: 2.15,
+        confidenceLevel: 0.95,
+        modelName: "Damped Holt's Linear Trend",
+        isDemoData: false,
+        dataNotice: null,
+        indicators: {
+          rsi: 58.4,
+          sma7: 88.9,
+          sma20: 87.6,
+          trendSignal: 'NEUTRAL',
+          signalReason: 'Giá duy trì trên SMA-7 và SMA-20.',
+          volatility: 1.45,
+        },
+        validation: {
+          mae: 0.42,
+          rmse: 0.58,
+          mape: 0.49,
+          sampleSize: 22,
+          verified: true,
+          method: 'Walk-Forward 1-Step Expanding Window',
+          note: 'Đánh giá Walk-Forward trên 22 phiên.',
+        },
+        historicalPoints: [
+          { timestamp: '2026-11-30T00:00:00.000Z', buyPrice: 87.0, sellPrice: 89.0 },
+          { timestamp: '2026-12-01T00:00:00.000Z', buyPrice: 87.5, sellPrice: 89.5 },
+        ],
+        forecastPoints: [
+          { timestamp: '2026-12-02T00:00:00.000Z', forecastPrice: 89.9, lowerBound: 88.9, upperBound: 90.9, confidence: 0.95 },
+          { timestamp: '2026-12-08T00:00:00.000Z', forecastPrice: 91.2, lowerBound: 89.2, upperBound: 93.2, confidence: 0.95 },
+        ],
+        explanation: {
+          whySummary: 'Đà tăng ngắn hạn được hỗ trợ bởi SMA-7 nằm trên SMA-20 và lực cầu ổn định.',
+          drivers: ['Giá XAU/USD tăng tích cực'],
+          risks: ['Chênh lệch nội - ngoại còn cao dễ bị điều chỉnh ngắn hạn.'],
+          generatedBy: 'quantitative-engine',
+        },
+        updatedAt: '2026-12-01T06:00:00.000Z',
+      },
+      user: { id: 'u2', email: 'pro@goldpulse.vn', name: 'Pro', role: 'USER' },
+      userAlerts: [
+        { symbol: 'SJC_1L', targetPrice: 91.29, condition: 'PERCENT_UP', percentThreshold: 2.0 },
+      ],
+    });
+
+    const predRes = await generateChatReply(
+      { message: 'Giá vàng đang có xu hướng tăng hay giảm?', context: ctx },
+      { apiKey: '' }
+    );
+    expect(predRes.success).toBe(true);
+    expect(predRes.reply).toContain('91.20');
+    expect(predRes.reply).toContain('MAE **0.42**');
+    expect(predRes.reply).toContain('MAPE **0.49%**');
+    expect(predRes.chart?.type).toBe('prediction');
+    expect(predRes.chart?.data.length).toBeGreaterThanOrEqual(4);
+    expect(predRes.dataSources?.some((s) => s.includes('AI Prediction'))).toBe(true);
+
+    const alertRes = await generateChatReply(
+      { message: 'Xem các cảnh báo giá đang bật của tôi', context: ctx },
+      { apiKey: '' }
+    );
+    expect(alertRes.reply).toContain('tăng ≥ 2%');
   });
 });

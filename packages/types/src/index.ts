@@ -326,6 +326,21 @@ export interface ChatHighlightMetric {
   subtext?: string;
 }
 
+export interface ChatChartPoint {
+  label: string;
+  value: number | null;
+  secondaryValue?: number | null;
+}
+
+export interface ChatChartData {
+  type: 'history_30d' | 'brand_comparison' | 'prediction';
+  title: string;
+  unit: string;
+  primaryLabel: string;
+  secondaryLabel?: string;
+  data: ChatChartPoint[];
+}
+
 export interface ChatMessageItem {
   id: string;
   role: ChatRole;
@@ -335,6 +350,9 @@ export interface ChatMessageItem {
   model?: string;
   citations?: ChatCitation[];
   metrics?: ChatHighlightMetric[];
+  chart?: ChatChartData;
+  dataSources?: string[];
+  dataUpdatedAt?: string;
   suggestedQuestions?: string[];
 }
 
@@ -357,6 +375,9 @@ export interface ChatResponsePayload {
   model?: string;
   citations?: ChatCitation[];
   metrics?: ChatHighlightMetric[];
+  chart?: ChatChartData;
+  dataSources?: string[];
+  dataUpdatedAt?: string;
   suggestedQuestions?: string[];
   disclaimer?: string;
   generatedAt?: string;
