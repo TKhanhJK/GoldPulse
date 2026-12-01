@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getLatestPricesData } from '@/lib/api-services';
 import { fetchWorldGoldSnapshot } from '@/lib/world-gold-service';
+import { DEFAULT_FALLBACK_SJC_SELL } from '@/lib/market-constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export async function GET(request: NextRequest) {
     const preferFresh = request.nextUrl.searchParams.get('fresh') === '1';
     const latest = await getLatestPricesData();
     const sjc = latest.data.find((item) => item.symbol === 'SJC_1L') || latest.data[0];
-    const sjcSellPrice = sjc?.sellPrice ?? 89.5;
+    const sjcSellPrice = sjc?.sellPrice ?? DEFAULT_FALLBACK_SJC_SELL;
 
     const conversion = await fetchWorldGoldSnapshot(sjcSellPrice, { preferFresh });
     return NextResponse.json({

@@ -1,10 +1,12 @@
 import { WorldGoldConversion } from '@goldpulse/types';
+import {
+  DEFAULT_REFERENCE_USD_VND,
+  DEFAULT_REFERENCE_XAU_USD,
+} from './market-constants';
 
 // 1 lượng vàng Việt Nam = 37.5 gram; 1 troy ounce = 31.1034768 gram
 export const TROY_OZ_PER_TAEL = 37.5 / 31.1034768;
 
-const DEFAULT_REFERENCE_XAU_USD = 2700;
-const DEFAULT_REFERENCE_USD_VND = 25400;
 const CACHE_TTL_MS = 5 * 60 * 1000; // Cache 5 phút
 const MIN_FRESH_COOLDOWN_MS = 30 * 1000; // Giới hạn làm mới thủ công tối thiểu 30 giây/lần
 

@@ -4,6 +4,7 @@ import { SbvNewsAdapter } from '../src/adapters/sbv-news.adapter';
 import { CafefNewsAdapter } from '../src/adapters/cafef-news.adapter';
 import { NewsCrawlerService } from '../src/news-crawler.service';
 import { INewsAdapter, ScrapedNewsItem } from '../src/adapters/news-base';
+import { parseVietnameseDate } from '../src/utils/date-parser';
 import { prisma } from '@goldpulse/database';
 
 describe('News Crawler Engine & Deduplication Tests', () => {
@@ -125,11 +126,43 @@ describe('News Crawler Engine & Deduplication Tests', () => {
     });
 
     it('SBV và CafeF adapter phải throw khi request lỗi hoặc không bóc tách được bài viết', async () => {
-      vi.spyOn(axios, 'get').mockRejectedValueOnce(new Error('ETIMEDOUT SBV'));
-      await expect(new SbvNewsAdapter().fetchNews()).rejects.toThrow('ETIMEDOUT SBV');
+      vi.spyOn(axios, 'get').mockRejectedValue(new Error('ETIMEDOUT SBV'));
+      await expect(
+        new SbvNewsAdapter('https://sbv.gov.vn/test', { maxRetries: 0 }).fetchNews()
+      ).rejects.toThrow('ETIMEDOUT SBV');
 
-      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>Captcha page</body></html>' });
-      await expect(new CafefNewsAdapter().fetchNews()).rejects.toThrow('Báo Đầu Tư / CafeF');
+      vi.spyOn(axios, 'get').mockResolvedValue({ data: '<html><body>Captcha page</body></html>' });
+      await expect(
+        new CafefNewsAdapter('https://cafef.vn/test', { maxRetries: 0 }).fetchNews()
+      ).rejects.toThrow('Báo Đầu Tư / CafeF');
+    });
+
+    it('Bóc tách chính xác ngày xuất bản tiếng Việt (publishedAt) từ bài báo SBV và CafeF', () => {
+      expect(parseVietnameseDate('20/09/2026 08:30')?.toISOString()).toBe('2026-09-20T01:30:00.000Z');
+      expect(parseVietnameseDate('14:45 18/09/2026')?.toISOString()).toBe('2026-09-18T07:45:00.000Z');
+      expect(parseVietnameseDate('31/02/2026')).toBeNull();
+
+      const sbvHtml = `
+        <div class="news-item">
+          <a href="/tin-tuc/nghi-dinh-vang">Ngân hàng Nhà nước ban hành hướng dẫn mới về thị trường vàng</a>
+          <span class="date">20/09/2026 08:30</span>
+          <p class="desc">Nội dung hướng dẫn chi tiết.</p>
+        </div>
+      `;
+      const sbvItems = new SbvNewsAdapter().parseHtml(sbvHtml);
+      expect(sbvItems).toHaveLength(1);
+      expect(new Date(sbvItems[0].publishedAt).toISOString()).toBe('2026-09-20T01:30:00.000Z');
+
+      const cafefHtml = `
+        <article>
+          <a href="/gia-vang-sjc-bien-dong.chn">Giá vàng miếng SJC biến động mạnh sau phiên đấu thầu mới</a>
+          <time datetime="2026-09-19T09:15:00+07:00">19/09/2026</time>
+          <p class="sapo">Diễn biến thị trường sáng nay.</p>
+        </article>
+      `;
+      const cafefItems = new CafefNewsAdapter().parseHtml(cafefHtml);
+      expect(cafefItems).toHaveLength(1);
+      expect(new Date(cafefItems[0].publishedAt).toISOString()).toBe('2026-09-19T02:15:00.000Z');
     });
 
     it('P2 DB Unique Constraint: ngăn chặn bản ghi News trùng URL ở tầng cơ sở dữ liệu', async () => {

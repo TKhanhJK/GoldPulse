@@ -3,6 +3,10 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { WorldGoldConversion } from '@goldpulse/types';
 import { formatCurrencyVND } from '@/lib/formatters';
+import {
+  DEFAULT_REFERENCE_USD_VND,
+  DEFAULT_REFERENCE_XAU_USD,
+} from '@/lib/market-constants';
 import { Globe, Calculator, ArrowRightLeft, RotateCcw, Wifi, WifiOff } from 'lucide-react';
 
 const TROY_OZ_PER_TAEL = 37.5 / 31.1034768;
@@ -18,10 +22,10 @@ export function WorldGoldCard({ sjcSellPrice, liveSnapshot }: WorldGoldCardProps
   const [loading, setLoading] = useState(!liveSnapshot);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [customXau, setCustomXau] = useState<string>(
-    liveSnapshot ? String(liveSnapshot.xauUsdPrice) : '2700'
+    liveSnapshot ? String(liveSnapshot.xauUsdPrice) : String(DEFAULT_REFERENCE_XAU_USD)
   );
   const [customUsdVnd, setCustomUsdVnd] = useState<string>(
-    liveSnapshot ? String(liveSnapshot.usdVndRate) : '25400'
+    liveSnapshot ? String(liveSnapshot.usdVndRate) : String(DEFAULT_REFERENCE_USD_VND)
   );
   const userModifiedRef = useRef(false);
 
@@ -69,8 +73,8 @@ export function WorldGoldCard({ sjcSellPrice, liveSnapshot }: WorldGoldCardProps
   const computed = useMemo(() => {
     const xau = Number.parseFloat(customXau);
     const fx = Number.parseFloat(customUsdVnd);
-    const validXau = Number.isFinite(xau) && xau > 0 ? xau : snapshot?.xauUsdPrice ?? 2700;
-    const validFx = Number.isFinite(fx) && fx > 0 ? fx : snapshot?.usdVndRate ?? 25400;
+    const validXau = Number.isFinite(xau) && xau > 0 ? xau : snapshot?.xauUsdPrice ?? DEFAULT_REFERENCE_XAU_USD;
+    const validFx = Number.isFinite(fx) && fx > 0 ? fx : snapshot?.usdVndRate ?? DEFAULT_REFERENCE_USD_VND;
 
     const converted = Math.round(((validXau * TROY_OZ_PER_TAEL * validFx) / 1_000_000) * 100) / 100;
     const premiumVnd = Math.round((sjcSellPrice - converted) * 100) / 100;

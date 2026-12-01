@@ -1,13 +1,15 @@
-import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { IGoldPriceAdapter, ScrapedGoldPrice, normalizePrice } from './base';
+import { fetchWithRetry, FetchRetryOptions } from '../utils/http';
 
 export class PnjAdapter implements IGoldPriceAdapter {
   readonly source = 'PNJ';
   private url: string;
+  private retryOptions?: FetchRetryOptions;
 
-  constructor(url = 'https://giavang.pnj.com.vn') {
+  constructor(url = 'https://giavang.pnj.com.vn', retryOptions?: FetchRetryOptions) {
     this.url = url;
+    this.retryOptions = retryOptions;
   }
 
   public parseHtml(html: string): ScrapedGoldPrice[] {
@@ -37,7 +39,7 @@ export class PnjAdapter implements IGoldPriceAdapter {
           const buyPrice = normalizePrice(buyText);
           const sellPrice = normalizePrice(sellText);
 
-          if (buyPrice > 0 && sellPrice > 0 && !results.some(r => r.symbol === symbol)) {
+          if (buyPrice > 0 && sellPrice > 0 && !results.some((r) => r.symbol === symbol)) {
             results.push({
               symbol,
               name,
@@ -54,16 +56,13 @@ export class PnjAdapter implements IGoldPriceAdapter {
   }
 
   async fetchPrices(): Promise<ScrapedGoldPrice[]> {
-    const response = await axios.get(this.url, {
-      timeout: 5000,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
-      },
-    });
+    const html = await fetchWithRetry<string>(this.url, this.retryOptions);
 
-    const parsed = this.parseHtml(response.data);
+    const parsed = this.parseHtml(typeof html === 'string' ? html : '');
     if (parsed.length === 0) {
-      throw new Error(`[${this.source}] Không bóc tách được dữ liệu giá hợp lệ từ ${this.url} (cấu trúc HTML có thể đã thay đổi)`);
+      throw new Error(
+        `[${this.source}] Không bóc tách được dữ liệu giá hợp lệ từ ${this.url} (cấu trúc HTML có thể đã thay đổi)`
+      );
     }
 
     return parsed;

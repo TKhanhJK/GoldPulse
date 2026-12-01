@@ -16,6 +16,7 @@ describe('Crawler Engine & Adapter Pattern Tests', () => {
       expect(normalizePrice(88.5)).toBe(88.5);
       expect(normalizePrice(88500000)).toBe(88.5);
       expect(normalizePrice('8,850')).toBe(88.5); // 8850 nghìn/chỉ = 88.5 triệu/lượng
+      expect(normalizePrice('87.500')).toBe(87.5); // 87500 nghìn/lượng (SJC XML) = 87.5 triệu/lượng
       expect(normalizePrice('')).toBe(0);
       expect(normalizePrice('invalid')).toBe(0);
     });
@@ -198,14 +199,58 @@ describe('Crawler Engine & Adapter Pattern Tests', () => {
     });
 
     it('các adapter giá vàng phải throw lỗi khi mạng lỗi hoặc HTML rỗng thay vì trả giá giả cứng', async () => {
-      vi.spyOn(axios, 'get').mockRejectedValueOnce(new Error('Network ECONNREFUSED'));
-      await expect(new SjcAdapter().fetchPrices()).rejects.toThrow('Network ECONNREFUSED');
+      vi.spyOn(axios, 'get').mockRejectedValue(new Error('Network ECONNREFUSED'));
+      await expect(
+        new SjcAdapter('https://sjc.com.vn/giavang/nhan', { maxRetries: 0 }).fetchPrices()
+      ).rejects.toThrow('Network ECONNREFUSED');
 
-      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>No table</body></html>' });
-      await expect(new DojiAdapter().fetchPrices()).rejects.toThrow('[DOJI]');
+      vi.spyOn(axios, 'get').mockResolvedValue({ data: '<html><body>No table</body></html>' });
+      await expect(new DojiAdapter('https://giavang.doji.vn', { maxRetries: 0 }).fetchPrices()).rejects.toThrow('[DOJI]');
 
-      vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: '<html><body>Empty</body></html>' });
-      await expect(new PnjAdapter().fetchPrices()).rejects.toThrow('[PNJ]');
+      vi.spyOn(axios, 'get').mockResolvedValue({ data: '<html><body>Empty</body></html>' });
+      await expect(new PnjAdapter('https://giavang.pnj.com.vn', { maxRetries: 0 }).fetchPrices()).rejects.toThrow('[PNJ]');
+    });
+
+    it('SjcAdapter hỗ trợ bóc tách XML/JSON chính thức và tự fallback sang nguồn dự phòng kèm retry', async () => {
+      const adapter = new SjcAdapter(
+        ['https://sjc.com.vn/xml/tygiavang.xml', 'https://sjc.com.vn/giavang/nhan'],
+        { maxRetries: 1, retryDelayMs: 0 }
+      );
+
+      // 1. Kiểm thử parseXml
+      const sampleXml = `<?xml version="1.0" encoding="utf-8"?>
+        <root>
+          <ratelist>
+            <city name="Hồ Chí Minh">
+              <item buy="87.500" sell="89.500" type="Vàng SJC 1L, 10L, 1KG" />
+              <item buy="86.800" sell="88.200" type="Vàng nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ" />
+            </city>
+          </ratelist>
+        </root>`;
+      const xmlItems = adapter.parseXml(sampleXml);
+      expect(xmlItems).toHaveLength(2);
+      expect(xmlItems[0]).toMatchObject({ symbol: 'SJC_1L', buyPrice: 87.5, sellPrice: 89.5 });
+      expect(xmlItems[1]).toMatchObject({ symbol: 'SJC_NHAN', buyPrice: 86.8, sellPrice: 88.2 });
+
+      // 2. Kiểm thử parseJson
+      const jsonItems = adapter.parseJson({
+        data: [
+          { TypeName: 'Vàng SJC 1L - 10L', BuyValue: 88000000, SellValue: 90000000 },
+        ],
+      });
+      expect(jsonItems).toHaveLength(1);
+      expect(jsonItems[0]).toMatchObject({ symbol: 'SJC_1L', buyPrice: 88, sellPrice: 90 });
+
+      // 3. Kiểm thử retry thành công ở lần thử thứ 2 của URL đầu tiên
+      const getSpy = vi
+        .spyOn(axios, 'get')
+        .mockRejectedValueOnce(new Error('ETIMEDOUT transient'))
+        .mockResolvedValueOnce({ data: sampleXml });
+
+      const fetched = await adapter.fetchPrices();
+      expect(getSpy).toHaveBeenCalledTimes(2);
+      expect(fetched).toHaveLength(2);
+      expect(fetched[0].symbol).toBe('SJC_1L');
     });
   });
 });

@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { PriceHistoryPoint } from '@goldpulse/types';
 import { Calendar, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { GOLD_SYMBOL_OPTIONS } from '@/lib/market-constants';
 
 interface PriceChartProps {
   initialSymbol?: string;
@@ -31,15 +32,7 @@ interface CustomPriceTooltipProps {
   label?: string;
 }
 
-const AVAILABLE_SYMBOLS = [
-  { symbol: 'SJC_1L', label: 'Vàng miếng SJC 1L - 10L' },
-  { symbol: 'SJC_NHAN', label: 'Vàng nhẫn SJC 99,99%' },
-  { symbol: 'DOJI_HN', label: 'DOJI Hà Nội' },
-  { symbol: 'DOJI_HCM', label: 'DOJI TP.HCM' },
-  { symbol: 'DOJI_NHAN', label: 'Nhẫn Tròn 9999 Hưng Thịnh Vượng' },
-  { symbol: 'PNJ_24K', label: 'Vàng PNJ 24K' },
-  { symbol: 'PNJ_TRANGSUC', label: 'Vàng nữ trang 999.9 PNJ' },
-];
+const AVAILABLE_SYMBOLS = GOLD_SYMBOL_OPTIONS;
 
 export function PriceChart({
   initialSymbol = 'SJC_1L',

@@ -6,6 +6,7 @@ import {
 } from '@goldpulse/types';
 import { getLatestPricesData } from './api-services';
 import { fetchWorldGoldSnapshot, JsonFetcher } from './world-gold-service';
+import { DEFAULT_FALLBACK_SJC_SELL } from './market-constants';
 
 type MarketUpdateListener = (snapshot: RealtimeMarketSnapshot) => void;
 
@@ -79,7 +80,7 @@ export async function getRealtimeMarketSnapshot(options?: {
 }): Promise<RealtimeMarketSnapshot> {
   const latest = await getLatestPricesData();
   const sjc = latest.data.find((item) => item.symbol === 'SJC_1L') || latest.data[0];
-  const sjcSellPrice = sjc?.sellPrice ?? 89.5;
+  const sjcSellPrice = sjc?.sellPrice ?? DEFAULT_FALLBACK_SJC_SELL;
 
   let worldGold: WorldGoldConversion | null = null;
   try {

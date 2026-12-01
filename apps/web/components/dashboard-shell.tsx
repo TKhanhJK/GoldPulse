@@ -10,6 +10,7 @@ import { WorldGoldCard } from './world-gold-card';
 import { PriceTable } from './price-table';
 import { NewsHub } from './news-hub';
 import { formatDateVN } from '@/lib/formatters';
+import { DEFAULT_FALLBACK_SJC_SELL } from '@/lib/market-constants';
 import { useRealtimeMarket } from '@/lib/use-realtime-market';
 import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield, Pause, Play, Radio } from 'lucide-react';
 
@@ -328,7 +329,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         {/* 3.5. So sánh Vàng Thế giới (XAU/USD) vs SJC trong nước */}
         <section id="world-gold">
           <WorldGoldCard
-            sjcSellPrice={(livePrices.find((p) => p.symbol === 'SJC_1L') || livePrices[0])?.sellPrice ?? 89.5}
+            sjcSellPrice={(livePrices.find((p) => p.symbol === 'SJC_1L') || livePrices[0])?.sellPrice ?? DEFAULT_FALLBACK_SJC_SELL}
             liveSnapshot={worldGold}
           />
         </section>

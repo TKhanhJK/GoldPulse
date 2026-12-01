@@ -2,24 +2,34 @@ import type { ScrapedGoldPrice, IGoldPriceAdapter } from '@goldpulse/types';
 
 export type { ScrapedGoldPrice, IGoldPriceAdapter };
 
+function convertNumericToMillionPerTael(value: number): number {
+  if (value >= 1_000_000) {
+    // Đơn vị đồng/lượng (VD: 88.500.000 -> 88.5)
+    return Math.round((value / 1_000_000) * 100) / 100;
+  }
+  if (value >= 30_000) {
+    // Đơn vị nghìn đồng/lượng (chuẩn XML SJC: 87.500 -> 87.5)
+    return Math.round((value / 1_000) * 100) / 100;
+  }
+  if (value > 1_000) {
+    // Đơn vị nghìn đồng/chỉ (1 lượng = 10 chỉ, VD: 8.850 -> 88.5)
+    return Math.round(((value * 10) / 1_000) * 100) / 100;
+  }
+  return Math.round(value * 100) / 100;
+}
+
 /**
  * Hàm chuẩn hóa chuỗi giá số liệu tiếng Việt sang số thực (triệu VNĐ/lượng)
  * Ví dụ:
- *  "88,500,000" -> 88.5
- *  "88.500.000" -> 88.5
- *  "88.5" -> 88.5
- *  "8,850" (nghìn/chỉ) -> 88.5
+ *  "88,500,000" (đồng/lượng) -> 88.5
+ *  "88.500.000" (đồng/lượng) -> 88.5
+ *  "87.500"     (nghìn/lượng - XML SJC) -> 87.5
+ *  "8,850"      (nghìn/chỉ)  -> 88.5
+ *  "88.5"       (triệu/lượng) -> 88.5
  */
 export function normalizePrice(raw: string | number): number {
   if (typeof raw === 'number') {
-    if (raw > 1000000) {
-      return Math.round((raw / 1000000) * 100) / 100;
-    }
-    if (raw > 1000) {
-      // Đơn vị nghìn đồng/chỉ (1 lượng = 10 chỉ)
-      return Math.round(((raw * 10) / 1000) * 100) / 100;
-    }
-    return Math.round(raw * 100) / 100;
+    return convertNumericToMillionPerTael(raw);
   }
 
   if (!raw) return 0;
@@ -57,11 +67,5 @@ export function normalizePrice(raw: string | number): number {
 
   if (isNaN(numericValue)) return 0;
 
-  if (numericValue > 1000000) {
-    return Math.round((numericValue / 1000000) * 100) / 100;
-  }
-  if (numericValue > 1000) {
-    return Math.round(((numericValue * 10) / 1000) * 100) / 100;
-  }
-  return Math.round(numericValue * 100) / 100;
+  return convertNumericToMillionPerTael(numericValue);
 }
