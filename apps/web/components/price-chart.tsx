@@ -12,7 +12,7 @@ import {
   Legend,
 } from 'recharts';
 import { PriceHistoryPoint } from '@goldpulse/types';
-import { Calendar, Loader2 } from 'lucide-react';
+import { Calendar, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 
 interface PriceChartProps {
   initialSymbol?: string;
@@ -49,19 +49,28 @@ export function PriceChart({
   const [range, setRange] = useState<'7d' | '30d'>(initialRange);
   const [data, setData] = useState<PriceHistoryPoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
     async function fetchHistory() {
       setLoading(true);
+      setError(null);
       try {
         const res = await fetch(`/api/prices/history?symbol=${symbol}&range=${range}`);
         const json = await res.json();
-        if (isMounted && json.success && json.data) {
+        if (!isMounted) return;
+        if (res.ok && json.success && json.data) {
           setData(json.data);
+        } else {
+          setError(json.error || 'Không thể tải dữ liệu biểu đồ lịch sử');
         }
       } catch (err) {
         console.error('Lỗi khi tải lịch sử giá:', err);
+        if (isMounted) {
+          setError('Không thể kết nối máy chủ để tải biểu đồ giá');
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -71,7 +80,7 @@ export function PriceChart({
     return () => {
       isMounted = false;
     };
-  }, [symbol, range]);
+  }, [symbol, range, reloadKey]);
 
   // Format hiển thị ngày trên trục X
   const formatXAxis = (tickItem: string) => {
@@ -120,6 +129,7 @@ export function PriceChart({
         <div className="flex flex-wrap items-center gap-3">
           {/* Symbol Selector */}
           <select
+            aria-label="Chọn loại vàng hiển thị biểu đồ"
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
             className="bg-white border border-slate-200 text-slate-800 text-xs font-medium rounded-xl px-3 py-1.5 focus:outline-none focus:border-amber-500 shadow-2xs transition-colors"
@@ -166,7 +176,20 @@ export function PriceChart({
           </div>
         )}
 
-        {data.length === 0 && !loading ? (
+        {error && !loading ? (
+          <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 text-xs gap-3">
+            <AlertCircle className="w-7 h-7 text-rose-500" />
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Thử tải lại</span>
+            </button>
+          </div>
+        ) : data.length === 0 && !loading ? (
           <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs">
             <Calendar className="w-8 h-8 mb-2 opacity-50" />
             Chưa có đủ điểm dữ liệu lịch sử cho loại vàng này

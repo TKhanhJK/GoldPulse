@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { GoldPriceItem, PriceChangeDirection } from '@goldpulse/types';
 import { formatCurrencyVND, formatDelta, formatDateVN } from '@/lib/formatters';
-import { TrendingUp, TrendingDown, Minus, Clock, ShieldCheck, Bell } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Clock, ShieldCheck, Bell, Search, ArrowUpDown } from 'lucide-react';
+
+type PriceSortKey = 'default' | 'sell_asc' | 'sell_desc' | 'spread_asc' | 'delta_desc';
 
 interface PriceTableProps {
   prices: GoldPriceItem[];
@@ -13,12 +15,46 @@ interface PriceTableProps {
 
 export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTableProps) {
   const [selectedSource, setSelectedSource] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortBy, setSortBy] = useState<PriceSortKey>('default');
 
   const sources = ['ALL', 'SJC', 'DOJI', 'PNJ'];
 
-  const filteredPrices = selectedSource === 'ALL'
-    ? prices
-    : prices.filter((p) => p.source.toUpperCase() === selectedSource);
+  const filteredPrices = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+
+    const filtered = prices.filter((p) => {
+      if (selectedSource !== 'ALL' && p.source.toUpperCase() !== selectedSource) {
+        return false;
+      }
+      if (
+        normalizedQuery &&
+        !p.name.toLowerCase().includes(normalizedQuery) &&
+        !p.symbol.toLowerCase().includes(normalizedQuery) &&
+        !p.source.toLowerCase().includes(normalizedQuery)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (sortBy === 'default') return filtered;
+
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case 'sell_asc':
+          return a.sellPrice - b.sellPrice;
+        case 'sell_desc':
+          return b.sellPrice - a.sellPrice;
+        case 'spread_asc':
+          return a.spread - b.spread;
+        case 'delta_desc':
+          return b.deltaSell - a.deltaSell;
+        default:
+          return 0;
+      }
+    });
+  }, [prices, selectedSource, searchQuery, sortBy]);
 
   return (
     <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs mb-8">
@@ -34,21 +70,52 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
           </p>
         </div>
 
-        {/* Source Filter Tabs */}
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs">
-          {sources.map((src) => (
-            <button
-              key={src}
-              onClick={() => setSelectedSource(src)}
-              className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
-                selectedSource === src
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+        {/* Source Filter Tabs + Search & Sort */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm loại vàng..."
+              aria-label="Tìm kiếm theo tên loại vàng hoặc thương hiệu"
+              className="pl-8 pr-3 py-1.5 w-44 sm:w-48 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 transition-colors"
+            />
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <select
+              aria-label="Sắp xếp bảng giá vàng"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as PriceSortKey)}
+              className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none"
             >
-              {src === 'ALL' ? 'Tất cả nguồn' : src}
-            </button>
-          ))}
+              <option value="default">Mặc định</option>
+              <option value="sell_asc">Giá bán: Thấp → Cao</option>
+              <option value="sell_desc">Giá bán: Cao → Thấp</option>
+              <option value="spread_asc">Chênh lệch (Spread) thấp nhất</option>
+              <option value="delta_desc">Tăng mạnh nhất</option>
+            </select>
+          </div>
+
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs">
+            {sources.map((src) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => setSelectedSource(src)}
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                  selectedSource === src
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {src === 'ALL' ? 'Tất cả nguồn' : src}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -21,6 +21,8 @@ import {
   Loader2,
   Sliders,
   CheckCircle2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 interface ForecastChartDatum {
@@ -50,19 +52,28 @@ export function AiForecastPanel() {
   const [days, setDays] = useState(5);
   const [forecastData, setForecastData] = useState<PriceForecastResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
     async function loadForecast() {
       setLoading(true);
+      setError(null);
       try {
         const res = await fetch(`/api/forecast?symbol=${symbol}&days=${days}`);
         const json = await res.json();
-        if (isMounted && json.success) {
+        if (!isMounted) return;
+        if (res.ok && json.success) {
           setForecastData(json);
+        } else {
+          setError(json.error || 'Không thể tải dữ liệu dự báo định lượng');
         }
       } catch (err) {
         console.error('Lỗi khi tải dự báo AI:', err);
+        if (isMounted) {
+          setError('Không thể kết nối máy chủ để tính toán dự báo AI');
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -72,7 +83,7 @@ export function AiForecastPanel() {
     return () => {
       isMounted = false;
     };
-  }, [symbol, days]);
+  }, [symbol, days, reloadKey]);
 
   // Chuẩn bị dữ liệu hiển thị nối liền giữa quá khứ và tương lai
   const chartData = React.useMemo(() => {
@@ -200,6 +211,7 @@ export function AiForecastPanel() {
         {/* Controls */}
         <div className="flex flex-wrap items-center gap-3">
           <select
+            aria-label="Chọn loại vàng dự báo AI"
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
             className="bg-white border border-slate-200 text-slate-800 text-xs font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-purple-500 shadow-2xs"
@@ -326,6 +338,20 @@ export function AiForecastPanel() {
           </div>
         )}
 
+        {error && !loading ? (
+          <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 text-xs gap-3">
+            <AlertCircle className="w-7 h-7 text-rose-500" />
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-semibold transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Thử tính lại</span>
+            </button>
+          </div>
+        ) : (
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
@@ -376,6 +402,7 @@ export function AiForecastPanel() {
             />
           </LineChart>
         </ResponsiveContainer>
+        )}
       </div>
 
       <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">

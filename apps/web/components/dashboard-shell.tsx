@@ -2,19 +2,58 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { GoldPriceItem, NewsPaginationResponse, RealtimeConnectionMode, UserSession } from '@goldpulse/types';
 import { MarketTicker } from './market-ticker';
 import { StatCards } from './stat-cards';
 import { WorldGoldCard } from './world-gold-card';
-import { PriceChart } from './price-chart';
-import { AiForecastPanel } from './ai-forecast-panel';
 import { PriceTable } from './price-table';
 import { NewsHub } from './news-hub';
-import { AuthModal } from './auth-modal';
-import { PriceAlertModal } from './price-alert-modal';
 import { formatDateVN } from '@/lib/formatters';
 import { useRealtimeMarket } from '@/lib/use-realtime-market';
 import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield, Pause, Play, Radio } from 'lucide-react';
+
+const PriceChart = dynamic(
+  () => import('./price-chart').then((mod) => mod.PriceChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs mb-8 animate-pulse">
+        <div className="h-6 w-56 rounded bg-slate-200 mb-2" />
+        <div className="h-3 w-72 rounded bg-slate-100 mb-6" />
+        <div className="h-80 w-full rounded-xl bg-slate-100/80" />
+      </div>
+    ),
+  }
+);
+
+const AiForecastPanel = dynamic(
+  () => import('./ai-forecast-panel').then((mod) => mod.AiForecastPanel),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs mb-8 animate-pulse">
+        <div className="h-6 w-64 rounded bg-slate-200 mb-4" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div className="h-28 rounded-xl bg-slate-100" />
+          <div className="h-28 rounded-xl bg-slate-100" />
+          <div className="h-28 rounded-xl bg-slate-100" />
+        </div>
+        <div className="h-80 w-full rounded-xl bg-slate-100/80" />
+      </div>
+    ),
+  }
+);
+
+const AuthModal = dynamic(
+  () => import('./auth-modal').then((mod) => mod.AuthModal),
+  { ssr: false }
+);
+
+const PriceAlertModal = dynamic(
+  () => import('./price-alert-modal').then((mod) => mod.PriceAlertModal),
+  { ssr: false }
+);
 
 interface DashboardShellProps {
   prices: GoldPriceItem[];
@@ -205,7 +244,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
       </header>
 
       {/* Main Page Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1">
+      <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1">
         {/* Hero Section */}
         <section className="mb-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
@@ -314,22 +353,26 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
         </section>
       </main>
 
-      {/* Modals */}
-      <AuthModal
-        isOpen={authModalOpen}
-        initialMode={authMode}
-        onClose={() => setAuthModalOpen(false)}
-        onSuccess={(newUser) => setUser(newUser)}
-      />
+      {/* Modals (Chỉ tải & gắn vào DOM khi người dùng mở để giảm bundle khởi đầu) */}
+      {authModalOpen && (
+        <AuthModal
+          isOpen={authModalOpen}
+          initialMode={authMode}
+          onClose={() => setAuthModalOpen(false)}
+          onSuccess={(newUser) => setUser(newUser)}
+        />
+      )}
 
-      <PriceAlertModal
-        isOpen={alertModalOpen}
-        onClose={() => setAlertModalOpen(false)}
-        user={user}
-        onRequestLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
-        latestPrices={livePrices}
-        defaultSymbol={selectedAlertSymbol}
-      />
+      {alertModalOpen && (
+        <PriceAlertModal
+          isOpen={alertModalOpen}
+          onClose={() => setAlertModalOpen(false)}
+          user={user}
+          onRequestLogin={() => { setAuthMode('login'); setAuthModalOpen(true); }}
+          latestPrices={livePrices}
+          defaultSymbol={selectedAlertSymbol}
+        />
+      )}
     </div>
   );
 }

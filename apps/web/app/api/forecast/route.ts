@@ -30,7 +30,11 @@ export async function GET(request: NextRequest) {
     }
 
     const forecastResponse = await getForecastData(symbol, daysParsed.value);
-    return NextResponse.json(forecastResponse);
+    return NextResponse.json(forecastResponse, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
+      },
+    });
   } catch (error) {
     console.error('Lỗi khi tính toán dự báo giá vàng:', error);
     return NextResponse.json(

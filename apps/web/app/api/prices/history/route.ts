@@ -1,17 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPriceHistoryData } from '@/lib/api-services';
+import { isValidGoldSymbol } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const symbol = searchParams.get('symbol');
+    const symbol = searchParams.get('symbol')?.trim();
     const range = (searchParams.get('range') || '7d') as '7d' | '30d';
 
     if (!symbol) {
       return NextResponse.json(
         { success: false, error: 'Thiếu tham số bắt buộc "symbol"' },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidGoldSymbol(symbol)) {
+      return NextResponse.json(
+        { success: false, error: 'Tham số "symbol" không hợp lệ' },
         { status: 400 }
       );
     }
@@ -24,7 +32,11 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await getPriceHistoryData(symbol, range);
-    return NextResponse.json(data);
+    return NextResponse.json(data, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+      },
+    });
   } catch (error) {
     console.error('Lỗi khi truy vấn lịch sử giá vàng:', error);
     return NextResponse.json(
