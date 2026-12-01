@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ChatHistoryTurn,
   ChatMessageItem,
+  ChatModelTier,
   ChatProviderMode,
   ChatResponsePayload,
 } from '@goldpulse/types';
@@ -18,6 +19,8 @@ import {
   Loader2,
   AlertCircle,
   MessageSquare,
+  Zap,
+  Brain,
 } from 'lucide-react';
 import { CHAT_MAX_MESSAGE_LENGTH } from '@/lib/validators';
 
@@ -109,6 +112,8 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
   const [isSending, setIsSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<ChatProviderMode | null>(null);
+  const [activeModel, setActiveModel] = useState<string | null>(null);
+  const [modelTier, setModelTier] = useState<ChatModelTier>('deep');
   const [hydrated, setHydrated] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -185,6 +190,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
             message: trimmed,
             history: historyPayload,
             selectedSymbol: defaultSymbol,
+            modelTier,
           }),
         });
 
@@ -198,6 +204,9 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
         if (data.mode) {
           setActiveMode(data.mode);
         }
+        if (data.model) {
+          setActiveModel(data.model);
+        }
 
         const assistantMsg: ChatMessageItem = {
           id: createMessageId(),
@@ -205,6 +214,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
           content: data.reply,
           createdAt: data.generatedAt || new Date().toISOString(),
           mode: data.mode,
+          model: data.model,
           citations: data.citations,
           metrics: data.metrics,
           suggestedQuestions: data.suggestedQuestions,
@@ -217,7 +227,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
         setIsSending(false);
       }
     },
-    [defaultSymbol, isSending, messages]
+    [defaultSymbol, isSending, messages, modelTier]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -256,59 +266,102 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
           className="mb-3 w-[calc(100vw-2rem)] sm:w-[410px] h-[560px] max-h-[80vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm shrink-0">
-                <Bot className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="text-sm font-bold tracking-tight truncate">
-                    Trợ lý AI GoldPulse
-                  </h2>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0">
-                    <Sparkles className="w-2.5 h-2.5" />
-                    {activeMode === 'gemini' ? 'Gemini AI' : 'Dữ liệu thực'}
-                  </span>
+          <div className="bg-slate-900 text-white px-4 pt-3.5 pb-2.5 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm shrink-0">
+                  <Bot className="w-5 h-5" />
                 </div>
-                <p className="text-[11px] text-slate-300 truncate">
-                  Hỏi đáp giá SJC/DOJI/PNJ, dự báo & tin NHNN
-                </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-sm font-bold tracking-tight truncate">
+                      Trợ lý AI GoldPulse
+                    </h2>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0 max-w-[130px] truncate">
+                      <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                      <span className="truncate">
+                        {activeMode === 'gemini' && activeModel ? activeModel : 'Dữ liệu thực'}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 truncate">
+                    Hỏi đáp giá SJC/DOJI/PNJ, dự báo & tin NHNN
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {onOpenAlert && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAlert(defaultSymbol)}
+                    className="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800 transition-colors"
+                    title="Mở thiết lập Cảnh báo giá"
+                    aria-label="Mở thiết lập Cảnh báo giá"
+                  >
+                    <Bell className="w-4 h-4" />
+                  </button>
+                )}
+                {messages.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearHistory}
+                    className="p-1.5 rounded-lg text-slate-300 hover:text-red-300 hover:bg-slate-800 transition-colors"
+                    title="Xóa lịch sử trò chuyện phiên này"
+                    aria-label="Xóa lịch sử trò chuyện"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+                  title="Đóng trợ lý (Esc)"
+                  aria-label="Đóng trợ lý AI"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 shrink-0">
-              {onOpenAlert && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAlert(defaultSymbol)}
-                  className="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800 transition-colors"
-                  title="Mở thiết lập Cảnh báo giá"
-                  aria-label="Mở thiết lập Cảnh báo giá"
-                >
-                  <Bell className="w-4 h-4" />
-                </button>
-              )}
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearHistory}
-                  className="p-1.5 rounded-lg text-slate-300 hover:text-red-300 hover:bg-slate-800 transition-colors"
-                  title="Xóa lịch sử trò chuyện phiên này"
-                  aria-label="Xóa lịch sử trò chuyện"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
-                title="Đóng trợ lý (Esc)"
-                aria-label="Đóng trợ lý AI"
+            {/* Thanh chuyển đổi chế độ Model AI */}
+            <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+              <span className="text-[10px] font-medium text-slate-400">Chế độ AI:</span>
+              <div
+                role="group"
+                aria-label="Chọn chế độ model AI"
+                className="inline-flex rounded-lg bg-slate-800/90 p-0.5 border border-slate-700/80"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setModelTier('deep')}
+                  disabled={isSending}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all ${
+                    modelTier === 'deep'
+                      ? 'bg-amber-500 text-slate-950 shadow-2xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                  title="Ưu tiên Gemini 4 Carbon — phân tích chuyên sâu mạnh nhất"
+                >
+                  <Brain className="w-3 h-3" />
+                  <span>Chuyên sâu</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModelTier('balanced')}
+                  disabled={isSending}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all ${
+                    modelTier === 'balanced'
+                      ? 'bg-amber-500 text-slate-950 shadow-2xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                  title="Ưu tiên Gemini 4 Neon — phản hồi nhanh, cân bằng"
+                >
+                  <Zap className="w-3 h-3" />
+                  <span>Cân bằng</span>
+                </button>
+              </div>
             </div>
           </div>
 

@@ -10,10 +10,12 @@ import {
   serializeMarketContextForPrompt,
 } from '../lib/chat-context';
 import {
+  BALANCED_GEMINI_MODEL,
   CHAT_DISCLAIMER,
   DEFAULT_GEMINI_MODEL,
   generateChatReply,
   generateLocalFallbackReply,
+  resolveGeminiModelChain,
 } from '../lib/chat-service';
 import { clearRateLimitStore } from '../lib/rate-limit';
 
@@ -139,11 +141,18 @@ describe('AI Financial Chatbox — Validators & Context Helpers', () => {
     }
   });
 
-  it('2. validateChatRequest từ chối câu hỏi rỗng, quá dài hoặc symbol sai định dạng', () => {
+  it('2. validateChatRequest từ chối câu hỏi rỗng, quá dài, symbol hoặc modelTier sai định dạng', () => {
     expect(validateChatRequest({ message: '   ' }).ok).toBe(false);
     expect(validateChatRequest({ message: 'a'.repeat(CHAT_MAX_MESSAGE_LENGTH + 1) }).ok).toBe(false);
     expect(validateChatRequest({ message: 'Giá vàng?', selectedSymbol: 'bad-symbol!' }).ok).toBe(false);
+    expect(validateChatRequest({ message: 'Giá vàng?', modelTier: 'ultra-invalid' }).ok).toBe(false);
     expect(validateChatRequest(null).ok).toBe(false);
+
+    const balancedValid = validateChatRequest({ message: 'Giá vàng?', modelTier: 'balanced' });
+    expect(balancedValid.ok).toBe(true);
+    if (balancedValid.ok) {
+      expect(balancedValid.value.modelTier).toBe('balanced');
+    }
   });
 
   it('3. detectTargetSymbol nhận diện chính xác SJC, DOJI, PNJ, vàng nhẫn', () => {
@@ -154,8 +163,18 @@ describe('AI Financial Chatbox — Validators & Context Helpers', () => {
     expect(detectTargetSymbol('Tin tức NHNN mới nhất', 'DOJI_HN')).toBe('DOJI_HN');
   });
 
-  it('4. serializeMarketContextForPrompt xuất đủ 5 khối dữ liệu grounding', () => {
+  it('4. serializeMarketContextForPrompt xuất đủ các khối dữ liệu grounding gồm biến động 7 ngày', () => {
     const ctx = createSampleMarketContext({
+      trend7d: {
+        symbol: 'SJC_1L',
+        pointsCount: 7,
+        startSellPrice: 88.0,
+        endSellPrice: 89.5,
+        highSellPrice: 89.8,
+        lowSellPrice: 87.9,
+        changeVnd: 1.5,
+        changePercent: 1.7,
+      },
       user: { id: 'u1', email: 'user@goldpulse.vn', name: 'An', role: 'USER' },
       userAlerts: [{ symbol: 'SJC_1L', targetPrice: 91, condition: 'ABOVE' }],
     });
@@ -164,6 +183,8 @@ describe('AI Financial Chatbox — Validators & Context Helpers', () => {
     expect(text).toContain('GIÁ VÀNG TRONG NƯỚC MỚI NHẤT');
     expect(text).toContain('89.50');
     expect(text).toContain('GIÁ VÀNG THẾ GIỚI & CHÊNH LỆCH');
+    expect(text).toContain('BIẾN ĐỘNG 7 NGÀY GẦN NHẤT (SJC_1L');
+    expect(text).toContain('+1.50 tr');
     expect(text).toContain('DỰ BÁO ĐỊNH LƯỢNG (SJC_1L');
     expect(text).toContain('TIN TỨC CHÍNH SÁCH MỚI NHẤT');
     expect(text).toContain('CẢNH BÁO GIÁ CỦA NGƯỜI DÙNG');
@@ -264,7 +285,7 @@ describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
     expect(noKeyRes.citations).toHaveLength(1);
     expect(noKeyRes.citations?.[0].source).toBe('SBV');
 
-    // Gemini trả HTTP 500 -> tự động fallback không lỗi
+    // Gemini trả HTTP 500 trên toàn bộ chuỗi model -> tự động fallback nội bộ không lỗi
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const failingFetcher = vi.fn(async () => ({
       ok: false,
@@ -274,14 +295,84 @@ describe('AI Financial Chatbox — Local Fallback & Gemini Provider', () => {
 
     const fallbackRes = await generateChatReply(
       { message: 'Chênh lệch vàng SJC với thế giới?', context: ctx },
-      { apiKey: 'test_key', fetcher: failingFetcher }
+      {
+        apiKey: 'test_key',
+        model: DEFAULT_GEMINI_MODEL,
+        fallbackModels: [BALANCED_GEMINI_MODEL],
+        fetcher: failingFetcher,
+      }
     );
     warnSpy.mockRestore();
 
-    expect(failingFetcher).toHaveBeenCalledTimes(1);
+    expect(failingFetcher).toHaveBeenCalledTimes(2);
     expect(fallbackRes.success).toBe(true);
     expect(fallbackRes.mode).toBe('local-fallback');
     expect(fallbackRes.reply).toContain('+6.82');
+  });
+
+  it('7b. resolveGeminiModelChain ưu tiên model mạnh nhất và tự động chuyển model dự phòng khi model chính báo 404', async () => {
+    const deepChain = resolveGeminiModelChain({
+      modelTier: 'deep',
+      envPrimaryModel: '',
+      envFallbackModels: '',
+    });
+    expect(deepChain[0]).toBe('gemini-4-carbon');
+    expect(deepChain).toContain('gemini-4-neon');
+    expect(deepChain).toContain('gemini-2.5-pro');
+
+    const balancedChain = resolveGeminiModelChain({
+      modelTier: 'balanced',
+      envBalancedModel: '',
+      envFallbackModels: '',
+    });
+    expect(balancedChain[0]).toBe('gemini-4-neon');
+
+    const ctx = createSampleMarketContext();
+    const calledModels: string[] = [];
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const cascadingFetcher = vi.fn(async (url: string) => {
+      calledModels.push(url);
+      if (url.includes('gemini-4-carbon')) {
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({ error: { message: 'Model not enabled for this key' } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Phân tích thành công từ model dự phòng mạnh mẽ.' }],
+              },
+            },
+          ],
+        }),
+      };
+    });
+
+    const res = await generateChatReply(
+      { message: 'Phân tích thị trường vàng hôm nay', context: ctx, modelTier: 'deep' },
+      {
+        apiKey: 'test_key',
+        model: 'gemini-4-carbon',
+        fallbackModels: ['gemini-4-neon', 'gemini-2.5-pro'],
+        fetcher: cascadingFetcher,
+      }
+    );
+    warnSpy.mockRestore();
+
+    expect(calledModels).toHaveLength(2);
+    expect(calledModels[0]).toContain('gemini-4-carbon');
+    expect(calledModels[1]).toContain('gemini-4-neon');
+    expect(res.success).toBe(true);
+    expect(res.mode).toBe('gemini');
+    expect(res.model).toBe('gemini-4-neon');
+    expect(res.reply).toContain('Phân tích thành công');
   });
 });
 

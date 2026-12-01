@@ -2,6 +2,7 @@ import {
   ChatCitation,
   ChatHighlightMetric,
   ChatHistoryTurn,
+  ChatModelTier,
   ChatProviderMode,
   ChatResponsePayload,
 } from '@goldpulse/types';
@@ -11,8 +12,15 @@ import {
   serializeMarketContextForPrompt,
 } from './chat-context';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_TIMEOUT_MS = 15_000;
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-carbon';
+export const BALANCED_GEMINI_MODEL = 'gemini-4-neon';
+export const DEFAULT_GEMINI_FALLBACK_MODELS = [
+  'gemini-4-neon',
+  'gemini-2.5-pro',
+  'gemini-2.5-flash',
+] as const;
+
+const GEMINI_TIMEOUT_MS = 25_000;
 
 export const CHAT_DISCLAIMER =
   'Thông tin từ trợ lý AI GoldPulse dựa trên dữ liệu thị trường thực tế và chỉ mang tính tham khảo, không phải lời khuyên đầu tư tài chính.';
@@ -25,14 +33,51 @@ export const DEFAULT_SUGGESTED_QUESTIONS = [
 ];
 
 const SYSTEM_INSTRUCTION = [
-  'Bạn là Trợ lý AI Tài chính của nền tảng GoldPulse (chuyên theo dõi giá vàng Việt Nam SJC, DOJI, PNJ, vàng thế giới XAU/USD, dự báo định lượng và tin tức chính sách NHNN).',
+  'Bạn là Chuyên gia Phân tích Tài chính AI của nền tảng GoldPulse (chuyên theo dõi giá vàng Việt Nam SJC, DOJI, PNJ, vàng thế giới XAU/USD, biến động 7 ngày, dự báo định lượng Holt\'s Linear/RSI/SMA và tin tức chính sách NHNN).',
   'QUY TẮC BẮT BUỘC:',
-  '1. Chỉ sử dụng số liệu giá, chỉ báo RSI/SMA, chênh lệch và tin tức có trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] được cung cấp. TUYỆT ĐỐI không tự bịa số liệu hoặc giá vàng mới.',
-  '2. Trả lời bằng tiếng Việt rõ ràng, súc tích, chuyên nghiệp theo phong cách fintech, dùng gạch đầu dòng ngắn gọn dễ đọc (tối đa ~180 từ trừ khi người dùng yêu cầu phân tích sâu).',
+  '1. Chỉ sử dụng số liệu giá, biến động 7 ngày, chỉ báo RSI/SMA, chênh lệch và tin tức có trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] được cung cấp. TUYỆT ĐỐI không tự bịa số liệu hoặc giá vàng mới.',
+  '2. Trả lời bằng tiếng Việt sắc sảo, có chiều sâu phân tích tài chính (kết nối hợp lý giữa spread mua-bán, chênh lệch nội-ngoại, xu hướng 7 ngày, RSI/SMA và bối cảnh tin NHNN), trình bày mạch lạc bằng gạch đầu dòng và chữ **in đậm** cho số liệu quan trọng.',
   '3. Đơn vị giá vàng trong nước là "triệu VNĐ/lượng", vàng thế giới là "USD/oz". Luôn nêu rõ cả giá Mua vào và Bán ra khi báo giá.',
-  '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy trình bày khách quan dựa trên spread, chênh lệch nội-ngoại, RSI/SMA và nhấn mạnh đây là thông tin tham khảo.',
+  '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy phân tích đa chiều rủi ro (spread, premium nội-ngoại, vùng RSI) và nhấn mạnh đây là thông tin tham khảo.',
   '5. Nếu người dùng hỏi chủ đề hoàn toàn ngoài phạm vi vàng/tài chính hoặc dữ liệu không có trong hệ thống, hãy trả lời lịch sự và gợi ý các chủ đề GoldPulse hỗ trợ.',
 ].join('\n');
+
+/**
+ * Xây dựng danh sách model Gemini theo thứ tự ưu tiên từ mạnh nhất đến dự phòng
+ * để tự động chuyển tiếp khi khóa API chưa mở quyền model frontier hoặc gặp 429/5xx.
+ */
+export function resolveGeminiModelChain(options?: {
+  modelTier?: ChatModelTier;
+  explicitModel?: string;
+  envPrimaryModel?: string;
+  envBalancedModel?: string;
+  envFallbackModels?: string;
+}): string[] {
+  const tier: ChatModelTier = options?.modelTier ?? 'deep';
+  const primaryFromEnv =
+    tier === 'balanced'
+      ? (options?.envBalancedModel ?? process.env.GEMINI_BALANCED_MODEL)?.trim()
+      : (options?.envPrimaryModel ?? process.env.GEMINI_MODEL)?.trim();
+
+  const defaultForTier = tier === 'balanced' ? BALANCED_GEMINI_MODEL : DEFAULT_GEMINI_MODEL;
+  const primary = options?.explicitModel?.trim() || primaryFromEnv || defaultForTier;
+
+  const customFallbacksRaw = (options?.envFallbackModels ?? process.env.GEMINI_FALLBACK_MODELS)?.trim();
+  const fallbacks = customFallbacksRaw
+    ? customFallbacksRaw
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean)
+    : [...DEFAULT_GEMINI_FALLBACK_MODELS];
+
+  const uniqueChain: string[] = [];
+  for (const candidate of [primary, ...fallbacks]) {
+    if (candidate && !uniqueChain.includes(candidate)) {
+      uniqueChain.push(candidate);
+    }
+  }
+  return uniqueChain;
+}
 
 export type GeminiFetcher = (
   url: string,
@@ -349,6 +394,7 @@ export async function callGeminiApi(params: {
   message: string;
   history: ChatHistoryTurn[];
   marketContextText: string;
+  maxOutputTokens?: number;
   fetcher?: GeminiFetcher;
   timeoutMs?: number;
 }): Promise<string> {
@@ -380,9 +426,9 @@ export async function callGeminiApi(params: {
     },
     contents,
     generationConfig: {
-      temperature: 0.3,
+      temperature: 0.25,
       topP: 0.9,
-      maxOutputTokens: 700,
+      maxOutputTokens: params.maxOutputTokens ?? 1500,
     },
   };
 
@@ -434,24 +480,39 @@ export async function callGeminiApi(params: {
 
 /**
  * Điều phối tạo câu trả lời cho Trợ lý AI GoldPulse:
- * - Ưu tiên gọi Gemini API khi có GEMINI_API_KEY
- * - Tự động fallback sang bộ phân tích dữ liệu nội bộ (Local Fallback) nếu thiếu key hoặc Gemini lỗi
+ * - Ưu tiên gọi chuỗi model Gemini mạnh nhất (mặc định gemini-4-carbon -> gemini-4-neon -> gemini-2.5-pro -> gemini-2.5-flash)
+ * - Tự động fallback sang bộ phân tích dữ liệu nội bộ (Local Fallback) nếu thiếu key hoặc tất cả model Gemini đều lỗi
  */
 export async function generateChatReply(
   input: {
     message: string;
     history?: ChatHistoryTurn[];
     context: ChatMarketContext;
+    modelTier?: ChatModelTier;
   },
   options?: {
     apiKey?: string;
     model?: string;
+    fallbackModels?: string[];
     fetcher?: GeminiFetcher;
     timeoutMs?: number;
   }
 ): Promise<ChatResponsePayload> {
   const apiKey = (options?.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY)?.trim() || '';
-  const model = (options?.model || process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+  const modelTier: ChatModelTier = input.modelTier ?? 'deep';
+  const modelChain = options?.fallbackModels
+    ? Array.from(
+        new Set([
+          options.model?.trim() || (modelTier === 'balanced' ? BALANCED_GEMINI_MODEL : DEFAULT_GEMINI_MODEL),
+          ...options.fallbackModels.map((m) => m.trim()).filter(Boolean),
+        ])
+      )
+    : resolveGeminiModelChain({
+        modelTier,
+        explicitModel: options?.model,
+      });
+
+  const maxOutputTokens = modelTier === 'balanced' ? 1000 : 1500;
   const history = input.history ?? [];
 
   const metrics = buildHighlightMetrics(input.message, input.context);
@@ -459,36 +520,47 @@ export async function generateChatReply(
   const suggestedQuestions = buildSuggestedQuestions(input.message, input.context);
 
   let mode: ChatProviderMode = 'local-fallback';
-  let reply: string;
+  let usedModel = 'goldpulse-local-v1';
+  let reply = '';
 
   if (apiKey) {
-    try {
-      const marketContextText = serializeMarketContextForPrompt(input.context);
-      reply = await callGeminiApi({
-        apiKey,
-        model,
-        message: input.message,
-        history,
-        marketContextText,
-        fetcher: options?.fetcher,
-        timeoutMs: options?.timeoutMs,
-      });
-      mode = 'gemini';
-    } catch (error) {
-      console.warn('[AI CHATBOX] Gemini API gặp lỗi, chuyển sang chế độ dữ liệu nội bộ:', error);
+    const marketContextText = serializeMarketContextForPrompt(input.context);
+
+    for (const candidateModel of modelChain) {
+      try {
+        reply = await callGeminiApi({
+          apiKey,
+          model: candidateModel,
+          message: input.message,
+          history,
+          marketContextText,
+          maxOutputTokens,
+          fetcher: options?.fetcher,
+          timeoutMs: options?.timeoutMs,
+        });
+        mode = 'gemini';
+        usedModel = candidateModel;
+        break;
+      } catch (error) {
+        console.warn(
+          `[AI CHATBOX] Model "${candidateModel}" gặp lỗi, thử model dự phòng tiếp theo:`,
+          error
+        );
+      }
+    }
+
+    if (mode !== 'gemini') {
       reply = generateLocalFallbackReply(input.message, input.context);
-      mode = 'local-fallback';
     }
   } else {
     reply = generateLocalFallbackReply(input.message, input.context);
-    mode = 'local-fallback';
   }
 
   return {
     success: true,
     reply,
     mode,
-    model: mode === 'gemini' ? model : 'goldpulse-local-v1',
+    model: usedModel,
     citations,
     metrics,
     suggestedQuestions,

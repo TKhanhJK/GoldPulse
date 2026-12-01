@@ -1,4 +1,4 @@
-import type { ChatHistoryTurn } from '@goldpulse/types';
+import type { ChatHistoryTurn, ChatModelTier } from '@goldpulse/types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SYMBOL_REGEX = /^[A-Z0-9_]{2,32}$/;
@@ -18,6 +18,7 @@ export type ChatValidationResult =
         message: string;
         history: ChatHistoryTurn[];
         selectedSymbol?: string;
+        modelTier: ChatModelTier;
       };
     }
   | { ok: false; error: string };
@@ -112,6 +113,14 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
     selectedSymbol = record.selectedSymbol.trim();
   }
 
+  let modelTier: ChatModelTier = 'deep';
+  if (record.modelTier !== undefined && record.modelTier !== null && record.modelTier !== '') {
+    if (record.modelTier !== 'deep' && record.modelTier !== 'balanced') {
+      return { ok: false, error: 'Chế độ model (modelTier) phải là "deep" hoặc "balanced"' };
+    }
+    modelTier = record.modelTier;
+  }
+
   const history: ChatHistoryTurn[] = [];
   if (Array.isArray(record.history)) {
     const recentTurns = record.history.slice(-CHAT_MAX_HISTORY_TURNS);
@@ -137,6 +146,7 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
       message,
       history,
       selectedSymbol,
+      modelTier,
     },
   };
 }

@@ -260,6 +260,8 @@ export type ChatRole = 'user' | 'assistant';
 
 export type ChatProviderMode = 'gemini' | 'local-fallback';
 
+export type ChatModelTier = 'deep' | 'balanced';
+
 export interface ChatCitation {
   title: string;
   source: string;
@@ -279,6 +281,7 @@ export interface ChatMessageItem {
   content: string;
   createdAt: string;
   mode?: ChatProviderMode;
+  model?: string;
   citations?: ChatCitation[];
   metrics?: ChatHighlightMetric[];
   suggestedQuestions?: string[];
@@ -293,6 +296,7 @@ export interface ChatRequestPayload {
   message: string;
   history?: ChatHistoryTurn[];
   selectedSymbol?: string;
+  modelTier?: ChatModelTier;
 }
 
 export interface ChatResponsePayload {

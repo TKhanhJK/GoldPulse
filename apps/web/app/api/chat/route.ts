@@ -70,11 +70,12 @@ export async function POST(request: Request) {
       user,
     });
 
-    // 5. Gọi Gemini API (tự động fallback sang bộ phân tích nội bộ nếu thiếu key hoặc lỗi mạng)
+    // 5. Gọi Gemini API theo phân tầng model mạnh (tự động fallback khi thiếu key hoặc model lỗi)
     const chatResponse = await generateChatReply({
       message: validation.value.message,
       history: validation.value.history,
       context: marketContext,
+      modelTier: validation.value.modelTier,
     });
 
     return NextResponse.json<ChatResponsePayload>(chatResponse, {

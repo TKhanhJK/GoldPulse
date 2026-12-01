@@ -6,7 +6,7 @@ import {
   UserSession,
   WorldGoldConversion,
 } from '@goldpulse/types';
-import { getLatestPricesData, getNewsData } from './api-services';
+import { getLatestPricesData, getNewsData, getPriceHistoryData } from './api-services';
 import { getForecastData } from './forecasting-engine';
 import { fetchWorldGoldSnapshot } from './world-gold-service';
 
@@ -16,12 +16,24 @@ export interface UserActiveAlertSummary {
   condition: 'ABOVE' | 'BELOW';
 }
 
+export interface PriceTrend7dSummary {
+  symbol: string;
+  pointsCount: number;
+  startSellPrice: number;
+  endSellPrice: number;
+  highSellPrice: number;
+  lowSellPrice: number;
+  changeVnd: number;
+  changePercent: number;
+}
+
 export interface ChatMarketContext {
   targetSymbol: string;
   updatedAt: string;
   prices: GoldPriceItem[];
   worldGold: WorldGoldConversion | null;
   forecast: PriceForecastResponse | null;
+  trend7d?: PriceTrend7dSummary | null;
   news: NewsItem[];
   userAlerts: UserActiveAlertSummary[];
   user: UserSession | null;
@@ -86,10 +98,11 @@ export async function buildChatMarketContext(options: {
   const targetSymbol = detectTargetSymbol(options.message, options.selectedSymbol);
   const user = options.user ?? null;
 
-  const [pricesResult, newsResult, forecastResult, alertsResult] = await Promise.allSettled([
+  const [pricesResult, newsResult, forecastResult, history7dResult, alertsResult] = await Promise.allSettled([
     getLatestPricesData(),
     getNewsData(1, 5),
     getForecastData(targetSymbol, 5),
+    getPriceHistoryData(targetSymbol, '7d'),
     user
       ? prisma.priceAlert.findMany({
           where: { userId: user.id, isActive: true },
@@ -116,6 +129,32 @@ export async function buildChatMarketContext(options: {
 
   const news = newsResult.status === 'fulfilled' ? newsResult.value.data : [];
   const forecast = forecastResult.status === 'fulfilled' ? forecastResult.value : null;
+
+  let trend7d: PriceTrend7dSummary | null = null;
+  if (history7dResult.status === 'fulfilled' && history7dResult.value.data.length >= 2) {
+    const pts = history7dResult.value.data;
+    const sellPrices = pts.map((p) => p.sellPrice);
+    const startSellPrice = sellPrices[0];
+    const endSellPrice = sellPrices[sellPrices.length - 1];
+    const highSellPrice = Math.max(...sellPrices);
+    const lowSellPrice = Math.min(...sellPrices);
+    const changeVnd = Math.round((endSellPrice - startSellPrice) * 100) / 100;
+    const changePercent =
+      startSellPrice > 0
+        ? Math.round(((endSellPrice - startSellPrice) / startSellPrice) * 10000) / 100
+        : 0;
+    trend7d = {
+      symbol: targetSymbol,
+      pointsCount: pts.length,
+      startSellPrice,
+      endSellPrice,
+      highSellPrice,
+      lowSellPrice,
+      changeVnd,
+      changePercent,
+    };
+  }
+
   const userAlerts: UserActiveAlertSummary[] =
     alertsResult.status === 'fulfilled'
       ? alertsResult.value.map((a) => ({
@@ -131,6 +170,7 @@ export async function buildChatMarketContext(options: {
     prices,
     worldGold,
     forecast,
+    trend7d,
     news,
     userAlerts,
     user,
@@ -165,6 +205,16 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
         `- Quy đổi thế giới: ${wg.convertedVndPerTael.toFixed(2)} triệu VNĐ/lượng\n` +
         `- Giá bán SJC 1L: ${wg.sjcSellPrice.toFixed(2)} triệu VNĐ/lượng\n` +
         `- Chênh lệch nội - ngoại: ${premSign}${wg.premiumVnd.toFixed(2)} triệu VNĐ/lượng (${premSign}${wg.premiumPercent.toFixed(2)}%)`
+    );
+  }
+
+  if (ctx.trend7d) {
+    const t = ctx.trend7d;
+    const sign = t.changeVnd > 0 ? '+' : '';
+    sections.push(
+      `2.5. BIẾN ĐỘNG 7 NGÀY GẦN NHẤT (${t.symbol} - ${t.pointsCount} phiên):\n` +
+        `- Giá bán đầu kỳ → hiện tại: ${t.startSellPrice.toFixed(2)} → ${t.endSellPrice.toFixed(2)} triệu VNĐ/lượng (${sign}${t.changeVnd.toFixed(2)} tr | ${sign}${t.changePercent.toFixed(2)}%)\n` +
+        `- Biên độ 7 ngày (Thấp nhất – Cao nhất): ${t.lowSellPrice.toFixed(2)} – ${t.highSellPrice.toFixed(2)} triệu VNĐ/lượng`
     );
   }
 
