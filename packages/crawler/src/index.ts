@@ -16,6 +16,7 @@ export * from './coffee-crawler.service';
 export * from './adapters/news-base';
 export * from './adapters/sbv-news.adapter';
 export * from './adapters/cafef-news.adapter';
+export * from './adapters/coffee-news.adapter';
 export * from './news-crawler.service';
 
 // Utilities

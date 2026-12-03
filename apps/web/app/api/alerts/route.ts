@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
-import { AlertCondition, CreateAlertRequest, UpdateAlertRequest } from '@goldpulse/types';
+import { AlertCondition, AssetType, CreateAlertRequest, PriceUnit, UpdateAlertRequest } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
 import { MAX_ALERTS_PER_USER } from '@/lib/alert-engine';
 import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
+import { getAssetTypeForSymbol, getPriceUnitForSymbol, isCoffeeSymbol } from '@/lib/market-constants';
+
+function getMaxTargetPriceForAsset(assetType: AssetType): number {
+  return assetType === 'COFFEE' ? 10_000_000 : 10_000;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +54,8 @@ export async function GET(request: Request) {
         id: a.id,
         userId: a.userId,
         symbol: a.symbol,
+        assetType: (a.assetType === 'COFFEE' ? 'COFFEE' : 'GOLD') as AssetType,
+        unit: a.unit as PriceUnit,
         targetPrice: a.targetPrice,
         condition: a.condition,
         percentThreshold: a.percentThreshold,
@@ -128,6 +135,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedSymbol = symbol.trim().toUpperCase();
+    const resolvedAssetType: AssetType =
+      body.assetType === 'COFFEE' || isCoffeeSymbol(normalizedSymbol)
+        ? 'COFFEE'
+        : getAssetTypeForSymbol(normalizedSymbol);
+    const resolvedUnit: PriceUnit = body.unit ?? getPriceUnitForSymbol(normalizedSymbol);
+    const maxAllowedPrice = getMaxTargetPriceForAsset(resolvedAssetType);
+
     const isPercentCondition = condition === 'PERCENT_UP' || condition === 'PERCENT_DOWN';
     let finalTargetPrice = 0;
     let finalPercentThreshold: number | null = null;
@@ -144,16 +159,28 @@ export async function POST(request: Request) {
       finalPercentThreshold = parsedPct;
 
       // Tự động lấy giá hiện tại làm giá mốc tham chiếu nếu client không truyền baselinePrice
-      let base = parseTargetPrice(baselinePrice);
+      let base = parseTargetPrice(baselinePrice, { max: maxAllowedPrice });
       if (base === null) {
-        const latestRec = await prisma.goldPrice.findFirst({
-          where: { symbol: symbol.trim() },
-          orderBy: { createdAt: 'desc' },
-        });
-        if (latestRec) {
-          base = condition === 'PERCENT_UP' ? latestRec.sellPrice : latestRec.buyPrice;
+        if (resolvedAssetType === 'COFFEE') {
+          const latestCoffee = await prisma.coffeePrice.findFirst({
+            where: { symbol: normalizedSymbol },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (latestCoffee) {
+            base = latestCoffee.price;
+          } else {
+            base = parseTargetPrice(targetPrice, { max: maxAllowedPrice });
+          }
         } else {
-          base = parseTargetPrice(targetPrice);
+          const latestRec = await prisma.goldPrice.findFirst({
+            where: { symbol: normalizedSymbol },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (latestRec) {
+            base = condition === 'PERCENT_UP' ? latestRec.sellPrice : latestRec.buyPrice;
+          } else {
+            base = parseTargetPrice(targetPrice, { max: maxAllowedPrice });
+          }
         }
       }
 
@@ -170,7 +197,7 @@ export async function POST(request: Request) {
           ? Math.round(base * (1 + parsedPct / 100) * 100) / 100
           : Math.round(base * (1 - parsedPct / 100) * 100) / 100;
     } else {
-      const validatedPrice = parseTargetPrice(targetPrice);
+      const validatedPrice = parseTargetPrice(targetPrice, { max: maxAllowedPrice });
       if (validatedPrice === null) {
         return NextResponse.json(
           { success: false, error: 'Mức giá mục tiêu phải là số hợp lệ lớn hơn 0' },
@@ -183,7 +210,9 @@ export async function POST(request: Request) {
     const alert = await prisma.priceAlert.create({
       data: {
         userId: user.id,
-        symbol: symbol.trim(),
+        symbol: normalizedSymbol,
+        assetType: resolvedAssetType,
+        unit: resolvedUnit,
         targetPrice: finalTargetPrice,
         condition,
         percentThreshold: finalPercentThreshold,
@@ -198,6 +227,8 @@ export async function POST(request: Request) {
       data: {
         id: alert.id,
         symbol: alert.symbol,
+        assetType: alert.assetType,
+        unit: alert.unit,
         targetPrice: alert.targetPrice,
         condition: alert.condition,
         percentThreshold: alert.percentThreshold,
@@ -314,12 +345,20 @@ export async function PATCH(request: Request) {
     if (body.symbol !== undefined) {
       if (!isValidGoldSymbol(body.symbol)) {
         return NextResponse.json(
-          { success: false, error: 'Mã sản phẩm vàng (symbol) không hợp lệ' },
+          { success: false, error: 'Mã sản phẩm (symbol) không hợp lệ' },
           { status: 400 }
         );
       }
-      updateData.symbol = body.symbol.trim();
+      const nextSym = body.symbol.trim().toUpperCase();
+      updateData.symbol = nextSym;
+      updateData.assetType = getAssetTypeForSymbol(nextSym);
+      updateData.unit = getPriceUnitForSymbol(nextSym);
     }
+
+    const effectiveAssetType: AssetType =
+      (updateData.assetType as AssetType | undefined) ??
+      (existing.assetType === 'COFFEE' ? 'COFFEE' : 'GOLD');
+    const maxAllowedPrice = getMaxTargetPriceForAsset(effectiveAssetType);
 
     const nextCondition = (body.condition ?? existing.condition) as AlertCondition;
     if (body.condition !== undefined) {
@@ -345,7 +384,7 @@ export async function PATCH(request: Request) {
         updateData.percentThreshold = pct;
       }
       if (body.baselinePrice !== undefined) {
-        const base = parseTargetPrice(body.baselinePrice);
+        const base = parseTargetPrice(body.baselinePrice, { max: maxAllowedPrice });
         if (base === null) {
           return NextResponse.json(
             { success: false, error: 'Giá mốc tham chiếu (baselinePrice) không hợp lệ' },
@@ -364,7 +403,7 @@ export async function PATCH(request: Request) {
             : Math.round(effectiveBase * (1 - effectivePct / 100) * 100) / 100;
       }
     } else if (body.targetPrice !== undefined) {
-      const validatedPrice = parseTargetPrice(body.targetPrice);
+      const validatedPrice = parseTargetPrice(body.targetPrice, { max: maxAllowedPrice });
       if (validatedPrice === null) {
         return NextResponse.json(
           { success: false, error: 'Mức giá mục tiêu phải là số hợp lệ lớn hơn 0' },

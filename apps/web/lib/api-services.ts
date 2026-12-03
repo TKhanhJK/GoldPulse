@@ -299,7 +299,7 @@ export async function executeCrawlerCron(
   if (crawlResult.totalSaved > 0) {
     try {
       const { checkAndTriggerPriceAlerts } = await import('./alert-engine');
-      await checkAndTriggerPriceAlerts();
+      await checkAndTriggerPriceAlerts(undefined, { assetType: 'GOLD' });
     } catch (alertErr) {
       console.error('[CRON ALERT TRIGGER ERROR] Không thể kiểm tra cảnh báo giá sau crawl:', alertErr);
     }

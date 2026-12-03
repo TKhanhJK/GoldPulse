@@ -146,7 +146,7 @@ export async function executeCoffeeCrawlerCron(
   if (crawlResult.totalSaved > 0) {
     try {
       const { checkAndTriggerPriceAlerts } = await import('./alert-engine');
-      await checkAndTriggerPriceAlerts();
+      await checkAndTriggerPriceAlerts([], { assetType: 'COFFEE' });
     } catch (alertErr) {
       console.error('[CRON COFFEE ALERT TRIGGER ERROR]', alertErr);
     }

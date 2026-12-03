@@ -2,15 +2,17 @@ import { prisma as defaultPrisma, PrismaClient } from '@goldpulse/database';
 import { INewsAdapter, NewsCrawlResult, CrawlLogItem } from '@goldpulse/types';
 import { SbvNewsAdapter } from './adapters/sbv-news.adapter';
 import { CafefNewsAdapter } from './adapters/cafef-news.adapter';
+import { CoffeeNewsAdapter } from './adapters/coffee-news.adapter';
 
 export class NewsCrawlerService {
   private adapters: INewsAdapter[] = [];
   private db: PrismaClient;
 
   constructor(adapters?: INewsAdapter[], dbClient?: PrismaClient) {
-    this.adapters = adapters && adapters.length > 0
-      ? adapters
-      : [new SbvNewsAdapter(), new CafefNewsAdapter()];
+    this.adapters =
+      adapters && adapters.length > 0
+        ? adapters
+        : [new SbvNewsAdapter(), new CafefNewsAdapter(), new CoffeeNewsAdapter()];
     this.db = dbClient || defaultPrisma;
   }
 
@@ -64,6 +66,7 @@ export class NewsCrawlerService {
                   summary: item.summary,
                   source: item.source,
                   url: item.url,
+                  category: item.category ?? 'GOLD',
                   publishedAt: new Date(item.publishedAt),
                 },
               });

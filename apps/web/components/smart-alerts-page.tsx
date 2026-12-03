@@ -3,14 +3,26 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   AlertCondition,
+  AssetType,
+  CoffeePriceItem,
   GoldPriceItem,
   InAppNotificationItem,
+  PriceUnit,
   UserSession,
 } from '@goldpulse/types';
 import { SiteNavbar } from './site-navbar';
 import { usePreferences } from './preferences-provider';
-import { getSymbolLabel } from '@/lib/market-constants';
-import { formatDateLocalized } from '@/lib/formatters';
+import {
+  getPriceUnitForSymbol,
+  getSymbolLabel,
+  isCoffeeSymbol,
+} from '@/lib/market-constants';
+import {
+  formatCoffeePrice,
+  formatDateLocalized,
+  formatPriceByUnit,
+  getShortUnitLabel,
+} from '@/lib/formatters';
 import {
   Bell,
   Plus,
@@ -28,11 +40,15 @@ import {
   Mail,
   BellRing,
   CheckCheck,
+  Coffee,
+  Coins,
 } from 'lucide-react';
 
 interface AlertWithLogs {
   id: string;
   symbol: string;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   targetPrice: number;
   condition: AlertCondition;
   percentThreshold?: number | null;
@@ -51,11 +67,16 @@ interface AlertWithLogs {
 
 interface SmartAlertsPageProps {
   initialPrices: GoldPriceItem[];
+  initialCoffeePrices?: CoffeePriceItem[];
 }
 
 const BRAND_FILTERS = ['ALL', 'SJC', 'DOJI', 'PNJ', 'BTMC'] as const;
+const COFFEE_MARKET_FILTERS = ['ALL', 'DOMESTIC', 'INTERNATIONAL'] as const;
 
-export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
+export function SmartAlertsPage({
+  initialPrices,
+  initialCoffeePrices = [],
+}: SmartAlertsPageProps) {
   const { t, locale } = usePreferences();
   const [user, setUser] = useState<UserSession | null>(null);
   const [alerts, setAlerts] = useState<AlertWithLogs[]>([]);
@@ -66,7 +87,9 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const [assetMode, setAssetMode] = useState<AssetType>('GOLD');
   const [brandFilter, setBrandFilter] = useState<string>('ALL');
+  const [coffeeFilter, setCoffeeFilter] = useState<string>('ALL');
   const [symbol, setSymbol] = useState<string>(initialPrices[0]?.symbol || 'SJC_1L');
   const [condition, setCondition] = useState<AlertCondition>('ABOVE');
   const [targetPrice, setTargetPrice] = useState<string>('90.0');
@@ -82,21 +105,59 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
     return initialPrices.filter((p) => p.source.toUpperCase() === brandFilter);
   }, [initialPrices, brandFilter]);
 
-  useEffect(() => {
-    if (filteredProducts.length > 0 && !filteredProducts.some((p) => p.symbol === symbol)) {
-      setSymbol(filteredProducts[0].symbol);
+  const filteredCoffeeProducts = useMemo(() => {
+    if (coffeeFilter === 'ALL') return initialCoffeePrices;
+    if (coffeeFilter === 'DOMESTIC') {
+      return initialCoffeePrices.filter((c) => c.unit === 'VND_PER_KG');
     }
-  }, [filteredProducts, symbol]);
+    return initialCoffeePrices.filter((c) => c.unit !== 'VND_PER_KG');
+  }, [initialCoffeePrices, coffeeFilter]);
+
+  useEffect(() => {
+    if (assetMode === 'GOLD') {
+      if (filteredProducts.length > 0 && !filteredProducts.some((p) => p.symbol === symbol)) {
+        setSymbol(filteredProducts[0].symbol);
+      }
+    } else if (
+      filteredCoffeeProducts.length > 0 &&
+      !filteredCoffeeProducts.some((c) => c.symbol === symbol)
+    ) {
+      setSymbol(filteredCoffeeProducts[0].symbol);
+    }
+  }, [assetMode, filteredProducts, filteredCoffeeProducts, symbol]);
 
   const currentProduct = initialPrices.find((p) => p.symbol === symbol) || initialPrices[0];
+  const currentCoffeeProduct =
+    initialCoffeePrices.find((c) => c.symbol === symbol) || initialCoffeePrices[0];
 
   useEffect(() => {
-    if (currentProduct && (condition === 'ABOVE' || condition === 'BELOW')) {
+    if (condition !== 'ABOVE' && condition !== 'BELOW') return;
+
+    if (assetMode === 'COFFEE' && currentCoffeeProduct) {
+      const step =
+        currentCoffeeProduct.unit === 'VND_PER_KG'
+          ? 1000
+          : currentCoffeeProduct.unit === 'USD_PER_TON'
+          ? 50
+          : 5;
+      const suggested =
+        condition === 'ABOVE'
+          ? currentCoffeeProduct.price + step
+          : Math.max(1, currentCoffeeProduct.price - step);
+      setTargetPrice(
+        currentCoffeeProduct.unit === 'VND_PER_KG'
+          ? String(Math.round(suggested))
+          : String(Math.round(suggested * 100) / 100)
+      );
+      return;
+    }
+
+    if (assetMode === 'GOLD' && currentProduct) {
       const suggested =
         condition === 'ABOVE' ? currentProduct.sellPrice + 0.5 : currentProduct.buyPrice - 0.5;
       setTargetPrice((Math.round(suggested * 10) / 10).toString());
     }
-  }, [currentProduct, condition]);
+  }, [assetMode, currentProduct, currentCoffeeProduct, condition]);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -137,16 +198,25 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
 
     try {
       const isPct = condition === 'PERCENT_UP' || condition === 'PERCENT_DOWN';
+      const baselineForRequest =
+        assetMode === 'COFFEE'
+          ? currentCoffeeProduct?.price
+          : condition === 'PERCENT_UP'
+          ? currentProduct?.sellPrice
+          : currentProduct?.buyPrice;
       const payload = isPct
         ? {
             symbol,
+            assetType: assetMode,
+            unit: getPriceUnitForSymbol(symbol),
             condition,
             percentThreshold: Number.parseFloat(percentThreshold),
-            baselinePrice:
-              condition === 'PERCENT_UP' ? currentProduct?.sellPrice : currentProduct?.buyPrice,
+            baselinePrice: baselineForRequest,
           }
         : {
             symbol,
+            assetType: assetMode,
+            unit: getPriceUnitForSymbol(symbol),
             condition,
             targetPrice: Number.parseFloat(targetPrice),
           };
@@ -253,18 +323,18 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
   }, [alerts]);
 
   const formatConditionBadge = (item: AlertWithLogs) => {
-    if (item.condition === 'ABOVE')
-      return `≥ ${item.targetPrice.toFixed(2)} ${t.common.millionShort}`;
-    if (item.condition === 'BELOW')
-      return `≤ ${item.targetPrice.toFixed(2)} ${t.common.millionShort}`;
+    const unit: PriceUnit = item.unit ?? getPriceUnitForSymbol(item.symbol);
+    const fmt = (v: number) => formatPriceByUnit(v, unit, locale);
+    if (item.condition === 'ABOVE') return `≥ ${fmt(item.targetPrice)}`;
+    if (item.condition === 'BELOW') return `≤ ${fmt(item.targetPrice)}`;
     if (item.condition === 'PERCENT_UP') {
-      return `↑ +${item.percentThreshold ?? 0}% (${t.alertsPage.baselineLabel} ${(
+      return `↑ +${item.percentThreshold ?? 0}% (${t.alertsPage.baselineLabel} ${fmt(
         item.baselinePrice ?? item.targetPrice
-      ).toFixed(2)} ${t.common.millionShort})`;
+      )})`;
     }
-    return `↓ -${item.percentThreshold ?? 0}% (${t.alertsPage.baselineLabel} ${(
+    return `↓ -${item.percentThreshold ?? 0}% (${t.alertsPage.baselineLabel} ${fmt(
       item.baselinePrice ?? item.targetPrice
-    ).toFixed(2)} ${t.common.millionShort})`;
+    )})`;
   };
 
   return (
@@ -317,28 +387,77 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
 
             {/* 3.1 Form Tạo Cảnh Báo Thông Minh */}
             <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                <Plus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <span>{t.alertsPage.createTitle}</span>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <span>{t.alertsPage.createTitle}</span>
+                </h2>
+
+                {initialCoffeePrices.length > 0 && (
+                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setAssetMode('GOLD')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-bold transition-all ${
+                        assetMode === 'GOLD'
+                          ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Coins className="w-3.5 h-3.5" />
+                      <span>{t.coffee.marketSwitchGold}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAssetMode('COFFEE')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg font-bold transition-all ${
+                        assetMode === 'COFFEE'
+                          ? 'bg-slate-900 dark:bg-emerald-500 text-emerald-400 dark:text-slate-950'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Coffee className="w-3.5 h-3.5" />
+                      <span>{t.coffee.marketSwitchCoffee}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <form onSubmit={handleCreate} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                      {t.alertsPage.brandLabel}
+                      {assetMode === 'COFFEE' ? t.coffee.colRegion : t.alertsPage.brandLabel}
                     </label>
-                    <select
-                      value={brandFilter}
-                      onChange={(e) => setBrandFilter(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500"
-                    >
-                      {BRAND_FILTERS.map((b) => (
-                        <option key={b} value={b}>
-                          {b === 'ALL' ? t.alertsPage.allBrands : b}
-                        </option>
-                      ))}
-                    </select>
+                    {assetMode === 'COFFEE' ? (
+                      <select
+                        value={coffeeFilter}
+                        onChange={(e) => setCoffeeFilter(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-emerald-500"
+                      >
+                        {COFFEE_MARKET_FILTERS.map((f) => (
+                          <option key={f} value={f}>
+                            {f === 'ALL'
+                              ? t.coffee.filterAll
+                              : f === 'DOMESTIC'
+                              ? t.coffee.filterDomestic
+                              : t.coffee.filterInternational}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <select
+                        value={brandFilter}
+                        onChange={(e) => setBrandFilter(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500"
+                      >
+                        {BRAND_FILTERS.map((b) => (
+                          <option key={b} value={b}>
+                            {b === 'ALL' ? t.alertsPage.allBrands : b}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
 
                   <div>
@@ -350,11 +469,17 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
                       onChange={(e) => setSymbol(e.target.value)}
                       className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                     >
-                      {filteredProducts.map((p) => (
-                        <option key={p.symbol} value={p.symbol}>
-                          {getSymbolLabel(p.symbol, locale, p.name)} ({p.source})
-                        </option>
-                      ))}
+                      {assetMode === 'COFFEE'
+                        ? filteredCoffeeProducts.map((c) => (
+                            <option key={c.symbol} value={c.symbol}>
+                              {getSymbolLabel(c.symbol, locale, c.name)} ({c.region})
+                            </option>
+                          ))
+                        : filteredProducts.map((p) => (
+                            <option key={p.symbol} value={p.symbol}>
+                              {getSymbolLabel(p.symbol, locale, p.name)} ({p.source})
+                            </option>
+                          ))}
                     </select>
                   </div>
 
@@ -397,11 +522,17 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
                     ) : (
                       <>
                         <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                          {t.alertsPage.targetPriceLabel}
+                          {t.alertsPage.targetPriceLabel} ({getShortUnitLabel(getPriceUnitForSymbol(symbol), locale)})
                         </label>
                         <input
                           type="number"
-                          step="0.05"
+                          step={
+                            getPriceUnitForSymbol(symbol) === 'VND_PER_KG'
+                              ? '100'
+                              : getPriceUnitForSymbol(symbol) === 'USD_PER_TON'
+                              ? '1'
+                              : '0.05'
+                          }
                           min="1"
                           required
                           value={targetPrice}
@@ -413,23 +544,42 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
                   </div>
                 </div>
 
-                {currentProduct && (
+                {(assetMode === 'COFFEE' ? currentCoffeeProduct : currentProduct) && (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-100 dark:border-slate-700">
-                    <span>
-                      {t.alertsPage.currentMarketPrice} (
-                      <strong className="text-slate-900 dark:text-slate-100">
-                        {currentProduct.symbol}
-                      </strong>
-                      ): {t.common.buy}{' '}
-                      <strong className="font-mono text-slate-900 dark:text-white">
-                        {currentProduct.buyPrice.toFixed(2)}
-                      </strong>{' '}
-                      — {t.common.sell}{' '}
-                      <strong className="font-mono text-amber-700 dark:text-amber-400">
-                        {currentProduct.sellPrice.toFixed(2)}
-                      </strong>{' '}
-                      {t.common.millionPerTael}
-                    </span>
+                    {assetMode === 'COFFEE' && currentCoffeeProduct ? (
+                      <span>
+                        {t.alertsPage.currentMarketPrice} (
+                        <strong className="text-slate-900 dark:text-slate-100">
+                          {currentCoffeeProduct.symbol}
+                        </strong>
+                        ):{' '}
+                        <strong className="font-mono text-emerald-700 dark:text-emerald-400">
+                          {formatCoffeePrice(
+                            currentCoffeeProduct.price,
+                            currentCoffeeProduct.unit,
+                            locale
+                          )}
+                        </strong>
+                      </span>
+                    ) : (
+                      currentProduct && (
+                        <span>
+                          {t.alertsPage.currentMarketPrice} (
+                          <strong className="text-slate-900 dark:text-slate-100">
+                            {currentProduct.symbol}
+                          </strong>
+                          ): {t.common.buy}{' '}
+                          <strong className="font-mono text-slate-900 dark:text-white">
+                            {currentProduct.buyPrice.toFixed(2)}
+                          </strong>{' '}
+                          — {t.common.sell}{' '}
+                          <strong className="font-mono text-amber-700 dark:text-amber-400">
+                            {currentProduct.sellPrice.toFixed(2)}
+                          </strong>{' '}
+                          {t.common.millionPerTael}
+                        </span>
+                      )
+                    )}
                     <button
                       type="submit"
                       disabled={submitting}
@@ -473,6 +623,10 @@ export function SmartAlertsPage({ initialPrices }: SmartAlertsPageProps) {
                     const isEditing = editingId === item.id;
                     const isUpward = item.condition === 'ABOVE' || item.condition === 'PERCENT_UP';
                     const matched = initialPrices.find((p) => p.symbol === item.symbol);
+                    const matchedCoffee = initialCoffeePrices.find((c) => c.symbol === item.symbol);
+                    const isCoffeeItem = item.assetType === 'COFFEE' || isCoffeeSymbol(item.symbol);
+                    void matchedCoffee;
+                    void isCoffeeItem;
 
                     return (
                       <div

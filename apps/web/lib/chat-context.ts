@@ -2,21 +2,35 @@ import { prisma } from '@goldpulse/database';
 import {
   AiPredictionResponse,
   AlertCondition,
+  CoffeePriceItem,
   GoldPriceItem,
   NewsItem,
   PriceForecastResponse,
   PriceHistoryPoint,
+  PriceUnit,
   UserSession,
+  WorldCoffeeConversion,
   WorldGoldConversion,
 } from '@goldpulse/types';
 import { getLatestPricesData, getNewsData, getPriceHistoryData } from './api-services';
+import { getCoffeePriceHistoryData, getLatestCoffeePricesData } from './coffee-service';
 import { getForecastData } from './forecasting-engine';
 import { getAiPredictionData } from './prediction';
 import { fetchWorldGoldSnapshot } from './world-gold-service';
-import { DEFAULT_FALLBACK_SJC_SELL } from './market-constants';
+import { fetchWorldCoffeeSnapshot } from './world-coffee-service';
+import {
+  DEFAULT_FALLBACK_COFFEE_VN_AVG,
+  DEFAULT_FALLBACK_SJC_SELL,
+  DEFAULT_REFERENCE_ARABICA_USC_LB,
+  DEFAULT_REFERENCE_ROBUSTA_USD_TON,
+  isCoffeeSymbol,
+} from './market-constants';
+import { formatCoffeePrice, formatPriceByUnit } from './formatters';
 
 export interface UserActiveAlertSummary {
   symbol: string;
+  assetType?: 'GOLD' | 'COFFEE';
+  unit?: PriceUnit;
   targetPrice: number;
   condition: AlertCondition;
   percentThreshold?: number | null;
@@ -44,6 +58,13 @@ export interface ChatMarketContext {
   trend30d?: PriceTrend7dSummary | null;
   history30dPoints?: PriceHistoryPoint[];
   news: NewsItem[];
+  coffeePrices?: CoffeePriceItem[];
+  worldCoffee?: WorldCoffeeConversion | null;
+  coffeePrediction?: AiPredictionResponse | null;
+  coffeeTrend7d?: PriceTrend7dSummary | null;
+  coffeeTrend30d?: PriceTrend7dSummary | null;
+  coffeeHistory30dPoints?: PriceHistoryPoint[];
+  coffeeNews?: NewsItem[];
   userAlerts: UserActiveAlertSummary[];
   user: UserSession | null;
 }
@@ -61,12 +82,54 @@ export function normalizeVietnameseText(input: string): string {
     .trim();
 }
 
+const COFFEE_MESSAGE_REGEX =
+  /(ca phe|\bcafe\b|\bcoffee\b|robusta|arabica|dak lak|daklak|dak nong|daknong|gia lai|gialai|lam dong|lamdong|tay nguyen|vicofa|san london|san new york|coffee_)/;
+
+export function isCoffeeChatMessage(message: string, fallbackSymbol?: string): boolean {
+  const normalized = normalizeVietnameseText(message);
+  if (COFFEE_MESSAGE_REGEX.test(normalized)) {
+    return true;
+  }
+  return Boolean(fallbackSymbol && isCoffeeSymbol(fallbackSymbol));
+}
+
 /**
- * Suy luận mã sản phẩm vàng trọng tâm từ câu hỏi của người dùng
+ * Suy luận mã sản phẩm trọng tâm (Vàng hoặc Cà phê) từ câu hỏi của người dùng
  */
 export function detectTargetSymbol(message: string, fallbackSymbol?: string): string {
   const normalized = normalizeVietnameseText(message);
 
+  // 1. Nhận diện thực thể Cà phê trước khi kiểm tra Vàng
+  if (normalized.includes('coffee_robusta_london') || normalized.includes('robusta') || normalized.includes('san london')) {
+    return 'COFFEE_ROBUSTA_LONDON';
+  }
+  if (normalized.includes('coffee_arabica_ny') || normalized.includes('arabica') || normalized.includes('san new york')) {
+    return 'COFFEE_ARABICA_NY';
+  }
+  if (normalized.includes('coffee_dak_lak') || normalized.includes('dak lak') || normalized.includes('daklak')) {
+    return 'COFFEE_DAK_LAK';
+  }
+  if (normalized.includes('coffee_dak_nong') || normalized.includes('dak nong') || normalized.includes('daknong')) {
+    return 'COFFEE_DAK_NONG';
+  }
+  if (normalized.includes('coffee_gia_lai') || normalized.includes('gia lai') || normalized.includes('gialai')) {
+    return 'COFFEE_GIA_LAI';
+  }
+  if (normalized.includes('coffee_lam_dong') || normalized.includes('lam dong') || normalized.includes('lamdong')) {
+    return 'COFFEE_LAM_DONG';
+  }
+  if (
+    normalized.includes('coffee_vn_avg') ||
+    normalized.includes('ca phe') ||
+    /\bcafe\b/.test(normalized) ||
+    /\bcoffee\b/.test(normalized) ||
+    normalized.includes('tay nguyen') ||
+    normalized.includes('vicofa')
+  ) {
+    return 'COFFEE_VN_AVG';
+  }
+
+  // 2. Nhận diện thực thể Vàng
   if (normalized.includes('sjc_nhan') || (normalized.includes('sjc') && normalized.includes('nhan'))) {
     return 'SJC_NHAN';
   }
@@ -140,26 +203,51 @@ export async function buildChatMarketContext(options: {
 }): Promise<ChatMarketContext> {
   const targetSymbol = detectTargetSymbol(options.message, options.selectedSymbol);
   const user = options.user ?? null;
+  const isCoffeeTarget = isCoffeeSymbol(targetSymbol);
+  const shouldLoadCoffee = isCoffeeTarget || isCoffeeChatMessage(options.message, options.selectedSymbol);
+  const goldTargetSymbol = isCoffeeTarget ? 'SJC_1L' : targetSymbol;
+  const coffeeTargetSymbol = isCoffeeTarget ? targetSymbol : 'COFFEE_VN_AVG';
 
-  const [pricesResult, newsResult, forecastResult, predictionResult, history30dResult, alertsResult] =
-    await Promise.allSettled([
-      getLatestPricesData(),
-      getNewsData(1, 5),
-      getForecastData(targetSymbol, 5),
-      getAiPredictionData(targetSymbol, 7),
-      getPriceHistoryData(targetSymbol, '30d'),
-      user
-        ? prisma.priceAlert.findMany({
-            where: { userId: user.id, isActive: true },
-            orderBy: { createdAt: 'desc' },
-            take: 5,
-            select: { symbol: true, targetPrice: true, condition: true, percentThreshold: true },
-          })
-        : Promise.resolve([]),
-    ]);
+  const [
+    pricesResult,
+    newsResult,
+    forecastResult,
+    predictionResult,
+    history30dResult,
+    alertsResult,
+    coffeePricesResult,
+    coffeeNewsResult,
+    coffeePredictionResult,
+    coffeeHistory30dResult,
+  ] = await Promise.allSettled([
+    getLatestPricesData(),
+    getNewsData(1, 5, { category: 'GOLD' }),
+    getForecastData(goldTargetSymbol, 5),
+    getAiPredictionData(goldTargetSymbol, 7),
+    getPriceHistoryData(goldTargetSymbol, '30d'),
+    user
+      ? prisma.priceAlert.findMany({
+          where: { userId: user.id, isActive: true },
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+          select: {
+            symbol: true,
+            assetType: true,
+            unit: true,
+            targetPrice: true,
+            condition: true,
+            percentThreshold: true,
+          },
+        })
+      : Promise.resolve([]),
+    shouldLoadCoffee ? getLatestCoffeePricesData() : Promise.resolve(null),
+    shouldLoadCoffee ? getNewsData(1, 5, { category: 'COFFEE' }) : Promise.resolve(null),
+    shouldLoadCoffee ? getAiPredictionData(coffeeTargetSymbol, 7) : Promise.resolve(null),
+    shouldLoadCoffee ? getCoffeePriceHistoryData(coffeeTargetSymbol, '30d') : Promise.resolve(null),
+  ]);
 
   const prices = pricesResult.status === 'fulfilled' ? pricesResult.value.data : [];
-  const updatedAt =
+  const goldUpdatedAt =
     pricesResult.status === 'fulfilled' ? pricesResult.value.updatedAt : new Date().toISOString();
 
   const sjcItem = prices.find((p) => p.symbol === 'SJC_1L') || prices[0];
@@ -176,13 +264,69 @@ export async function buildChatMarketContext(options: {
 
   const history30dPoints =
     history30dResult.status === 'fulfilled' ? history30dResult.value.data : [];
-  const trend30d = summarizeHistoryPoints(targetSymbol, history30dPoints);
-  const trend7d = summarizeHistoryPoints(targetSymbol, history30dPoints.slice(-7));
+  const trend30d = summarizeHistoryPoints(goldTargetSymbol, history30dPoints);
+  const trend7d = summarizeHistoryPoints(goldTargetSymbol, history30dPoints.slice(-7));
+
+  const coffeePrices =
+    coffeePricesResult.status === 'fulfilled' && coffeePricesResult.value
+      ? coffeePricesResult.value.data
+      : undefined;
+  const coffeeUpdatedAt =
+    coffeePricesResult.status === 'fulfilled' && coffeePricesResult.value
+      ? coffeePricesResult.value.updatedAt
+      : null;
+
+  let worldCoffee: WorldCoffeeConversion | null = null;
+  if (shouldLoadCoffee) {
+    const vnAvg =
+      coffeePrices?.find((c) => c.symbol === 'COFFEE_VN_AVG')?.price ??
+      coffeePrices?.find((c) => c.unit === 'VND_PER_KG')?.price ??
+      DEFAULT_FALLBACK_COFFEE_VN_AVG;
+    const dbRobusta =
+      coffeePrices?.find((c) => c.symbol === 'COFFEE_ROBUSTA_LONDON')?.price ??
+      DEFAULT_REFERENCE_ROBUSTA_USD_TON;
+    const dbArabica =
+      coffeePrices?.find((c) => c.symbol === 'COFFEE_ARABICA_NY')?.price ??
+      DEFAULT_REFERENCE_ARABICA_USC_LB;
+    try {
+      worldCoffee = await fetchWorldCoffeeSnapshot(vnAvg, {
+        fallbackRobusta: dbRobusta,
+        fallbackArabica: dbArabica,
+      });
+    } catch {
+      worldCoffee = null;
+    }
+  }
+
+  const coffeeNews =
+    coffeeNewsResult.status === 'fulfilled' && coffeeNewsResult.value
+      ? coffeeNewsResult.value.data
+      : undefined;
+  const coffeePrediction =
+    coffeePredictionResult.status === 'fulfilled' && coffeePredictionResult.value
+      ? coffeePredictionResult.value
+      : null;
+  const coffeeHistory30dPoints: PriceHistoryPoint[] | undefined =
+    coffeeHistory30dResult.status === 'fulfilled' && coffeeHistory30dResult.value
+      ? coffeeHistory30dResult.value.data.map((pt) => ({
+          timestamp: pt.timestamp,
+          buyPrice: pt.price,
+          sellPrice: pt.price,
+        }))
+      : undefined;
+  const coffeeTrend30d = coffeeHistory30dPoints
+    ? summarizeHistoryPoints(coffeeTargetSymbol, coffeeHistory30dPoints)
+    : null;
+  const coffeeTrend7d = coffeeHistory30dPoints
+    ? summarizeHistoryPoints(coffeeTargetSymbol, coffeeHistory30dPoints.slice(-7))
+    : null;
 
   const userAlerts: UserActiveAlertSummary[] =
     alertsResult.status === 'fulfilled'
       ? alertsResult.value.map((a) => ({
           symbol: a.symbol,
+          assetType: (a.assetType === 'COFFEE' ? 'COFFEE' : 'GOLD') as 'GOLD' | 'COFFEE',
+          unit: a.unit as PriceUnit,
           targetPrice: a.targetPrice,
           condition: a.condition as AlertCondition,
           percentThreshold: a.percentThreshold,
@@ -191,7 +335,7 @@ export async function buildChatMarketContext(options: {
 
   return {
     targetSymbol,
-    updatedAt,
+    updatedAt: isCoffeeTarget && coffeeUpdatedAt ? coffeeUpdatedAt : goldUpdatedAt,
     prices,
     worldGold,
     forecast,
@@ -200,6 +344,13 @@ export async function buildChatMarketContext(options: {
     trend30d,
     history30dPoints,
     news,
+    coffeePrices,
+    worldCoffee,
+    coffeePrediction,
+    coffeeTrend7d,
+    coffeeTrend30d,
+    coffeeHistory30dPoints,
+    coffeeNews,
     userAlerts,
     user,
   };
@@ -301,13 +452,73 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
             .map((a) =>
               a.condition === 'PERCENT_UP' || a.condition === 'PERCENT_DOWN'
                 ? `- ${a.symbol}: ${a.condition === 'PERCENT_UP' ? 'Tăng' : 'Giảm'} ≥ ${a.percentThreshold ?? 0}%`
-                : `- ${a.symbol}: ${a.condition === 'ABOVE' ? 'Vượt trên' : 'Dưới'} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng`
+                : `- ${a.symbol}: ${a.condition === 'ABOVE' ? 'Vượt trên' : 'Dưới'} ${formatPriceByUnit(
+                    a.targetPrice,
+                    a.unit ?? 'MILLION_VND_PER_TAEL',
+                    'vi'
+                  )}`
             )
             .join('\n')
         : 'Người dùng chưa thiết lập cảnh báo giá nào đang bật.';
     sections.push(`5. CẢNH BÁO GIÁ CỦA NGƯỜI DÙNG (${ctx.user.name || ctx.user.email}):\n${alertText}`);
   } else {
     sections.push('5. TRẠNG THÁI TÀI KHOẢN: Khách vãng lai (chưa đăng nhập).');
+  }
+
+  if (ctx.coffeePrices && ctx.coffeePrices.length > 0) {
+    const coffeeLines = ctx.coffeePrices.map((c) => {
+      const sign = c.delta > 0 ? '+' : '';
+      return `- ${c.name} (${c.symbol} | ${c.region}): ${formatCoffeePrice(c.price, c.unit, 'vi')} | Biến động ${sign}${c.delta} (${sign}${c.deltaPercent.toFixed(2)}%)`;
+    });
+    sections.push(`6. GIÁ CÀ PHÊ TÂY NGUYÊN & SÀN QUỐC TẾ MỚI NHẤT:\n${coffeeLines.join('\n')}`);
+  }
+
+  if (ctx.worldCoffee) {
+    const wc = ctx.worldCoffee;
+    const statusLabel = wc.isLive ? 'Trực tuyến' : 'Tham chiếu DB/ngoại tuyến';
+    const sign = wc.premiumVnd >= 0 ? '+' : '';
+    sections.push(
+      `7. QUY ĐỔI CÀ PHÊ THẾ GIỚI (ICE) & CHÊNH LỆCH TÂY NGUYÊN (${statusLabel}):\n` +
+        `- Robusta London: $${wc.robustaUsdPerTon.toFixed(2)}/tấn → Quy đổi ~${wc.robustaVndPerKg.toLocaleString('vi-VN')} đ/kg\n` +
+        `- Arabica New York: ${wc.arabicaUscPerLb.toFixed(2)} USc/lb → Quy đổi ~${wc.arabicaVndPerKg.toLocaleString('vi-VN')} đ/kg\n` +
+        `- Tỷ giá USD/VND: ${wc.usdVndRate.toLocaleString('vi-VN')} VNĐ | TB Tây Nguyên: ${wc.domesticAvgVndPerKg.toLocaleString('vi-VN')} đ/kg\n` +
+        `- Chênh lệch Tây Nguyên vs London quy đổi: ${sign}${wc.premiumVnd.toLocaleString('vi-VN')} đ/kg (${sign}${wc.premiumPercent.toFixed(2)}%)`
+    );
+  }
+
+  if (ctx.coffeeTrend30d) {
+    const ct30 = ctx.coffeeTrend30d;
+    const sign = ct30.changeVnd > 0 ? '+' : '';
+    sections.push(
+      `8. BIẾN ĐỘNG CÀ PHÊ 30 NGÀY GẦN NHẤT (${ct30.symbol} - ${ct30.pointsCount} phiên):\n` +
+        `- Đầu kỳ → hiện tại: ${ct30.startSellPrice.toLocaleString('vi-VN')} → ${ct30.endSellPrice.toLocaleString('vi-VN')} (${sign}${ct30.changePercent.toFixed(2)}%)\n` +
+        `- Biên độ 30 ngày: ${ct30.lowSellPrice.toLocaleString('vi-VN')} – ${ct30.highSellPrice.toLocaleString('vi-VN')}`
+    );
+  }
+
+  if (ctx.coffeePrediction) {
+    const cpr = ctx.coffeePrediction;
+    const valStr =
+      cpr.validation.mae !== null
+        ? `Walk-Forward (${cpr.validation.sampleSize} phiên): MAE=${cpr.validation.mae}, RMSE=${cpr.validation.rmse}, MAPE=${cpr.validation.mape}%`
+        : cpr.validation.note;
+    sections.push(
+      `8.5. DỰ BÁO AI CÀ PHÊ (${cpr.symbol} - ${cpr.horizonDays} ngày - ${cpr.modelName}):\n` +
+        `- Xu hướng: ${cpr.trend} | Hiện tại: ${cpr.currentPrice.toLocaleString('vi-VN')} → Dự báo: ${cpr.predictedEndPrice.toLocaleString('vi-VN')} ${cpr.unit} (${cpr.expectedChangePercent >= 0 ? '+' : ''}${cpr.expectedChangePercent.toFixed(2)}%, bất định ±${cpr.uncertaintyPercent.toFixed(2)}%)\n` +
+        `- Kiểm định: ${valStr}\n` +
+        `- Lý giải: ${cpr.explanation.whySummary}`
+    );
+  }
+
+  if (ctx.coffeeNews && ctx.coffeeNews.length > 0) {
+    const coffeeNewsLines = ctx.coffeeNews.slice(0, 4).map((n, idx) => {
+      const dateStr =
+        typeof n.publishedAt === 'string'
+          ? n.publishedAt.slice(0, 10)
+          : n.publishedAt.toISOString().slice(0, 10);
+      return `${idx + 1}. [${n.source} | ${dateStr}] ${n.title} — ${n.summary}`;
+    });
+    sections.push(`9. TIN TỨC THỊ TRƯỜNG CÀ PHÊ MỚI NHẤT:\n${coffeeNewsLines.join('\n')}`);
   }
 
   return sections.join('\n\n');

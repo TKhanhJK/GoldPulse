@@ -2,9 +2,14 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { UserSession, GoldPriceItem, CoffeePriceItem } from '@goldpulse/types';
-import { getSymbolLabel } from '@/lib/market-constants';
-import { formatDateOnlyLocalized } from '@/lib/formatters';
+import { UserSession, GoldPriceItem, CoffeePriceItem, PriceUnit } from '@goldpulse/types';
+import { getPriceUnitForSymbol, getSymbolLabel, isCoffeeSymbol } from '@/lib/market-constants';
+import {
+  formatCoffeePrice,
+  formatDateOnlyLocalized,
+  formatPriceByUnit,
+  getShortUnitLabel,
+} from '@/lib/formatters';
 import { usePreferences } from './preferences-provider';
 import {
   Bell,
@@ -23,8 +28,10 @@ import {
 interface PriceAlertItemData {
   id: string;
   symbol: string;
+  assetType?: 'GOLD' | 'COFFEE';
+  unit?: PriceUnit;
   targetPrice: number;
-  condition: 'ABOVE' | 'BELOW';
+  condition: 'ABOVE' | 'BELOW' | 'PERCENT_UP' | 'PERCENT_DOWN';
   channel: string;
   isActive: boolean;
   lastTriggeredAt: string | null;
@@ -53,6 +60,7 @@ export function PriceAlertModal({
   user,
   onRequestLogin,
   latestPrices,
+  latestCoffeePrices = [],
   defaultSymbol,
 }: PriceAlertModalProps) {
   const { t, locale } = usePreferences();
@@ -62,7 +70,8 @@ export function PriceAlertModal({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const initialSymbol = defaultSymbol || (latestPrices[0]?.symbol ?? 'SJC_1L');
+  const initialSymbol =
+    defaultSymbol || latestPrices[0]?.symbol || latestCoffeePrices[0]?.symbol || 'SJC_1L';
   const [selectedSymbol, setSelectedSymbol] = useState(initialSymbol);
   const [condition, setCondition] = useState<'ABOVE' | 'BELOW'>('ABOVE');
   const [targetPrice, setTargetPrice] = useState<string>('');
@@ -73,14 +82,38 @@ export function PriceAlertModal({
     }
   }, [isOpen, defaultSymbol]);
 
-  const currentItem = latestPrices.find((p) => p.symbol === selectedSymbol) || latestPrices[0];
+  const isSelectedCoffee = isCoffeeSymbol(selectedSymbol);
+  const currentCoffeeItem = latestCoffeePrices.find((c) => c.symbol === selectedSymbol);
+  const currentItem = !isSelectedCoffee
+    ? latestPrices.find((p) => p.symbol === selectedSymbol) || latestPrices[0]
+    : undefined;
+  const selectedUnit = getPriceUnitForSymbol(selectedSymbol);
 
   useEffect(() => {
-    if (isOpen && currentItem) {
+    if (!isOpen) return;
+    if (isSelectedCoffee && currentCoffeeItem) {
+      const step =
+        currentCoffeeItem.unit === 'VND_PER_KG'
+          ? 1000
+          : currentCoffeeItem.unit === 'USD_PER_TON'
+          ? 50
+          : 5;
+      const base =
+        condition === 'ABOVE'
+          ? currentCoffeeItem.price + step
+          : Math.max(1, currentCoffeeItem.price - step);
+      setTargetPrice(
+        currentCoffeeItem.unit === 'VND_PER_KG'
+          ? String(Math.round(base))
+          : String(Math.round(base * 100) / 100)
+      );
+      return;
+    }
+    if (currentItem) {
       const base = condition === 'ABOVE' ? currentItem.sellPrice + 0.5 : currentItem.buyPrice - 0.5;
       setTargetPrice((Math.round(base * 10) / 10).toString());
     }
-  }, [isOpen, selectedSymbol, condition, currentItem]);
+  }, [isOpen, selectedSymbol, condition, currentItem, currentCoffeeItem, isSelectedCoffee]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -289,11 +322,24 @@ export function PriceAlertModal({
                       onChange={(e) => setSelectedSymbol(e.target.value)}
                       className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-800 dark:text-slate-100 font-medium focus:outline-none focus:border-amber-500"
                     >
-                      {latestPrices.map((p) => (
-                        <option key={p.symbol} value={p.symbol}>
-                          {getSymbolLabel(p.symbol, locale, p.name)} ({p.source})
-                        </option>
-                      ))}
+                      {latestPrices.length > 0 && (
+                        <optgroup label={t.coffee.marketSwitchGold}>
+                          {latestPrices.map((p) => (
+                            <option key={p.symbol} value={p.symbol}>
+                              {getSymbolLabel(p.symbol, locale, p.name)} ({p.source})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {latestCoffeePrices.length > 0 && (
+                        <optgroup label={t.coffee.marketSwitchCoffee}>
+                          {latestCoffeePrices.map((c) => (
+                            <option key={c.symbol} value={c.symbol}>
+                              {getSymbolLabel(c.symbol, locale, c.name)} ({c.region})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                   </div>
 
@@ -318,7 +364,13 @@ export function PriceAlertModal({
                     <div className="relative">
                       <input
                         type="number"
-                        step="0.05"
+                        step={
+                          selectedUnit === 'VND_PER_KG'
+                            ? '100'
+                            : selectedUnit === 'USD_PER_TON'
+                            ? '1'
+                            : '0.05'
+                        }
                         required
                         value={targetPrice}
                         onChange={(e) => setTargetPrice(e.target.value)}
@@ -326,13 +378,31 @@ export function PriceAlertModal({
                         className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-mono font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:border-amber-500"
                       />
                       <span className="absolute right-2.5 top-2 text-xs text-slate-400 font-medium">
-                        {t.common.millionPerTael}
+                        {getShortUnitLabel(selectedUnit, locale)}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {currentItem && (
+                {currentCoffeeItem && isSelectedCoffee && (
+                  <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>
+                        {t.priceAlertModal.currentPricePrefix}{' '}
+                        <strong className="text-slate-800 dark:text-slate-200">
+                          {getSymbolLabel(currentCoffeeItem.symbol, locale, currentCoffeeItem.name)}
+                        </strong>
+                        :
+                      </span>
+                      <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                        {formatCoffeePrice(currentCoffeeItem.price, currentCoffeeItem.unit, locale)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {currentItem && !isSelectedCoffee && (
                   <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 p-2.5 rounded-lg border border-slate-100 dark:border-slate-700">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <TrendingUp className="w-3.5 h-3.5 text-amber-500" />
@@ -452,8 +522,12 @@ export function PriceAlertModal({
                                       : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
                                   }`}
                                 >
-                                  {isAbove ? '≥' : '≤'} {item.targetPrice.toFixed(2)}{' '}
-                                  {t.common.millionShort}
+                                  {isAbove ? '≥' : '≤'}{' '}
+                                  {formatPriceByUnit(
+                                    item.targetPrice,
+                                    item.unit ?? getPriceUnitForSymbol(item.symbol),
+                                    locale
+                                  )}
                                 </span>
                               </div>
                               <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">

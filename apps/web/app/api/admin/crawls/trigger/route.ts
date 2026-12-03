@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       let alertCheck = null;
       if (result.totalSaved > 0) {
         try {
-          alertCheck = await checkAndTriggerPriceAlerts();
+          alertCheck = await checkAndTriggerPriceAlerts([], { assetType: 'COFFEE' });
         } catch (err) {
           console.error('[ADMIN TRIGGER COFFEE ALERT CHECK ERROR]', err);
         }

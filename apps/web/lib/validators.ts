@@ -38,11 +38,21 @@ export function isValidGoldSymbol(symbol: unknown): symbol is string {
 }
 
 /**
- * Chuẩn hóa và kiểm tra mức giá mục tiêu (> 0 và hữu hạn, đơn vị triệu VNĐ/lượng)
+ * Chuẩn hóa và kiểm tra mức giá mục tiêu (> 0 và hữu hạn).
+ * Mặc định max = 10.000 (triệu VNĐ/lượng cho vàng); có thể truyền max lớn hơn cho cà phê (VNĐ/kg).
  */
-export function parseTargetPrice(raw: unknown): number | null {
-  const num = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
-  if (!Number.isFinite(num) || num <= 0 || num > 10000) {
+export function parseTargetPrice(
+  raw: unknown,
+  options?: { max?: number }
+): number | null {
+  const maxLimit = options?.max ?? 10000;
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+      ? Number(raw)
+      : NaN;
+  if (!Number.isFinite(num) || num <= 0 || num > maxLimit) {
     return null;
   }
   return Math.round(num * 100) / 100;

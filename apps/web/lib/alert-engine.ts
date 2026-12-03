@@ -1,7 +1,17 @@
 import { prisma } from '@goldpulse/database';
-import { GoldPriceItem, AlertCheckResult, AlertCondition } from '@goldpulse/types';
+import {
+  AlertCheckResult,
+  AlertCondition,
+  AssetType,
+  CoffeePriceItem,
+  GoldPriceItem,
+  PriceUnit,
+} from '@goldpulse/types';
 import { sendPriceAlertEmail, MailTransporterLike } from './email-service';
 import { getLatestPricesData } from './api-services';
+import { getLatestCoffeePricesData } from './coffee-service';
+import { getAssetTypeForSymbol, getPriceUnitForSymbol } from './market-constants';
+import { getShortUnitLabel } from './formatters';
 
 // Thời gian tối thiểu giữa các lần gửi cảnh báo lặp lại cho cùng 1 quy tắc (tránh spam email)
 export const ALERT_COOLDOWN_MINUTES = 120; // 2 tiếng
@@ -9,29 +19,93 @@ export const MAX_ALERTS_PER_USER = 20;
 
 export interface CheckAlertsOptions {
   transporter?: MailTransporterLike;
+  coffeePrices?: CoffeePriceItem[];
+  assetType?: AssetType;
+}
+
+interface UnifiedAlertPrice {
+  symbol: string;
+  name: string;
+  buyPrice: number;
+  sellPrice: number;
+  assetType: AssetType;
+  unit: PriceUnit;
+}
+
+function formatAlertVal(value: number, unit: PriceUnit): string {
+  if (unit === 'VND_PER_KG') {
+    return Math.round(value).toLocaleString('vi-VN');
+  }
+  return value.toFixed(2);
 }
 
 /**
- * Động cơ quét và kiểm tra các quy tắc cảnh báo giá vàng thông minh (ABOVE, BELOW, PERCENT_UP, PERCENT_DOWN).
+ * Động cơ quét và kiểm tra các quy tắc cảnh báo giá thông minh (Vàng & Cà phê: ABOVE, BELOW, PERCENT_UP, PERCENT_DOWN).
  * Khi thỏa mãn: tạo thông báo In-App trên website, gửi Email và lưu lịch sử kiểm toán AlertLog.
  */
 export async function checkAndTriggerPriceAlerts(
   inputPrices?: GoldPriceItem[],
   options?: CheckAlertsOptions
 ): Promise<AlertCheckResult> {
-  let prices = inputPrices;
-  if (!prices || prices.length === 0) {
-    const latestResponse = await getLatestPricesData();
-    prices = latestResponse.data;
+  const priceMap = new Map<string, UnifiedAlertPrice>();
+
+  const hasExplicitGoldInput = Boolean(inputPrices && inputPrices.length > 0);
+  const shouldCheckGold =
+    options?.assetType === 'GOLD' || (!options?.assetType && (!options?.coffeePrices || hasExplicitGoldInput));
+  const shouldCheckCoffee =
+    options?.assetType === 'COFFEE' ||
+    Boolean(options?.coffeePrices) ||
+    (!options?.assetType && !hasExplicitGoldInput);
+
+  if (shouldCheckGold) {
+    let goldPrices = inputPrices;
+    if (!goldPrices || goldPrices.length === 0) {
+      const latestResponse = await getLatestPricesData();
+      goldPrices = latestResponse.data;
+    }
+    for (const p of goldPrices) {
+      priceMap.set(p.symbol, {
+        symbol: p.symbol,
+        name: p.name,
+        buyPrice: p.buyPrice,
+        sellPrice: p.sellPrice,
+        assetType: 'GOLD',
+        unit: 'MILLION_VND_PER_TAEL',
+      });
+    }
   }
 
-  const priceMap = new Map<string, GoldPriceItem>();
-  for (const p of prices) {
-    priceMap.set(p.symbol, p);
+  if (shouldCheckCoffee) {
+    let coffeePrices = options?.coffeePrices;
+    if (!coffeePrices) {
+      const latestCoffee = await getLatestCoffeePricesData().catch(() => ({ data: [] }));
+      coffeePrices = latestCoffee.data;
+    }
+    for (const c of coffeePrices) {
+      priceMap.set(c.symbol, {
+        symbol: c.symbol,
+        name: c.name,
+        buyPrice: c.price,
+        sellPrice: c.price,
+        assetType: 'COFFEE',
+        unit: c.unit,
+      });
+    }
   }
+
+  const effectiveAssetFilter: AssetType | undefined =
+    options?.assetType ??
+    (shouldCheckGold && !shouldCheckCoffee
+      ? 'GOLD'
+      : shouldCheckCoffee && !shouldCheckGold
+      ? 'COFFEE'
+      : undefined);
 
   const activeAlerts = await prisma.priceAlert.findMany({
-    where: { isActive: true },
+    where: {
+      isActive: true,
+      ...(effectiveAssetFilter ? { assetType: effectiveAssetFilter } : {}),
+    },
     include: {
       user: {
         select: { id: true, email: true, name: true },
@@ -59,20 +133,32 @@ export async function checkAndTriggerPriceAlerts(
     const condition = alert.condition as AlertCondition;
     const isUpward = condition === 'ABOVE' || condition === 'PERCENT_UP';
     const currentCheckPrice = isUpward ? currentPriceItem.sellPrice : currentPriceItem.buyPrice;
+    const resolvedAssetType: AssetType =
+      alert.assetType === 'COFFEE' || currentPriceItem.assetType === 'COFFEE'
+        ? 'COFFEE'
+        : getAssetTypeForSymbol(alert.symbol);
+    const resolvedUnit: PriceUnit =
+      (alert.unit as PriceUnit | undefined) ??
+      currentPriceItem.unit ??
+      getPriceUnitForSymbol(alert.symbol);
+    const unitLabel = getShortUnitLabel(resolvedUnit, 'vi');
+    const shortUnit = resolvedUnit === 'MILLION_VND_PER_TAEL' ? 'tr' : unitLabel;
 
     let shouldTrigger = false;
     let triggerDescription = '';
 
     if (condition === 'ABOVE' && currentCheckPrice >= alert.targetPrice) {
       shouldTrigger = true;
-      triggerDescription = `${currentPriceItem.name} (${alert.symbol}) đạt ${currentCheckPrice.toFixed(
-        2
-      )} tr/lượng (vượt ngưỡng ≥ ${alert.targetPrice.toFixed(2)} tr).`;
+      triggerDescription = `${currentPriceItem.name} (${alert.symbol}) đạt ${formatAlertVal(
+        currentCheckPrice,
+        resolvedUnit
+      )} ${unitLabel} (vượt ngưỡng ≥ ${formatAlertVal(alert.targetPrice, resolvedUnit)} ${shortUnit}).`;
     } else if (condition === 'BELOW' && currentCheckPrice <= alert.targetPrice) {
       shouldTrigger = true;
-      triggerDescription = `${currentPriceItem.name} (${alert.symbol}) giảm về ${currentCheckPrice.toFixed(
-        2
-      )} tr/lượng (chạm ngưỡng ≤ ${alert.targetPrice.toFixed(2)} tr).`;
+      triggerDescription = `${currentPriceItem.name} (${alert.symbol}) giảm về ${formatAlertVal(
+        currentCheckPrice,
+        resolvedUnit
+      )} ${unitLabel} (chạm ngưỡng ≤ ${formatAlertVal(alert.targetPrice, resolvedUnit)} ${shortUnit}).`;
     } else if (condition === 'PERCENT_UP') {
       const base = alert.baselinePrice ?? alert.targetPrice;
       const pctLimit = alert.percentThreshold ?? 0;
@@ -82,7 +168,10 @@ export async function checkAndTriggerPriceAlerts(
           shouldTrigger = true;
           triggerDescription = `${currentPriceItem.name} (${alert.symbol}) tăng +${changePct.toFixed(
             2
-          )}% lên ${currentCheckPrice.toFixed(2)} tr (ngưỡng +${pctLimit}% từ mốc ${base.toFixed(2)} tr).`;
+          )}% lên ${formatAlertVal(currentCheckPrice, resolvedUnit)} ${shortUnit} (ngưỡng +${pctLimit}% từ mốc ${formatAlertVal(
+            base,
+            resolvedUnit
+          )} ${shortUnit}).`;
         }
       }
     } else if (condition === 'PERCENT_DOWN') {
@@ -94,7 +183,10 @@ export async function checkAndTriggerPriceAlerts(
           shouldTrigger = true;
           triggerDescription = `${currentPriceItem.name} (${alert.symbol}) giảm -${dropPct.toFixed(
             2
-          )}% về ${currentCheckPrice.toFixed(2)} tr (ngưỡng -${pctLimit}% từ mốc ${base.toFixed(2)} tr).`;
+          )}% về ${formatAlertVal(currentCheckPrice, resolvedUnit)} ${shortUnit} (ngưỡng -${pctLimit}% từ mốc ${formatAlertVal(
+            base,
+            resolvedUnit
+          )} ${shortUnit}).`;
         }
       }
     }
@@ -107,6 +199,8 @@ export async function checkAndTriggerPriceAlerts(
             name: alert.user.name,
             symbol: alert.symbol,
             symbolName: currentPriceItem.name,
+            assetType: resolvedAssetType,
+            unit: resolvedUnit,
             condition,
             targetPrice: alert.targetPrice,
             percentThreshold: alert.percentThreshold,
@@ -118,7 +212,10 @@ export async function checkAndTriggerPriceAlerts(
         );
 
         const isPercentAlert = condition === 'PERCENT_UP' || condition === 'PERCENT_DOWN';
-        const notifTitle = `Cảnh báo giá ${alert.symbol}: ${currentCheckPrice.toFixed(2)} tr/lượng`;
+        const notifTitle = `Cảnh báo giá ${alert.symbol}: ${formatAlertVal(
+          currentCheckPrice,
+          resolvedUnit
+        )} ${unitLabel}`;
 
         if (dispatchResult.success) {
           // Cập nhật lastTriggeredAt (+ dịch mốc baselinePrice cho alert % chống kích hoạt lặp),

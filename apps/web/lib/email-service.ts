@@ -1,17 +1,27 @@
 import nodemailer from 'nodemailer';
-import { AlertCondition } from '@goldpulse/types';
+import { AlertCondition, AssetType, PriceUnit } from '@goldpulse/types';
+import { getShortUnitLabel } from './formatters';
 
 export interface SendAlertEmailParams {
   email: string;
   name?: string | null;
   symbol: string;
   symbolName?: string;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   condition: AlertCondition;
   targetPrice: number;
   percentThreshold?: number | null;
   baselinePrice?: number | null;
   currentPrice: number;
   triggeredAt?: Date;
+}
+
+function formatEmailNumber(value: number, unit: PriceUnit): string {
+  if (unit === 'VND_PER_KG') {
+    return Math.round(value).toLocaleString('vi-VN');
+  }
+  return value.toLocaleString('vi-VN');
 }
 
 export interface EmailDispatchResult {
@@ -72,9 +82,17 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
     month: '2-digit',
     year: 'numeric',
   });
+  const unit: PriceUnit = params.unit ?? 'MILLION_VND_PER_TAEL';
+  const unitText = getShortUnitLabel(unit, 'vi');
+  const isCoffee = params.assetType === 'COFFEE' || unit === 'VND_PER_KG' || unit === 'USD_PER_TON' || unit === 'USC_PER_LB';
   const targetDisplay = isPercent
-    ? `${params.condition === 'PERCENT_UP' ? '+' : '-'}${params.percentThreshold ?? 0}% (từ mốc ${(params.baselinePrice ?? params.targetPrice).toLocaleString('vi-VN')} tr)`
-    : `${params.targetPrice.toLocaleString('vi-VN')} tr/lượng`;
+    ? `${params.condition === 'PERCENT_UP' ? '+' : '-'}${params.percentThreshold ?? 0}% (từ mốc ${formatEmailNumber(
+        params.baselinePrice ?? params.targetPrice,
+        unit
+      )} ${unit === 'MILLION_VND_PER_TAEL' ? 'tr' : unitText})`
+    : `${formatEmailNumber(params.targetPrice, unit)} ${unitText}`;
+  const currentDisplay = `${formatEmailNumber(params.currentPrice, unit)} ${unitText}`;
+  const dashboardPath = isCoffee ? `${appUrl}/coffee` : appUrl;
   const conditionSymbolLabel =
     params.condition === 'ABOVE'
       ? '≥ (Lớn hơn hoặc bằng)'
@@ -138,7 +156,7 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
         </div>
         <div class="price-row">
           <span class="label">Giá thị trường hiện tại:</span>
-          <span class="value highlight-price">${params.currentPrice.toLocaleString('vi-VN')} tr/lượng</span>
+          <span class="value highlight-price">${currentDisplay}</span>
         </div>
       </div>
 
@@ -146,7 +164,7 @@ export function generateAlertEmailHtml(params: SendAlertEmailParams): string {
         💡 <em>Mẹo:</em> Bạn có thể truy cập dashboard GoldPulse để xem biểu đồ dự báo xu hướng trí tuệ nhân tạo và các phân tích kỹ thuật chuyên sâu trước khi đưa ra quyết định giao dịch.
       </p>
 
-      <a href="${appUrl}" class="btn">Xem Chi Tiết Biểu Đồ & Thị Trường</a>
+      <a href="${dashboardPath}" class="btn">Xem Chi Tiết Biểu Đồ & Thị Trường</a>
     </div>
     <div class="footer">
       GoldPulse Vietnam Financial Intelligence Platform &bull; Hệ thống thông báo tự động.
@@ -166,11 +184,13 @@ export async function sendPriceAlertEmail(
 ): Promise<EmailDispatchResult> {
   const html = generateAlertEmailHtml(params);
   const fallbackMessageId = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  const unit: PriceUnit = params.unit ?? 'MILLION_VND_PER_TAEL';
+  const unitText = getShortUnitLabel(unit, 'vi');
   const conditionLabel =
     params.condition === 'ABOVE'
-      ? `vượt trên ${params.targetPrice} tr/lượng`
+      ? `vượt trên ${formatEmailNumber(params.targetPrice, unit)} ${unitText}`
       : params.condition === 'BELOW'
-      ? `rơi dưới ${params.targetPrice} tr/lượng`
+      ? `rơi dưới ${formatEmailNumber(params.targetPrice, unit)} ${unitText}`
       : params.condition === 'PERCENT_UP'
       ? `tăng vượt +${params.percentThreshold ?? 0}%`
       : `giảm vượt -${params.percentThreshold ?? 0}%`;
