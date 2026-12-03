@@ -54,7 +54,7 @@
 | **Auth** | `POST /api/auth/{register,login,logout,forgot-password,reset-password}`, `GET /api/auth/{me,providers,google,google/callback,reset-password}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Tài khoản Local & Google OAuth PKCE, đặt lại mật khẩu, cài đặt Telegram & Daily Digest |
 | **Danh mục** | `GET`, `POST`, `PATCH`, `DELETE /api/portfolio` | User | Quản lý nắm giữ Vàng & Cà phê, tính giá vốn và P&L quy đổi VNĐ |
 | **Smart Alerts** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Quản lý cảnh báo Vàng & Cà phê (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, `EMAIL/TELEGRAM/BOTH`, tối đa 20) |
-| **In-App & Telegram** | `GET`, `PATCH /api/notifications`, `GET\|POST /api/notifications/telegram/test` | User | Đọc/đánh dấu thông báo và kiểm tra kết nối Telegram Bot |
+| **In-App & Telegram** | `GET`, `PATCH /api/notifications`, `GET\|POST /api/notifications/telegram/{test,connect,webhook,webhook/setup}` | User / Bot / Admin | Thông báo chưa đọc, Browser Notification, kết nối 1 chạm Telegram (`/start`, `/chatid`, `/price`, `/help`) & cài đặt Webhook |
 | **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification, gửi Email và Telegram |
 | **Cron** | `GET\|POST /api/cron/{crawl,crawl-coffee,crawl-news,daily-digest}` | `Bearer CRON_SECRET` | Thu thập giá vàng/cà phê/tin tức định kỳ & gửi Bản tin thị trường 08:30 / 17:00 |
 | **Admin** | `GET /api/admin/{stats,crawls,alerts,alert-logs,users}`, `POST /api/admin/crawls/trigger`, `PATCH /api/admin/users/[id]`, `PATCH\|DELETE /api/admin/alerts/[id]` | `ADMIN` | Thống kê, giám sát, phân quyền và kích hoạt crawler (`type=prices\|coffee\|news`) |

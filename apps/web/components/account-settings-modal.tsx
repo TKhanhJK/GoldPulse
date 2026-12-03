@@ -15,6 +15,7 @@ import {
   Send,
   BellRing,
   ExternalLink,
+  RefreshCw,
 } from 'lucide-react';
 import { GoogleBrandIcon } from './google-icon';
 import { fetchWithCache, getCachedData } from '@/lib/client-cache';
@@ -49,6 +50,8 @@ export function AccountSettingsModal({
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [unlinkingGoogle, setUnlinkingGoogle] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [openingTelegramDeepLink, setOpeningTelegramDeepLink] = useState(false);
+  const [syncingTelegram, setSyncingTelegram] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(() => {
     const cached = getCachedData<AuthProvidersResponse>('/api/auth/providers');
     return cached?.data?.success && typeof cached.data.google?.enabled === 'boolean'
@@ -79,6 +82,8 @@ export function AccountSettingsModal({
       setLinkingGoogle(false);
       setUnlinkingGoogle(false);
       setTestingTelegram(false);
+      setOpeningTelegramDeepLink(false);
+      setSyncingTelegram(false);
       setError(initialError || null);
       setSuccessMsg(initialSuccess || null);
     }
@@ -185,6 +190,53 @@ export function AccountSettingsModal({
       setError((err as Error).message);
     } finally {
       setUnlinkingGoogle(false);
+    }
+  };
+
+  const handleOpenTelegramDeepLink = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setOpeningTelegramDeepLink(true);
+    try {
+      const res = await fetch('/api/notifications/telegram/connect', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.deepLinkUrl) {
+        throw new Error(data.error || t.accountModal.telegramTestFailed);
+      }
+      window.open(data.deepLinkUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: unknown) {
+      setError((err as Error).message);
+    } finally {
+      setOpeningTelegramDeepLink(false);
+    }
+  };
+
+  const handleSyncTelegramConnection = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setSyncingTelegram(true);
+    try {
+      const res = await fetch('/api/notifications/telegram/connect', {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || t.accountModal.telegramTestFailed);
+      }
+      if (data.user) {
+        setTelegramChatId(data.user.telegramChatId || '');
+        setTelegramEnabled(Boolean(data.user.telegramEnabled));
+        onUpdated(data.user);
+      }
+      if (data.connected) {
+        setSuccessMsg(data.message);
+      } else {
+        setError(data.message);
+      }
+    } catch (err: unknown) {
+      setError((err as Error).message);
+    } finally {
+      setSyncingTelegram(false);
     }
   };
 
@@ -446,18 +498,51 @@ export function AccountSettingsModal({
             </div>
 
             {telegramBotInfo?.botUsername && (
-              <a
-                href={`https://t.me/${encodeURIComponent(telegramBotInfo.botUsername)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-sky-50 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30 transition-colors flex items-center justify-center gap-2"
-              >
-                <Send className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {t.accountModal.telegramOpenBotBtn.replace('{bot}', telegramBotInfo.botUsername)}
-                </span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
-              </a>
+              <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-500/10 border border-sky-200/80 dark:border-sky-500/25 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={openingTelegramDeepLink || syncingTelegram}
+                    onClick={() => void handleOpenTelegramDeepLink()}
+                    className="py-2 px-3 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    {openingTelegramDeepLink ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {openingTelegramDeepLink
+                        ? t.accountModal.telegramOpeningBot
+                        : t.accountModal.telegramQuickConnectBtn.replace(
+                            '{bot}',
+                            telegramBotInfo.botUsername
+                          )}
+                    </span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={syncingTelegram || openingTelegramDeepLink}
+                    onClick={() => void handleSyncTelegramConnection()}
+                    className="py-2 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    {syncingTelegram ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {syncingTelegram
+                        ? t.accountModal.telegramSyncing
+                        : t.accountModal.telegramSyncBtn}
+                    </span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {t.accountModal.telegramQuickConnectHint}
+                </p>
+              </div>
             )}
 
             <div>

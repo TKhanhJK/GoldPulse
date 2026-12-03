@@ -300,6 +300,11 @@ export interface Translations {
     telegramOpenBotBtn: string;
     telegramBotLiveBadge: string;
     telegramBotSimBadge: string;
+    telegramQuickConnectBtn: string;
+    telegramOpeningBot: string;
+    telegramSyncBtn: string;
+    telegramSyncing: string;
+    telegramQuickConnectHint: string;
     dailyDigestLabel: string;
     dailyDigestDesc: string;
   };
@@ -1125,6 +1130,12 @@ export const viTranslations: Translations = {
     telegramOpenBotBtn: 'Mở Bot @{bot} (/start)',
     telegramBotLiveBadge: 'Bot đang hoạt động',
     telegramBotSimBadge: 'Chế độ mô phỏng',
+    telegramQuickConnectBtn: '1. Kết nối nhanh qua @{bot}',
+    telegramOpeningBot: 'Đang tạo liên kết...',
+    telegramSyncBtn: '2. Đã bấm Start — Đồng bộ ngay',
+    telegramSyncing: 'Đang đồng bộ...',
+    telegramQuickConnectHint:
+      'Bấm nút (1) rồi nhấn Start trên Telegram, sau đó bấm nút (2) để tự điền Chat ID và bật cảnh báo.',
     dailyDigestLabel: 'Bản tin thị trường hàng ngày (08:30 & 17:00)',
     dailyDigestDesc: 'Nhận tóm tắt giá Vàng SJC, XAU/USD và Cà phê Tây Nguyên đầu & cuối ngày.',
   },
@@ -1995,6 +2006,12 @@ export const enTranslations: Translations = {
     telegramOpenBotBtn: 'Open @{bot} (/start)',
     telegramBotLiveBadge: 'Bot Live',
     telegramBotSimBadge: 'Simulator Mode',
+    telegramQuickConnectBtn: '1. One-click Connect @{bot}',
+    telegramOpeningBot: 'Creating link...',
+    telegramSyncBtn: '2. Pressed Start — Sync Now',
+    telegramSyncing: 'Syncing...',
+    telegramQuickConnectHint:
+      'Click (1), press Start in Telegram, then click (2) to auto-fill your Chat ID and enable alerts.',
     dailyDigestLabel: 'Daily Market Digest (08:30 & 17:00 ICT)',
     dailyDigestDesc: 'Receive morning & evening summaries of SJC Gold, XAU/USD, and Vietnam Coffee.',
   },
