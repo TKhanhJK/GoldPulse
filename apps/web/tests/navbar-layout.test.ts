@@ -15,6 +15,7 @@ describe('Navbar Alignment, Typography & Layout Regression Tests', () => {
     expect(content).toContain("href: '/coffee'");
     expect(content).toContain("href: '/analytics'");
     expect(content).toContain("href: '/prediction'");
+    expect(content).toContain("href: '/portfolio'");
     expect(content).toContain("href: '/alerts'");
   });
 

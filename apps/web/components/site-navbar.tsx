@@ -15,6 +15,7 @@ import {
   LogIn,
   LogOut,
   User as UserIcon,
+  Wallet,
 } from 'lucide-react';
 import { NotificationBell } from './notification-bell';
 import { BrandLogo } from './brand-logo';
@@ -56,6 +57,7 @@ export function SiteNavbar({
     { href: '/coffee', label: t.nav.coffee, icon: Coffee, accent: 'coffee' as const },
     { href: '/analytics', label: t.nav.analytics, icon: BarChart3, accent: 'default' as const },
     { href: '/prediction', label: t.nav.aiPrediction, icon: Brain, accent: 'ai' as const },
+    { href: '/portfolio', label: t.nav.portfolio, icon: Wallet, accent: 'default' as const },
     { href: '/alerts', label: t.nav.alerts, icon: Bell, accent: 'default' as const },
   ];
 
@@ -114,7 +116,7 @@ export function SiteNavbar({
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 shadow-xs transition-colors">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-3">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-6 xl:px-8 h-[72px] flex items-center justify-between gap-2.5">
           {/* Logo */}
           <Link href="/" className="shrink-0">
             <BrandLogo variant="navbar" />
@@ -123,7 +125,7 @@ export function SiteNavbar({
           {/* Desktop Multi-Page Navigation (Single straight horizontal line, never wraps) */}
           <nav
             aria-label="Main Navigation"
-            className="hidden lg:flex items-center gap-1 p-1 rounded-2xl bg-slate-100/85 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/70 shrink-0"
+            className="hidden lg:flex items-center gap-0.5 xl:gap-1 p-1 rounded-2xl bg-slate-100/85 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/70 shrink-0"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -133,7 +135,7 @@ export function SiteNavbar({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex items-center gap-2 h-9 px-3 xl:px-3.5 rounded-xl text-[13px] xl:text-sm font-semibold leading-none whitespace-nowrap shrink-0 transition-all ${getDesktopLinkClass(
+                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 xl:px-3 rounded-xl text-[13px] xl:text-sm font-semibold leading-none whitespace-nowrap shrink-0 transition-all ${getDesktopLinkClass(
                     Boolean(isActive),
                     item.accent
                   )}`}

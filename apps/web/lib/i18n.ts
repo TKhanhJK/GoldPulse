@@ -33,6 +33,7 @@ export interface Translations {
   nav: {
     overview: string;
     coffee: string;
+    portfolio: string;
     analytics: string;
     deepAnalytics: string;
     aiPrediction: string;
@@ -643,6 +644,56 @@ export interface Translations {
     marketSwitchGold: string;
     marketSwitchCoffee: string;
   };
+  portfolio: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    tabHoldings: string;
+    tabConverter: string;
+    quickConverterBtn: string;
+    guestBannerTitle: string;
+    guestBannerDesc: string;
+    syncGuestBtn: string;
+    syncingBtn: string;
+    kpiTotalValue: string;
+    kpiTotalCost: string;
+    kpiTotalPnl: string;
+    kpiAllocation: string;
+    goldValuationNote: string;
+    addFormTitle: string;
+    assetTypeLabel: string;
+    symbolLabel: string;
+    quantityLabel: string;
+    unitLabel: string;
+    avgBuyPriceLabel: string;
+    boughtDateLabel: string;
+    noteLabel: string;
+    notePlaceholder: string;
+    addBtn: string;
+    listTitle: string;
+    filterAll: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    colAsset: string;
+    colQuantity: string;
+    colAvgBuy: string;
+    colCurrentVal: string;
+    colPnl: string;
+    colAllocation: string;
+    colActions: string;
+    converterTitle: string;
+    converterSubtitle: string;
+    converterGoldTab: string;
+    converterCoffeeTab: string;
+    amountInputLabel: string;
+    impurityLabel: string;
+    cleanWeightLabel: string;
+    shopBuyEstimate: string;
+    shopSellEstimate: string;
+    spreadEstimate: string;
+    coffeeTotalEstimate: string;
+    equivalentsTitle: string;
+  };
 }
 
 export const viTranslations: Translations = {
@@ -678,6 +729,7 @@ export const viTranslations: Translations = {
   nav: {
     overview: 'Tổng Quan',
     coffee: 'Cà Phê',
+    portfolio: 'Danh Mục',
     analytics: 'Phân Tích',
     deepAnalytics: 'Phân Tích Sâu',
     aiPrediction: 'Dự Báo AI',
@@ -1326,6 +1378,60 @@ export const viTranslations: Translations = {
     marketSwitchGold: 'Thị trường Vàng',
     marketSwitchCoffee: 'Thị trường Cà phê',
   },
+  portfolio: {
+    badge: 'Quản Lý Tài Sản & Quy Đổi Đa Hàng Hóa',
+    title: 'Danh Mục Tài Sản (Vàng & Cà Phê) & Quy Đổi Nhanh',
+    subtitle:
+      'Theo dõi giá trị thực tế, lãi/lỗ tạm tính của các lô Vàng (định giá theo giá Mua vào của tiệm) và Cà phê (Tây Nguyên & ICE), kèm công cụ quy đổi đơn vị tức thời.',
+    tabHoldings: 'Danh mục & Lãi/Lỗ',
+    tabConverter: 'Công cụ Quy đổi nhanh',
+    quickConverterBtn: 'Quy đổi nhanh',
+    guestBannerTitle: 'Chế độ Khách dùng thử (lưu trên trình duyệt)',
+    guestBannerDesc:
+      'Bạn có thể thêm và tính lãi/lỗ ngay không cần đăng nhập. Đăng nhập tài khoản để đồng bộ bền vững lên CSDL và cho phép Trợ lý AI đọc danh mục của bạn.',
+    syncGuestBtn: 'Đồng bộ lô dùng thử vào tài khoản',
+    syncingBtn: 'Đang đồng bộ...',
+    kpiTotalValue: 'Tổng Giá Trị Hiện Tại',
+    kpiTotalCost: 'Tổng Vốn Đầu Tư',
+    kpiTotalPnl: 'Lãi / Lỗ Tạm Tính',
+    kpiAllocation: 'Tỷ Trọng Vàng / Cà Phê',
+    goldValuationNote:
+      'Lưu ý: Vàng được định giá theo giá Mua vào của tiệm (số tiền thực nhận nếu bán ngay, đã trừ spread). Sàn quốc tế quy đổi theo tỷ giá USD/VND hiện hành.',
+    addFormTitle: 'Thêm lô tài sản mới',
+    assetTypeLabel: 'Thị trường',
+    symbolLabel: 'Sản phẩm / Khu vực',
+    quantityLabel: 'Số lượng',
+    unitLabel: 'Đơn vị nhập',
+    avgBuyPriceLabel: 'Giá mua vào',
+    boughtDateLabel: 'Ngày mua',
+    noteLabel: 'Ghi chú (tùy chọn)',
+    notePlaceholder: 'VD: Lô mua đầu tháng, đại lý Đắk Lắk...',
+    addBtn: 'Thêm vào danh mục',
+    listTitle: 'Danh sách lô tài sản nắm giữ',
+    filterAll: 'Tất cả',
+    emptyTitle: 'Chưa có lô tài sản nào trong danh mục',
+    emptyDesc: 'Hãy thêm lô Vàng hoặc Cà phê đầu tiên ở biểu mẫu trên để theo dõi biến động lãi/lỗ theo thời gian thực.',
+    colAsset: 'Tài sản',
+    colQuantity: 'Khối lượng',
+    colAvgBuy: 'Giá vốn',
+    colCurrentVal: 'Giá trị hiện tại',
+    colPnl: 'Lãi / Lỗ',
+    colAllocation: 'Tỷ trọng',
+    colActions: 'Thao tác',
+    converterTitle: 'Công Cụ Quy Đổi Nhanh Vàng & Cà Phê',
+    converterSubtitle:
+      'Quy đổi tức thời giữa lượng, chỉ, gram, troy oz (Vàng) và kg, tạ, tấn, bao 60kg, lb (Cà phê) theo giá thị trường thực tế.',
+    converterGoldTab: 'Quy đổi Vàng',
+    converterCoffeeTab: 'Quy đổi Cà phê',
+    amountInputLabel: 'Khối lượng cần quy đổi',
+    impurityLabel: 'Tỷ lệ hao hụt / tạp chất (%)',
+    cleanWeightLabel: 'Khối lượng nhân sạch sau trừ tạp chất',
+    shopBuyEstimate: 'Ước tính tiền bán lại cho tiệm (giá Mua vào)',
+    shopSellEstimate: 'Ước tính chi phí mua từ tiệm (giá Bán ra)',
+    spreadEstimate: 'Chênh lệch mua – bán (Spread)',
+    coffeeTotalEstimate: 'Ước tính giá trị lô cà phê',
+    equivalentsTitle: 'Quy đổi tương đương sang các đơn vị khác',
+  },
 };
 
 export const enTranslations: Translations = {
@@ -1361,6 +1467,7 @@ export const enTranslations: Translations = {
   nav: {
     overview: 'Overview',
     coffee: 'Coffee',
+    portfolio: 'Portfolio',
     analytics: 'Analytics',
     deepAnalytics: 'Deep Analytics',
     aiPrediction: 'AI Forecast',
@@ -2008,6 +2115,60 @@ export const enTranslations: Translations = {
     newsSubtitle: 'Track Central Highlands harvest, Brazil weather, ICE certified stocks, and Vietnam coffee exports',
     marketSwitchGold: 'Gold Market',
     marketSwitchCoffee: 'Coffee Market',
+  },
+  portfolio: {
+    badge: 'Multi-Asset Portfolio & Smart Converter',
+    title: 'Gold & Coffee Portfolio Tracker & Unit Converter',
+    subtitle:
+      'Track live valuation and unrealized P&L for Gold (valued at dealer Buy price) and Coffee (Vietnam & ICE futures), plus instant commodity unit conversions.',
+    tabHoldings: 'Portfolio & P&L',
+    tabConverter: 'Quick Converter',
+    quickConverterBtn: 'Quick Converter',
+    guestBannerTitle: 'Guest Preview Mode (saved in browser)',
+    guestBannerDesc:
+      'Try adding holdings and tracking live P&L immediately. Sign in to sync permanently to the database and let the AI Assistant analyze your portfolio.',
+    syncGuestBtn: 'Sync guest holdings to account',
+    syncingBtn: 'Syncing...',
+    kpiTotalValue: 'Total Market Value',
+    kpiTotalCost: 'Total Cost Basis',
+    kpiTotalPnl: 'Unrealized P&L',
+    kpiAllocation: 'Gold / Coffee Split',
+    goldValuationNote:
+      'Note: Gold holdings are valued at dealer Buy price (realizable cash value net of spread). Global futures are converted at live USD/VND.',
+    addFormTitle: 'Add new holding lot',
+    assetTypeLabel: 'Market',
+    symbolLabel: 'Product / Region',
+    quantityLabel: 'Quantity',
+    unitLabel: 'Input unit',
+    avgBuyPriceLabel: 'Buy price',
+    boughtDateLabel: 'Purchase date',
+    noteLabel: 'Note (optional)',
+    notePlaceholder: 'e.g. Monthly gold bar lot, Dak Lak harvest batch...',
+    addBtn: 'Add to portfolio',
+    listTitle: 'Portfolio holdings list',
+    filterAll: 'All',
+    emptyTitle: 'No holdings in your portfolio yet',
+    emptyDesc: 'Add your first Gold or Coffee lot above to monitor real-time valuation and unrealized P&L.',
+    colAsset: 'Asset',
+    colQuantity: 'Quantity',
+    colAvgBuy: 'Avg Cost',
+    colCurrentVal: 'Current Value',
+    colPnl: 'P&L',
+    colAllocation: 'Weight',
+    colActions: 'Actions',
+    converterTitle: 'Smart Gold & Coffee Unit Converter',
+    converterSubtitle:
+      'Convert instantly across tael, chi, gram, troy oz (Gold) and kg, quintal, MT, 60kg bag, lb (Coffee) using live market quotes.',
+    converterGoldTab: 'Gold Converter',
+    converterCoffeeTab: 'Coffee Converter',
+    amountInputLabel: 'Weight to convert',
+    impurityLabel: 'Moisture / impurity deduction (%)',
+    cleanWeightLabel: 'Net clean bean weight',
+    shopBuyEstimate: 'Estimated cash if selling to dealer (Buy price)',
+    shopSellEstimate: 'Estimated cost to buy from dealer (Sell price)',
+    spreadEstimate: 'Dealer buy – sell spread',
+    coffeeTotalEstimate: 'Estimated coffee batch value',
+    equivalentsTitle: 'Equivalent weights across standard units',
   },
 };
 

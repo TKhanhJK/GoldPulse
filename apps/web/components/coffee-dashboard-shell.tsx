@@ -18,7 +18,7 @@ import { NewsHub } from './news-hub';
 import { usePreferences } from './preferences-provider';
 import { formatDateLocalized } from '@/lib/formatters';
 import { DEFAULT_FALLBACK_COFFEE_VN_AVG } from '@/lib/market-constants';
-import { Coffee, RefreshCw, Brain, BarChart3, Bell, Clock } from 'lucide-react';
+import { Coffee, RefreshCw, Brain, BarChart3, Bell, Clock, Calculator } from 'lucide-react';
 
 const CoffeePriceChart = dynamic(
   () => import('./coffee-price-chart').then((mod) => mod.CoffeePriceChart),
@@ -154,6 +154,13 @@ export function CoffeeDashboardShell({
                 >
                   <BarChart3 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>{t.coffee.analyticsCta}</span>
+                </Link>
+                <Link
+                  href="/portfolio?tab=converter"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-emerald-400 transition-colors"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>{t.portfolio.quickConverterBtn}</span>
                 </Link>
               </div>
             </div>

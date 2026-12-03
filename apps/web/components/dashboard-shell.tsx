@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { GoldPriceItem, NewsPaginationResponse, RealtimeConnectionMode, UserSession } from '@goldpulse/types';
 import { MarketTicker } from './market-ticker';
@@ -13,7 +14,7 @@ import { usePreferences } from './preferences-provider';
 import { formatDateLocalized } from '@/lib/formatters';
 import { DEFAULT_FALLBACK_SJC_SELL } from '@/lib/market-constants';
 import { useRealtimeMarket } from '@/lib/use-realtime-market';
-import { Sparkles, RefreshCw, Bell, Pause, Play, Radio } from 'lucide-react';
+import { Sparkles, RefreshCw, Bell, Pause, Play, Radio, Calculator } from 'lucide-react';
 
 const PriceChart = dynamic(
   () => import('./price-chart').then((mod) => mod.PriceChart),
@@ -162,6 +163,15 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
               <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5 max-w-2xl leading-relaxed">
                 {t.hero.subtitle}
               </p>
+              <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                <Link
+                  href="/portfolio?tab=converter"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-amber-400 transition-colors shadow-2xs"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>{t.portfolio.quickConverterBtn}</span>
+                </Link>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 text-xs shadow-xs">
