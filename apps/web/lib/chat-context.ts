@@ -2,9 +2,11 @@ import { prisma } from '@goldpulse/database';
 import {
   AiPredictionResponse,
   AlertCondition,
+  ChatMarketScope,
   CoffeePriceItem,
   GoldPriceItem,
   NewsItem,
+  PortfolioSummary,
   PriceForecastResponse,
   PriceHistoryPoint,
   PriceUnit,
@@ -15,6 +17,8 @@ import {
 import { getLatestPricesData, getNewsData, getPriceHistoryData } from './api-services';
 import { getCoffeePriceHistoryData, getLatestCoffeePricesData } from './coffee-service';
 import { getForecastData } from './forecasting-engine';
+import { getUserPortfolioSummary } from './portfolio-service';
+import { getQuantityUnitLabel } from './portfolio-math';
 import { getAiPredictionData } from './prediction';
 import { fetchWorldGoldSnapshot } from './world-gold-service';
 import { fetchWorldCoffeeSnapshot } from './world-coffee-service';
@@ -49,6 +53,7 @@ export interface PriceTrend7dSummary {
 
 export interface ChatMarketContext {
   targetSymbol: string;
+  scope?: ChatMarketScope;
   updatedAt: string;
   prices: GoldPriceItem[];
   worldGold: WorldGoldConversion | null;
@@ -65,6 +70,7 @@ export interface ChatMarketContext {
   coffeeTrend30d?: PriceTrend7dSummary | null;
   coffeeHistory30dPoints?: PriceHistoryPoint[];
   coffeeNews?: NewsItem[];
+  portfolio?: PortfolioSummary | null;
   userAlerts: UserActiveAlertSummary[];
   user: UserSession | null;
 }
@@ -192,19 +198,36 @@ function summarizeHistoryPoints(symbol: string, pts: PriceHistoryPoint[]): Price
   };
 }
 
+const PORTFOLIO_MESSAGE_REGEX =
+  /(danh muc|tai san|lai lo|loi lo|lai hay lo|portfolio|lo vang|lo ca phe|dang nam giu|so huu|gia von|ty trong)/;
+
+export function isPortfolioChatMessage(message: string): boolean {
+  const normalized = normalizeVietnameseText(message);
+  return PORTFOLIO_MESSAGE_REGEX.test(normalized);
+}
+
 /**
  * Thu thập ảnh chụp dữ liệu thị trường thực tế từ các service nội bộ của GoldPulse:
- * giá mới nhất, vàng thế giới, lịch sử 7d & 30d, dự báo AI Prediction, tin tức và cảnh báo cá nhân.
+ * giá vàng & cà phê mới nhất, quy đổi thế giới, lịch sử 7d & 30d, dự báo AI Prediction,
+ * tin tức, danh mục tài sản cá nhân và cảnh báo đang bật.
  */
 export async function buildChatMarketContext(options: {
   message: string;
   selectedSymbol?: string;
+  scope?: ChatMarketScope;
   user?: UserSession | null;
 }): Promise<ChatMarketContext> {
-  const targetSymbol = detectTargetSymbol(options.message, options.selectedSymbol);
+  const scope = options.scope;
+  const fallbackSymbol =
+    options.selectedSymbol || (scope === 'COFFEE' ? 'COFFEE_VN_AVG' : 'SJC_1L');
+  const targetSymbol = detectTargetSymbol(options.message, fallbackSymbol);
   const user = options.user ?? null;
   const isCoffeeTarget = isCoffeeSymbol(targetSymbol);
-  const shouldLoadCoffee = isCoffeeTarget || isCoffeeChatMessage(options.message, options.selectedSymbol);
+  const shouldLoadCoffee =
+    scope === 'COFFEE' ||
+    scope === 'ALL' ||
+    isCoffeeTarget ||
+    isCoffeeChatMessage(options.message, options.selectedSymbol);
   const goldTargetSymbol = isCoffeeTarget ? 'SJC_1L' : targetSymbol;
   const coffeeTargetSymbol = isCoffeeTarget ? targetSymbol : 'COFFEE_VN_AVG';
 
@@ -219,6 +242,7 @@ export async function buildChatMarketContext(options: {
     coffeeNewsResult,
     coffeePredictionResult,
     coffeeHistory30dResult,
+    portfolioResult,
   ] = await Promise.allSettled([
     getLatestPricesData(),
     getNewsData(1, 5, { category: 'GOLD' }),
@@ -244,6 +268,7 @@ export async function buildChatMarketContext(options: {
     shouldLoadCoffee ? getNewsData(1, 5, { category: 'COFFEE' }) : Promise.resolve(null),
     shouldLoadCoffee ? getAiPredictionData(coffeeTargetSymbol, 7) : Promise.resolve(null),
     shouldLoadCoffee ? getCoffeePriceHistoryData(coffeeTargetSymbol, '30d') : Promise.resolve(null),
+    user ? getUserPortfolioSummary(user.id) : Promise.resolve(null),
   ]);
 
   const prices = pricesResult.status === 'fulfilled' ? pricesResult.value.data : [];
@@ -333,8 +358,14 @@ export async function buildChatMarketContext(options: {
         }))
       : [];
 
+  const portfolio: PortfolioSummary | null =
+    portfolioResult.status === 'fulfilled' && portfolioResult.value
+      ? portfolioResult.value
+      : null;
+
   return {
     targetSymbol,
+    scope,
     updatedAt: isCoffeeTarget && coffeeUpdatedAt ? coffeeUpdatedAt : goldUpdatedAt,
     prices,
     worldGold,
@@ -351,6 +382,7 @@ export async function buildChatMarketContext(options: {
     coffeeTrend30d,
     coffeeHistory30dPoints,
     coffeeNews,
+    portfolio,
     userAlerts,
     user,
   };
@@ -362,7 +394,9 @@ export async function buildChatMarketContext(options: {
 export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string {
   const sections: string[] = [];
 
-  sections.push(`Thời điểm dữ liệu GoldPulse: ${ctx.updatedAt}`);
+  sections.push(
+    `Thời điểm dữ liệu GoldPulse: ${ctx.updatedAt}${ctx.scope ? ` | Phạm vi thị trường đang chọn: ${ctx.scope}` : ''}`
+  );
 
   if (ctx.prices.length > 0) {
     const priceLines = ctx.prices.map((p) => {
@@ -519,6 +553,34 @@ export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string 
       return `${idx + 1}. [${n.source} | ${dateStr}] ${n.title} — ${n.summary}`;
     });
     sections.push(`9. TIN TỨC THỊ TRƯỜNG CÀ PHÊ MỚI NHẤT:\n${coffeeNewsLines.join('\n')}`);
+  }
+
+  if (ctx.user && ctx.portfolio) {
+    const pf = ctx.portfolio;
+    if (pf.holdingsCount > 0) {
+      const pnlSign = pf.totalPnlVnd >= 0 ? '+' : '';
+      const lotLines = pf.holdings.slice(0, 8).map((item) => {
+        const sign = item.pnlVnd >= 0 ? '+' : '';
+        const qtyUnit = getQuantityUnitLabel(item.quantityUnit, 'vi');
+        return (
+          `- ${item.symbol} (${item.assetType}): ${item.quantity} ${qtyUnit} | ` +
+          `Giá vốn ${formatPriceByUnit(item.avgBuyPrice, item.priceUnit, 'vi')} | ` +
+          `Định giá hiện tại ${formatPriceByUnit(item.currentPrice, item.priceUnit, 'vi')} | ` +
+          `Lãi/Lỗ ${sign}${Math.round(item.pnlVnd).toLocaleString('vi-VN')} VNĐ (${sign}${item.pnlPercent.toFixed(2)}%)`
+        );
+      });
+      sections.push(
+        `10. DANH MỤC TÀI SẢN CỦA NGƯỜI DÙNG (${pf.holdingsCount} lô | Quy đổi VNĐ):\n` +
+          `- Tổng giá trị hiện tại: ${Math.round(pf.totalValueVnd).toLocaleString('vi-VN')} VNĐ (Vàng ${pf.goldAllocationPercent.toFixed(1)}% · Cà phê ${pf.coffeeAllocationPercent.toFixed(1)}%)\n` +
+          `- Tổng giá vốn đầu tư: ${Math.round(pf.totalCostVnd).toLocaleString('vi-VN')} VNĐ\n` +
+          `- Tổng Lãi/Lỗ tạm tính: ${pnlSign}${Math.round(pf.totalPnlVnd).toLocaleString('vi-VN')} VNĐ (${pnlSign}${pf.totalPnlPercent.toFixed(2)}%)\n` +
+          `${lotLines.join('\n')}`
+      );
+    } else {
+      sections.push(
+        '10. DANH MỤC TÀI SẢN CỦA NGƯỜI DÙNG: Người dùng chưa thêm lô Vàng hoặc Cà phê nào tại trang /portfolio.'
+      );
+    }
   }
 
   return sections.join('\n\n');

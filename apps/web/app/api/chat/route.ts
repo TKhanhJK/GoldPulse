@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     const marketContext = await buildChatMarketContext({
       message: validation.value.message,
       selectedSymbol: validation.value.selectedSymbol,
+      scope: validation.value.scope,
       user,
     });
 

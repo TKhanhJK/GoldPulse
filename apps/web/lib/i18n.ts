@@ -281,6 +281,14 @@ export interface Translations {
     title: string;
     liveDataBadge: string;
     subtitle: string;
+    subtitleAll: string;
+    subtitleGold: string;
+    subtitleCoffee: string;
+    scopeLabel: string;
+    scopeAria: string;
+    scopeAll: string;
+    scopeGold: string;
+    scopeCoffee: string;
     openAlertTitle: string;
     clearHistoryTitle: string;
     closeTitle: string;
@@ -292,10 +300,19 @@ export interface Translations {
     balancedModeTitle: string;
     greetingTitle: string;
     greetingBody: string;
+    greetingBodyAll: string;
+    greetingBodyGold: string;
+    greetingBodyCoffee: string;
     quickPromptsTitle: string;
     quickPrompts: readonly string[];
+    quickPromptsAll: readonly string[];
+    quickPromptsGold: readonly string[];
+    quickPromptsCoffee: readonly string[];
     analyzing: string;
     placeholder: string;
+    placeholderAll: string;
+    placeholderGold: string;
+    placeholderCoffee: string;
     inputAria: string;
     sendAria: string;
     sendTitle: string;
@@ -990,7 +1007,15 @@ export const viTranslations: Translations = {
     ariaSection: 'Trợ lý AI Tài chính GoldPulse',
     title: 'Trợ lý AI GoldPulse',
     liveDataBadge: 'Dữ liệu thực',
-    subtitle: 'Hỏi đáp giá SJC/DOJI/PNJ, dự báo & tin NHNN',
+    subtitle: 'Vàng SJC/DOJI/PNJ, Cà phê Tây Nguyên/ICE & Danh mục',
+    subtitleAll: 'Vàng SJC/XAU, Cà phê Tây Nguyên/ICE & Danh mục',
+    subtitleGold: 'Giá vàng SJC/DOJI/PNJ, XAU/USD, dự báo & tin NHNN',
+    subtitleCoffee: 'Cà phê Tây Nguyên (VNĐ/kg), Robusta/Arabica & dự báo',
+    scopeLabel: 'Thị trường:',
+    scopeAria: 'Chọn phạm vi thị trường hỏi đáp',
+    scopeAll: 'Tất cả',
+    scopeGold: 'Vàng',
+    scopeCoffee: 'Cà phê',
     openAlertTitle: 'Mở thiết lập Cảnh báo giá',
     clearHistoryTitle: 'Xóa lịch sử trò chuyện phiên này',
     closeTitle: 'Đóng trợ lý (Esc)',
@@ -1002,17 +1027,43 @@ export const viTranslations: Translations = {
     balancedModeTitle: 'Ưu tiên Gemini 2.5 Flash — phản hồi nhanh, cân bằng',
     greetingTitle: 'Xin chào! Tôi có thể giúp gì cho bạn?',
     greetingBody:
+      'Tôi kết nối trực tiếp với dữ liệu Vàng (SJC, DOJI, PNJ, XAU/USD), Cà phê (Tây Nguyên VNĐ/kg, Robusta London, Arabica NY), AI Prediction, tin tức và Danh mục tài sản của bạn trên GoldPulse.',
+    greetingBodyAll:
+      'Tôi kết nối trực tiếp với cả 2 thị trường Vàng (SJC/DOJI/PNJ, XAU/USD) và Cà phê (Tây Nguyên VNĐ/kg, Robusta/Arabica ICE), cùng AI Prediction và Danh mục tài sản của bạn.',
+    greetingBodyGold:
       "Tôi kết nối trực tiếp với dữ liệu giá vàng SJC, DOJI, PNJ, quy đổi XAU/USD, mô hình dự báo Holt's Linear / RSI và tin tức NHNN trên GoldPulse.",
+    greetingBodyCoffee:
+      'Tôi kết nối trực tiếp với giá cà phê nhân xô Tây Nguyên (Đắk Lắk, Đắk Nông, Gia Lai, Lâm Đồng theo VNĐ/kg), sàn Robusta London, Arabica New York, AI Prediction và tin ngành cà phê.',
     quickPromptsTitle: 'Gợi ý câu hỏi nhanh',
     quickPrompts: [
+      'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
+      'Giá vàng SJC và PNJ hôm nay thế nào?',
+      'Giá cà phê Đắk Lắk và Robusta London hôm nay?',
+      'Danh mục tài sản của tôi đang lãi hay lỗ?',
+    ],
+    quickPromptsAll: [
+      'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
+      'Tóm tắt thị trường vàng và cà phê hôm nay',
+      'Danh mục tài sản của tôi đang lãi hay lỗ?',
+      'So sánh dự báo AI 7 ngày tới giữa Vàng và Cà phê',
+    ],
+    quickPromptsGold: [
       'Giá vàng hôm nay thế nào?',
-      'Giá vàng đang có xu hướng tăng hay giảm?',
       'So sánh giá SJC và PNJ',
       'Tại sao giá vàng trong nước chênh lệch với thế giới?',
       'Phân tích biến động giá vàng trong 30 ngày qua',
     ],
+    quickPromptsCoffee: [
+      'So sánh giá cà phê các tỉnh Tây Nguyên hôm nay',
+      'Giá cà phê Robusta London và Arabica New York quy đổi VNĐ/kg?',
+      'Dự báo xu hướng giá cà phê Tây Nguyên 7 ngày tới',
+      'Tin tức mới nhất về thị trường cà phê',
+    ],
     analyzing: 'Đang phân tích dữ liệu thị trường...',
-    placeholder: 'Hỏi về giá SJC, chênh lệch thế giới, dự báo...',
+    placeholder: 'Hỏi về giá Vàng, Cà phê Tây Nguyên, Danh mục P&L...',
+    placeholderAll: 'Hỏi so sánh Vàng & Cà phê, Danh mục P&L, dự báo AI...',
+    placeholderGold: 'Hỏi về giá SJC/PNJ, chênh lệch XAU/USD, dự báo...',
+    placeholderCoffee: 'Hỏi về cà phê Đắk Lắk, Robusta London, dự báo...',
     inputAria: 'Nhập câu hỏi cho trợ lý AI GoldPulse',
     sendAria: 'Gửi câu hỏi',
     sendTitle: 'Gửi câu hỏi (Enter)',
@@ -1728,7 +1779,15 @@ export const enTranslations: Translations = {
     ariaSection: 'GoldPulse AI Financial Assistant',
     title: 'GoldPulse AI Assistant',
     liveDataBadge: 'Live Data',
-    subtitle: 'Ask about SJC/DOJI/PNJ prices, forecasts & SBV news',
+    subtitle: 'Gold SJC/XAU, Vietnam Coffee/ICE & Portfolio P&L',
+    subtitleAll: 'Gold SJC/XAU, Vietnam Coffee/ICE & Portfolio P&L',
+    subtitleGold: 'Ask about SJC/DOJI/PNJ prices, XAU/USD, forecasts & SBV',
+    subtitleCoffee: 'Central Highlands coffee (VND/kg), Robusta/Arabica & AI',
+    scopeLabel: 'Market:',
+    scopeAria: 'Select market scope',
+    scopeAll: 'All',
+    scopeGold: 'Gold',
+    scopeCoffee: 'Coffee',
     openAlertTitle: 'Open Price Alerts',
     clearHistoryTitle: 'Clear this session chat history',
     closeTitle: 'Close assistant (Esc)',
@@ -1740,17 +1799,43 @@ export const enTranslations: Translations = {
     balancedModeTitle: 'Prioritize Gemini 2.5 Flash — fast, balanced replies',
     greetingTitle: 'Hello! How can I assist you today?',
     greetingBody:
+      'I connect directly to live Gold (SJC, DOJI, PNJ, XAU/USD), Coffee (Central Highlands VND/kg, London Robusta, NY Arabica), AI Prediction, news, and your Portfolio on GoldPulse.',
+    greetingBodyAll:
+      'I connect directly to both Gold (SJC/DOJI/PNJ, XAU/USD) and Coffee (Central Highlands VND/kg, ICE Robusta/Arabica), plus AI Prediction and your live Portfolio P&L.',
+    greetingBodyGold:
       "I connect directly to live SJC, DOJI, PNJ prices, XAU/USD conversion, Holt's Linear / RSI forecasts, and SBV policy news on GoldPulse.",
+    greetingBodyCoffee:
+      'I connect directly to Central Highlands coffee prices (Dak Lak, Dak Nong, Gia Lai, Lam Dong in VND/kg), ICE Robusta/Arabica, AI forecasts, and coffee industry news.',
     quickPromptsTitle: 'Quick Suggested Questions',
     quickPrompts: [
-      'What are today’s Vietnam gold prices?',
-      'Is gold trending up or down right now?',
-      'Compare SJC and PNJ gold prices',
-      'Why is Vietnam SJC gold higher than world gold?',
-      'Analyze gold price movements over the past 30 days',
+      'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
+      'Giá vàng SJC và PNJ hôm nay thế nào?',
+      'Giá cà phê Đắk Lắk và Robusta London hôm nay?',
+      'Danh mục tài sản của tôi đang lãi hay lỗ?',
+    ],
+    quickPromptsAll: [
+      'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
+      'Tóm tắt thị trường vàng và cà phê hôm nay',
+      'Danh mục tài sản của tôi đang lãi hay lỗ?',
+      'So sánh dự báo AI 7 ngày tới giữa Vàng và Cà phê',
+    ],
+    quickPromptsGold: [
+      'Giá vàng hôm nay thế nào?',
+      'So sánh giá SJC và PNJ',
+      'Tại sao giá vàng trong nước chênh lệch với thế giới?',
+      'Phân tích biến động giá vàng trong 30 ngày qua',
+    ],
+    quickPromptsCoffee: [
+      'So sánh giá cà phê các tỉnh Tây Nguyên hôm nay',
+      'Giá cà phê Robusta London và Arabica New York quy đổi VNĐ/kg?',
+      'Dự báo xu hướng giá cà phê Tây Nguyên 7 ngày tới',
+      'Tin tức mới nhất về thị trường cà phê',
     ],
     analyzing: 'Analyzing market data...',
-    placeholder: 'Ask about SJC price, world spread, AI forecast...',
+    placeholder: 'Ask about Gold, Vietnam Coffee, Portfolio P&L...',
+    placeholderAll: 'Compare Gold & Coffee, check Portfolio P&L, AI forecasts...',
+    placeholderGold: 'Ask about SJC price, XAU/USD spread, AI forecast...',
+    placeholderCoffee: 'Ask about Dak Lak coffee, Robusta London, AI forecast...',
     inputAria: 'Enter your question for GoldPulse AI Assistant',
     sendAria: 'Send question',
     sendTitle: 'Send question (Enter)',

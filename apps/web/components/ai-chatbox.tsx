@@ -5,6 +5,7 @@ import Image from 'next/image';
 import {
   ChatChartData,
   ChatHistoryTurn,
+  ChatMarketScope,
   ChatMessageItem,
   ChatModelTier,
   ChatProviderMode,
@@ -25,6 +26,9 @@ import {
   Database,
   Clock,
   BarChart3,
+  Coffee,
+  Coins,
+  Layers,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -36,9 +40,11 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
+  ReferenceLine,
 } from 'recharts';
 import { CHAT_MAX_MESSAGE_LENGTH } from '@/lib/validators';
 import { formatDateLocalized } from '@/lib/formatters';
+import { isCoffeeSymbol } from '@/lib/market-constants';
 import { usePreferences } from './preferences-provider';
 
 const CHAT_STORAGE_KEY = 'goldpulse_ai_chat_history_v2';
@@ -47,6 +53,7 @@ const MAX_SENT_HISTORY = 8;
 
 interface AiChatboxProps {
   defaultSymbol?: string;
+  defaultScope?: ChatMarketScope;
   onOpenAlert?: (symbol: string) => void;
 }
 
@@ -79,38 +86,113 @@ function renderFormattedContent(content: string): React.ReactNode {
   });
 }
 
+function formatChartAxisTick(val: number, unit: string): string {
+  const normalizedUnit = unit.toLowerCase();
+  if (normalizedUnit === '%') {
+    return `${val > 0 ? '+' : ''}${val.toFixed(1)}%`;
+  }
+  if (normalizedUnit.includes('kg') || normalizedUnit.includes('vnd_per_kg')) {
+    return `${Math.round(val / 1000)}k`;
+  }
+  if (normalizedUnit.includes('tấn') || normalizedUnit.includes('ton')) {
+    return `$${(val / 1000).toFixed(1)}k`;
+  }
+  if (normalizedUnit.includes('usc') || normalizedUnit.includes('/lb')) {
+    return `${Math.round(val)}c`;
+  }
+  return val.toFixed(1);
+}
+
+function formatChartTooltipVal(val: number, unit: string): string {
+  const normalizedUnit = unit.toLowerCase();
+  if (normalizedUnit === '%') {
+    return `${val > 0 ? '+' : ''}${val.toFixed(2)}%`;
+  }
+  if (normalizedUnit.includes('kg') || normalizedUnit.includes('vnd_per_kg')) {
+    return `${Math.round(val).toLocaleString('vi-VN')} ₫/kg`;
+  }
+  if (normalizedUnit.includes('tấn') || normalizedUnit.includes('ton')) {
+    return `$${Math.round(val).toLocaleString('en-US')}/tấn`;
+  }
+  if (normalizedUnit.includes('usc') || normalizedUnit.includes('/lb')) {
+    return `${val.toFixed(2)} USc/lb`;
+  }
+  return `${val.toFixed(2)} ${unit}`;
+}
+
 function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolean }) {
   if (!chart.data || chart.data.length < 2) return null;
+
+  const isPercentChart = chart.unit === '%' || chart.type === 'cross_asset_comparison';
+  const inferredTheme =
+    chart.assetTheme ??
+    (chart.type === 'cross_asset_comparison'
+      ? 'mixed'
+      : chart.unit.toLowerCase().includes('kg') ||
+          chart.unit.toLowerCase().includes('tấn') ||
+          chart.unit.toLowerCase().includes('usc')
+        ? 'coffee'
+        : 'gold');
 
   const numericValues = chart.data
     .flatMap((d) => [d.value, d.secondaryValue])
     .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   const minVal = numericValues.length > 0 ? Math.min(...numericValues) : 0;
   const maxVal = numericValues.length > 0 ? Math.max(...numericValues) : 100;
-  const pad = Math.max(0.4, (maxVal - minVal) * 0.15);
-  const yDomain: [number, number] = [
-    Math.max(0, Math.floor((minVal - pad) * 10) / 10),
-    Math.ceil((maxVal + pad) * 10) / 10,
-  ];
+  const span = maxVal - minVal;
+  const pad = isPercentChart
+    ? Math.max(0.5, span * 0.18)
+    : Math.max(maxVal > 1000 ? 500 : 0.4, span * 0.15);
+
+  const yDomain: [number, number] = isPercentChart
+    ? [Math.floor((minVal - pad) * 10) / 10, Math.ceil((maxVal + pad) * 10) / 10]
+    : [
+        Math.max(0, Math.floor((minVal - pad) * 10) / 10),
+        Math.ceil((maxVal + pad) * 10) / 10,
+      ];
 
   const gridColor = isDark ? '#334155' : '#E2E8F0';
   const tickColor = isDark ? '#94A3B8' : '#475569';
-  const primaryLineColor = isDark ? '#F8FAFC' : '#0F172A';
+
+  const primaryColor =
+    inferredTheme === 'mixed'
+      ? '#F59E0B'
+      : inferredTheme === 'coffee'
+        ? '#10B981'
+        : chart.type === 'brand_comparison'
+          ? '#F59E0B'
+          : isDark
+            ? '#F8FAFC'
+            : '#0F172A';
+
+  const secondaryColor =
+    inferredTheme === 'mixed'
+      ? '#10B981'
+      : inferredTheme === 'coffee'
+        ? '#059669'
+        : chart.type === 'brand_comparison'
+          ? '#94A3B8'
+          : '#F59E0B';
+
+  const iconColorClass =
+    inferredTheme === 'coffee'
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : 'text-amber-600 dark:text-amber-400';
 
   return (
     <div className="mt-2 w-full max-w-[96%] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 shadow-2xs">
       <div className="flex items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
-          <BarChart3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <BarChart3 className={`w-3.5 h-3.5 shrink-0 ${iconColorClass}`} />
           <span className="truncate">{chart.title}</span>
         </div>
         <span className="text-[10px] text-slate-400 shrink-0">{chart.unit}</span>
       </div>
 
-      <div className="h-36 w-full">
+      <div className="h-40 w-full">
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === 'brand_comparison' ? (
-            <BarChart data={chart.data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+            <BarChart data={chart.data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
               <XAxis
                 dataKey="label"
@@ -119,7 +201,9 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
                 tickLine={false}
               />
               <YAxis
+                width={46}
                 domain={yDomain}
+                tickFormatter={(v) => formatChartAxisTick(Number(v), chart.unit)}
                 tick={{ fontSize: 10, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
@@ -133,15 +217,17 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
                   color: isDark ? '#F1F5F9' : '#0F172A',
                   boxShadow: '0 4px 12px rgba(15,23,42,0.12)',
                 }}
-                formatter={(val) =>
-                  typeof val === 'number' ? [`${val.toFixed(2)} ${chart.unit}`, ''] : ['—', '']
+                formatter={(val, name) =>
+                  typeof val === 'number'
+                    ? [formatChartTooltipVal(val, chart.unit), String(name ?? '')]
+                    : ['—', String(name ?? '')]
                 }
               />
               {chart.secondaryLabel && (
                 <Bar
                   dataKey="secondaryValue"
                   name={chart.secondaryLabel}
-                  fill="#94A3B8"
+                  fill={secondaryColor}
                   radius={[4, 4, 0, 0]}
                   maxBarSize={22}
                 />
@@ -149,14 +235,17 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
               <Bar
                 dataKey="value"
                 name={chart.primaryLabel}
-                fill="#F59E0B"
+                fill={primaryColor}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={22}
               />
             </BarChart>
           ) : (
-            <LineChart data={chart.data} margin={{ top: 4, right: 6, left: -18, bottom: 0 }}>
+            <LineChart data={chart.data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+              {isPercentChart && (
+                <ReferenceLine y={0} stroke={tickColor} strokeDasharray="3 3" strokeOpacity={0.6} />
+              )}
               <XAxis
                 dataKey="label"
                 tick={{ fontSize: 10, fill: tickColor }}
@@ -165,7 +254,9 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
                 minTickGap={16}
               />
               <YAxis
+                width={46}
                 domain={yDomain}
+                tickFormatter={(v) => formatChartAxisTick(Number(v), chart.unit)}
                 tick={{ fontSize: 10, fill: tickColor }}
                 axisLine={false}
                 tickLine={false}
@@ -179,15 +270,17 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
                   color: isDark ? '#F1F5F9' : '#0F172A',
                   boxShadow: '0 4px 12px rgba(15,23,42,0.12)',
                 }}
-                formatter={(val) =>
-                  typeof val === 'number' ? [`${val.toFixed(2)} ${chart.unit}`, ''] : ['—', '']
+                formatter={(val, name) =>
+                  typeof val === 'number'
+                    ? [formatChartTooltipVal(val, chart.unit), String(name ?? '')]
+                    : ['—', String(name ?? '')]
                 }
               />
               <Line
                 type="monotone"
                 dataKey="value"
                 name={chart.primaryLabel}
-                stroke={primaryLineColor}
+                stroke={primaryColor}
                 strokeWidth={2}
                 dot={false}
                 connectNulls={false}
@@ -197,10 +290,10 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
                   type="monotone"
                   dataKey="secondaryValue"
                   name={chart.secondaryLabel}
-                  stroke="#F59E0B"
+                  stroke={secondaryColor}
                   strokeWidth={2}
                   strokeDasharray={chart.type === 'prediction' ? '4 3' : undefined}
-                  dot={chart.type === 'prediction' ? { r: 2, fill: '#F59E0B' } : false}
+                  dot={chart.type === 'prediction' ? { r: 2, fill: secondaryColor } : false}
                   connectNulls={false}
                 />
               )}
@@ -212,20 +305,16 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
       <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-500 dark:text-slate-400">
         <span className="inline-flex items-center gap-1">
           <span
-            className={`inline-block w-2.5 h-1.5 rounded-xs ${
-              chart.type === 'brand_comparison'
-                ? 'bg-amber-500'
-                : 'bg-slate-900 dark:bg-slate-100'
-            }`}
+            className="inline-block w-2.5 h-1.5 rounded-xs"
+            style={{ backgroundColor: primaryColor }}
           />
           {chart.primaryLabel}
         </span>
         {chart.secondaryLabel && (
           <span className="inline-flex items-center gap-1">
             <span
-              className={`inline-block w-2.5 h-1.5 rounded-xs ${
-                chart.type === 'brand_comparison' ? 'bg-slate-400' : 'bg-amber-500'
-              }`}
+              className="inline-block w-2.5 h-1.5 rounded-xs"
+              style={{ backgroundColor: secondaryColor }}
             />
             {chart.secondaryLabel}
           </span>
@@ -268,7 +357,11 @@ function saveMessagesToStorage(messages: ChatMessageItem[]): void {
   }
 }
 
-export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxProps) {
+export function AiChatbox({
+  defaultSymbol = 'SJC_1L',
+  defaultScope,
+  onOpenAlert,
+}: AiChatboxProps) {
   const { t, locale, isDark } = usePreferences();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
@@ -278,10 +371,19 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
   const [activeMode, setActiveMode] = useState<ChatProviderMode | null>(null);
   const [activeModel, setActiveModel] = useState<string | null>(null);
   const [modelTier, setModelTier] = useState<ChatModelTier>('deep');
+  const [scope, setScope] = useState<ChatMarketScope>(
+    defaultScope ?? (isCoffeeSymbol(defaultSymbol) ? 'COFFEE' : 'ALL')
+  );
   const [hydrated, setHydrated] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (defaultScope) {
+      setScope(defaultScope);
+    }
+  }, [defaultScope]);
 
   useEffect(() => {
     setMessages(loadMessagesFromStorage());
@@ -344,6 +446,17 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
       setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), userMsg]);
       setIsSending(true);
 
+      const effectiveSymbol =
+        scope === 'COFFEE'
+          ? isCoffeeSymbol(defaultSymbol)
+            ? defaultSymbol
+            : 'COFFEE_VN_AVG'
+          : scope === 'GOLD'
+            ? isCoffeeSymbol(defaultSymbol)
+              ? 'SJC_1L'
+              : defaultSymbol
+            : defaultSymbol;
+
       try {
         const res = await fetch('/api/chat', {
           method: 'POST',
@@ -351,8 +464,9 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
           body: JSON.stringify({
             message: trimmed,
             history: historyPayload,
-            selectedSymbol: defaultSymbol,
+            selectedSymbol: effectiveSymbol,
             modelTier,
+            scope,
           }),
         });
 
@@ -393,6 +507,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
       isSending,
       messages,
       modelTier,
+      scope,
       t.chatbox.errConnection,
       t.chatbox.errMaxLengthPrefix,
       t.chatbox.errMaxLengthSuffix,
@@ -427,19 +542,53 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
   const lastMessage = messages[messages.length - 1];
   const remainingChars = CHAT_MAX_MESSAGE_LENGTH - inputValue.length;
 
+  const activeSubtitle =
+    scope === 'COFFEE'
+      ? t.chatbox.subtitleCoffee
+      : scope === 'GOLD'
+        ? t.chatbox.subtitleGold
+        : t.chatbox.subtitleAll;
+
+  const activeGreetingBody =
+    scope === 'COFFEE'
+      ? t.chatbox.greetingBodyCoffee
+      : scope === 'GOLD'
+        ? t.chatbox.greetingBodyGold
+        : t.chatbox.greetingBodyAll;
+
+  const activeQuickPrompts =
+    scope === 'COFFEE'
+      ? t.chatbox.quickPromptsCoffee
+      : scope === 'GOLD'
+        ? t.chatbox.quickPromptsGold
+        : t.chatbox.quickPromptsAll;
+
+  const activePlaceholder =
+    scope === 'COFFEE'
+      ? t.chatbox.placeholderCoffee
+      : scope === 'GOLD'
+        ? t.chatbox.placeholderGold
+        : t.chatbox.placeholderAll;
+
+  const isCoffeeTheme = scope === 'COFFEE';
+
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
       {/* Cửa sổ Chat Drawer */}
       {isOpen && (
         <section
           aria-label={t.chatbox.ariaSection}
-          className="mb-3 w-[calc(100vw-2rem)] sm:w-[410px] h-[560px] max-h-[80vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="mb-3 w-[calc(100vw-2rem)] sm:w-[420px] h-[590px] max-h-[82vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 pt-3.5 pb-2.5 shrink-0 border-b border-slate-800">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl overflow-hidden border border-amber-400/50 bg-[#0D1A2D] shadow-sm shrink-0">
+                <div
+                  className={`w-9 h-9 rounded-xl overflow-hidden border bg-[#0D1A2D] shadow-sm shrink-0 ${
+                    isCoffeeTheme ? 'border-emerald-400/60' : 'border-amber-400/50'
+                  }`}
+                >
                   <Image
                     src="/images/goldpulse-mark.png"
                     alt="GoldPulse AI"
@@ -451,7 +600,13 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <h2 className="text-sm font-bold tracking-tight truncate">{t.chatbox.title}</h2>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0 max-w-[130px] truncate">
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full border shrink-0 max-w-[130px] truncate ${
+                        isCoffeeTheme
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                          : 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+                      }`}
+                    >
                       <Sparkles className="w-2.5 h-2.5 shrink-0" />
                       <span className="truncate">
                         {activeMode === 'gemini' && activeModel
@@ -460,7 +615,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                       </span>
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 truncate">{t.chatbox.subtitle}</p>
+                  <p className="text-[11px] text-slate-300 truncate">{activeSubtitle}</p>
                 </div>
               </div>
 
@@ -499,9 +654,54 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
               </div>
             </div>
 
-            {/* Thanh chuyển đổi chế độ Model AI */}
-            <div className="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <span className="text-[10px] font-medium text-slate-400">{t.chatbox.aiModeLabel}</span>
+            {/* Thanh chọn phạm vi Thị trường (Tất cả | Vàng | Cà phê) + Chế độ Model AI */}
+            <div className="mt-2.5 pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label={t.chatbox.scopeAria}
+                className="inline-flex rounded-lg bg-slate-800/90 p-0.5 border border-slate-700/80"
+              >
+                <button
+                  type="button"
+                  onClick={() => setScope('ALL')}
+                  disabled={isSending}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all whitespace-nowrap ${
+                    scope === 'ALL'
+                      ? 'bg-indigo-500 text-white shadow-2xs'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Layers className="w-2.5 h-2.5" />
+                  <span>{t.chatbox.scopeAll}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('GOLD')}
+                  disabled={isSending}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all whitespace-nowrap ${
+                    scope === 'GOLD'
+                      ? 'bg-amber-500 text-slate-950 shadow-2xs'
+                      : 'text-slate-300 hover:text-amber-300'
+                  }`}
+                >
+                  <Coins className="w-2.5 h-2.5" />
+                  <span>{t.chatbox.scopeGold}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScope('COFFEE')}
+                  disabled={isSending}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-all whitespace-nowrap ${
+                    scope === 'COFFEE'
+                      ? 'bg-emerald-500 text-slate-950 shadow-2xs'
+                      : 'text-slate-300 hover:text-emerald-300'
+                  }`}
+                >
+                  <Coffee className="w-2.5 h-2.5" />
+                  <span>{t.chatbox.scopeCoffee}</span>
+                </button>
+              </div>
+
               <div
                 role="group"
                 aria-label={t.chatbox.aiModeAria}
@@ -544,12 +744,24 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
             {messages.length === 0 ? (
               <div className="space-y-4">
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400 mb-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  <div
+                    className={`flex items-center gap-2 text-xs font-bold mb-1.5 ${
+                      isCoffeeTheme
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-amber-700 dark:text-amber-400'
+                    }`}
+                  >
+                    <Sparkles
+                      className={`w-3.5 h-3.5 ${
+                        isCoffeeTheme
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    />
                     {t.chatbox.greetingTitle}
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {t.chatbox.greetingBody}
+                    {activeGreetingBody}
                   </p>
                 </div>
 
@@ -558,13 +770,17 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                     {t.chatbox.quickPromptsTitle}
                   </p>
                   <div className="grid grid-cols-1 gap-2">
-                    {t.chatbox.quickPrompts.map((prompt) => (
+                    {activeQuickPrompts.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
                         disabled={isSending}
                         onClick={() => void sendMessage(prompt)}
-                        className="text-left text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-amber-50 dark:hover:bg-amber-500/15 hover:text-amber-900 dark:hover:text-amber-300 hover:border-amber-300 dark:hover:border-amber-500/40 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 transition-all shadow-2xs disabled:opacity-50"
+                        className={`text-left text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2.5 transition-all shadow-2xs disabled:opacity-50 ${
+                          isCoffeeTheme
+                            ? 'hover:bg-emerald-50 dark:hover:bg-emerald-500/15 hover:text-emerald-900 dark:hover:text-emerald-300 hover:border-emerald-300 dark:hover:border-emerald-500/40'
+                            : 'hover:bg-amber-50 dark:hover:bg-amber-500/15 hover:text-amber-900 dark:hover:text-amber-300 hover:border-amber-300 dark:hover:border-amber-500/40'
+                        }`}
                       >
                         {prompt}
                       </button>
@@ -726,7 +942,7 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
                 onKeyDown={handleInputKeyDown}
                 maxLength={CHAT_MAX_MESSAGE_LENGTH}
                 disabled={isSending}
-                placeholder={t.chatbox.placeholder}
+                placeholder={activePlaceholder}
                 aria-label={t.chatbox.inputAria}
                 className="flex-1 resize-none rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 max-h-24 disabled:bg-slate-50 dark:disabled:bg-slate-800/50"
               />
@@ -759,7 +975,11 @@ export function AiChatbox({ defaultSymbol = 'SJC_1L', onOpenAlert }: AiChatboxPr
         aria-label={isOpen ? t.chatbox.closeAria : t.chatbox.openAria}
         className="group inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white border border-slate-700/80 dark:border-amber-500/40 shadow-xl hover:shadow-2xl transition-all"
       >
-        <span className="relative flex items-center justify-center w-7 h-7 rounded-full bg-amber-500 text-slate-950">
+        <span
+          className={`relative flex items-center justify-center w-7 h-7 rounded-full text-slate-950 ${
+            isCoffeeTheme ? 'bg-emerald-500' : 'bg-amber-500'
+          }`}
+        >
           {isOpen ? <X className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
           {!isOpen && (
             <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 dark:ring-slate-800 animate-pulse" />

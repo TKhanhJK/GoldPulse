@@ -1,4 +1,4 @@
-import type { ChatHistoryTurn, ChatModelTier } from '@goldpulse/types';
+import type { ChatHistoryTurn, ChatMarketScope, ChatModelTier } from '@goldpulse/types';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SYMBOL_REGEX = /^[A-Z0-9_]{2,32}$/;
@@ -19,6 +19,7 @@ export type ChatValidationResult =
         history: ChatHistoryTurn[];
         selectedSymbol?: string;
         modelTier: ChatModelTier;
+        scope?: ChatMarketScope;
       };
     }
   | { ok: false; error: string };
@@ -131,6 +132,17 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
     modelTier = record.modelTier;
   }
 
+  let scope: ChatMarketScope | undefined;
+  if (record.scope !== undefined && record.scope !== null && record.scope !== '') {
+    if (record.scope !== 'ALL' && record.scope !== 'GOLD' && record.scope !== 'COFFEE') {
+      return {
+        ok: false,
+        error: 'Phạm vi thị trường (scope) phải là "ALL", "GOLD" hoặc "COFFEE"',
+      };
+    }
+    scope = record.scope;
+  }
+
   const history: ChatHistoryTurn[] = [];
   if (Array.isArray(record.history)) {
     const recentTurns = record.history.slice(-CHAT_MAX_HISTORY_TURNS);
@@ -157,6 +169,7 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
       history,
       selectedSymbol,
       modelTier,
+      scope,
     },
   };
 }

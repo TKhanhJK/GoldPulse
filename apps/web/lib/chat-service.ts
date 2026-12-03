@@ -6,6 +6,7 @@ import {
   ChatModelTier,
   ChatProviderMode,
   ChatResponsePayload,
+  PriceHistoryPoint,
 } from '@goldpulse/types';
 import {
   ChatMarketContext,
@@ -14,6 +15,7 @@ import {
 } from './chat-context';
 import { getPriceUnitForSymbol, isCoffeeSymbol } from './market-constants';
 import { formatCoffeeDelta, formatCoffeePrice, formatPriceByUnit } from './formatters';
+import { getQuantityUnitLabel } from './portfolio-math';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro';
 export const BALANCED_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -28,20 +30,20 @@ export const CHAT_DISCLAIMER =
   'Thông tin từ trợ lý AI GoldPulse dựa trên dữ liệu thị trường thực tế và chỉ mang tính tham khảo, không phải lời khuyên đầu tư tài chính.';
 
 export const DEFAULT_SUGGESTED_QUESTIONS = [
-  'Giá vàng hôm nay thế nào?',
-  'So sánh giá SJC và PNJ hôm nay',
-  'Tại sao giá vàng trong nước chênh lệch với thế giới?',
-  'Phân tích biến động giá vàng trong 30 ngày qua',
+  'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
+  'Giá vàng SJC và PNJ hôm nay thế nào?',
+  'Giá cà phê Đắk Lắk và Robusta London hôm nay?',
+  'Danh mục tài sản của tôi đang lãi hay lỗ?',
 ];
 
 const SYSTEM_INSTRUCTION = [
-  'Bạn là Chuyên gia Phân tích Tài chính & Hàng hóa AI của nền tảng GoldPulse (chuyên theo dõi 2 thị trường: (1) Giá vàng Việt Nam SJC, DOJI, PNJ, Bảo Tín Minh Châu khi có dữ liệu, vàng thế giới XAU/USD và tin tức NHNN; (2) Giá cà phê Việt Nam Tây Nguyên Đắk Lắk, Đắk Nông, Gia Lai, Lâm Đồng theo VNĐ/kg, sàn quốc tế Robusta London USD/tấn, Arabica New York USc/lb, dự báo AI Prediction Damped Holt / Walk-Forward và tin tức ngành cà phê).',
+  'Bạn là Chuyên gia Phân tích Tài chính & Hàng hóa AI của nền tảng GoldPulse (chuyên theo dõi 3 mảng dữ liệu thực: (1) Giá vàng Việt Nam SJC, DOJI, PNJ, Bảo Tín Minh Châu khi có dữ liệu, vàng thế giới XAU/USD và tin tức NHNN; (2) Giá cà phê Việt Nam Tây Nguyên Đắk Lắk, Đắk Nông, Gia Lai, Lâm Đồng theo VNĐ/kg, sàn quốc tế Robusta London USD/tấn, Arabica New York USc/lb, dự báo AI Prediction Damped Holt / Walk-Forward và tin tức ngành cà phê; (3) Danh mục tài sản Vàng & Cà phê (Portfolio P&L quy đổi VNĐ) cùng Cảnh báo giá đa tài sản của người dùng).',
   'QUY TẮC BẮT BUỘC:',
-  '1. Chỉ sử dụng số liệu giá, biến động 7/30 ngày, chỉ báo RSI/SMA, kết quả AI Prediction, chênh lệch và tin tức có trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] được cung cấp. TUYỆT ĐỐI không tự bịa số liệu mới.',
+  '1. Chỉ sử dụng số liệu giá, biến động 7/30 ngày, chỉ báo RSI/SMA, kết quả AI Prediction, danh mục tài sản, cảnh báo giá và tin tức có trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE] được cung cấp. TUYỆT ĐỐI không tự bịa số liệu mới.',
   '2. Trả lời bằng tiếng Việt sắc sảo, có chiều sâu phân tích tài chính & hàng hóa, trình bày mạch lạc bằng gạch đầu dòng và chữ **in đậm** cho số liệu quan trọng.',
-  '3. Đơn vị bắt buộc chuẩn xác: Vàng trong nước là "triệu VNĐ/lượng" (nêu rõ cả Mua vào và Bán ra), Vàng thế giới là "USD/oz"; Cà phê Tây Nguyên là "VNĐ/kg", Robusta London là "USD/tấn", Arabica New York là "USc/lb".',
+  '3. Đơn vị bắt buộc chuẩn xác: Vàng trong nước là "triệu VNĐ/lượng" (nêu rõ cả Mua vào và Bán ra), Vàng thế giới là "USD/oz"; Cà phê Tây Nguyên là "VNĐ/kg", Robusta London là "USD/tấn", Arabica New York là "USc/lb"; Danh mục tổng hợp quy đổi ra "VNĐ". Khi so sánh Vàng và Cà phê, phải so sánh theo tỷ lệ phần trăm (%) thay đổi chứ không so trực tiếp trị số thô khác đơn vị.',
   '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy phân tích đa chiều rủi ro và nhấn mạnh đây là thông tin tham khảo.',
-  '5. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi Vàng & Cà phê trên GoldPulse (như Bitcoin, chứng khoán, thời tiết, xăng dầu, bất động sản, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE], bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá không liên quan.',
+  '5. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi Vàng, Cà phê & Danh mục tài sản trên GoldPulse (như Bitcoin, chứng khoán, thời tiết, xăng dầu, bất động sản, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE], bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá không liên quan.',
 ].join('\n');
 
 /**
@@ -117,6 +119,8 @@ interface ChatIntentFlags {
   asksSpread: boolean;
   asksGreeting: boolean;
   asksOverview: boolean;
+  asksPortfolio: boolean;
+  asksCrossMarket: boolean;
   hasGoldEntity: boolean;
   hasCoffeeEntity: boolean;
   isCoffeeContext: boolean;
@@ -175,21 +179,37 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
     hasRingGoldKeyword ||
     /(vang|gold|24k|9999|luong vang|chi vang|spread|xau|kitco|nhnn|ngan hang nha nuoc|cafef|goldpulse|\brsi\b|\bsma\b|holt|tich san|chot loi)/.test(n);
 
+  const asksPortfolio =
+    !hasOffTopic &&
+    /(danh muc|tai san|lai lo|loi lo|lai hay lo|portfolio|lo vang|lo ca phe|dang nam giu|so huu|gia von|ty trong)/.test(
+      n
+    );
+
   const isCoffeeContext =
-    hasCoffeeEntity || Boolean(ctx && isCoffeeSymbol(ctx.targetSymbol) && !hasGoldEntity);
+    hasCoffeeEntity ||
+    (!hasGoldEntity &&
+      !asksPortfolio &&
+      Boolean(
+        ctx &&
+          (ctx.scope === 'COFFEE' ||
+            (ctx.scope !== 'GOLD' && ctx.scope !== 'ALL' && isCoffeeSymbol(ctx.targetSymbol)))
+      ));
   const hasMarketEntity = hasGoldEntity || hasCoffeeEntity;
 
   const asksGreeting =
     !hasOffTopic &&
     !hasMarketEntity &&
+    !asksPortfolio &&
     /^(xin chao|chao|hello|hi|hey|alo|ban la ai|ban lam duoc gi|ban co the giup gi|giup toi|huong dan)(\s|[?!.,]|$)/.test(n);
 
   const asksOverview =
     !hasOffTopic &&
-    /(tom tat thi truong|tong quan thi truong|thi truong vang hom nay|tinh hinh vang hom nay|thi truong ca phe hom nay|tinh hinh ca phe hom nay)/.test(n);
+    /(tom tat thi truong|tong quan thi truong|thi truong hom nay|tinh hinh thi truong|thi truong vang hom nay|tinh hinh vang hom nay|thi truong ca phe hom nay|tinh hinh ca phe hom nay|vang va ca phe|ca phe va vang)/.test(
+      n
+    );
 
-  // Nếu chứa chủ đề ngoài lề và KHÔNG nhắc tới vàng/cà phê/GoldPulse -> hoàn toàn ngoài phạm vi
-  if (hasOffTopic && !hasMarketEntity) {
+  // Nếu chứa chủ đề ngoài lề và KHÔNG nhắc tới vàng/cà phê/danh mục/GoldPulse -> hoàn toàn ngoài phạm vi
+  if (hasOffTopic && !hasMarketEntity && !asksPortfolio) {
     return {
       asksWorld: false,
       asksWhyGap: false,
@@ -202,6 +222,8 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
       asksSpread: false,
       asksGreeting: false,
       asksOverview: false,
+      asksPortfolio: false,
+      asksCrossMarket: false,
       hasGoldEntity: false,
       hasCoffeeEntity: false,
       isCoffeeContext: false,
@@ -279,6 +301,21 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
       asksComparison ||
       /(gia vang|gia ca phe|bang gia|vang mieng|hom nay|bao nhieu|cao nhat|thap nhat|so sanh|mua vao|ban ra)/.test(n));
 
+  const hasBothAssetsData = Boolean(
+    ctx && ctx.prices.length > 0 && ctx.coffeePrices && ctx.coffeePrices.length > 0
+  );
+
+  const asksCrossMarket =
+    !hasOffTopic &&
+    ((hasGoldEntity && hasCoffeeEntity) ||
+      (ctx?.scope === 'ALL' &&
+        hasBothAssetsData &&
+        !hasGoldEntity &&
+        !hasCoffeeEntity &&
+        !asksPortfolio &&
+        !asksGreeting &&
+        (asksOverview || asksHistory30d || asksForecast || asksComparison)));
+
   const hasAnyDomainIntent =
     asksWorld ||
     asksWhyGap ||
@@ -289,7 +326,9 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
     asksAlert ||
     asksPrice ||
     asksSpread ||
-    asksOverview;
+    asksOverview ||
+    asksPortfolio ||
+    asksCrossMarket;
 
   const isOutOfScope =
     (Boolean(unsupportedBrand) && !hasTrackedBrand && !hasCoffeeEntity) ||
@@ -307,6 +346,8 @@ function detectIntentFlags(message: string, ctx?: ChatMarketContext): ChatIntent
     asksSpread,
     asksGreeting,
     asksOverview,
+    asksPortfolio,
+    asksCrossMarket,
     hasGoldEntity,
     hasCoffeeEntity,
     isCoffeeContext,
@@ -324,13 +365,13 @@ export function buildUnknownInfoReply(unsupportedBrand?: string | null): string 
   if (unsupportedBrand) {
     return (
       `Xin lỗi, tôi **không có thông tin** về giá vàng của **${unsupportedBrand}** trong hệ thống GoldPulse.\n\n` +
-      `Hiện tại GoldPulse chỉ cập nhật dữ liệu thực từ **SJC**, **DOJI** và **PNJ**. Bạn có muốn kiểm tra giá của một trong các thương hiệu này không?`
+      `Hiện tại GoldPulse chỉ cập nhật dữ liệu thực từ **SJC**, **DOJI** và **PNJ** (bên cạnh thị trường **Cà phê Tây Nguyên / ICE**). Bạn có muốn kiểm tra giá của một trong các sản phẩm này không?`
     );
   }
 
   return (
     'Xin lỗi, tôi **không biết** hoặc **không có thông tin** về câu hỏi này vì nội dung nằm ngoài dữ liệu của hệ thống GoldPulse.\n\n' +
-    'Tôi chỉ có thể trả lời chính xác dựa trên dữ liệu thực có trên GoldPulse như: giá vàng **SJC, DOJI, PNJ**, quy đổi vàng thế giới **XAU/USD**, biến động 7 ngày & dự báo **RSI/SMA**, tin tức chính sách **NHNN** và **cảnh báo giá cá nhân**.'
+    'Tôi chỉ có thể trả lời chính xác dựa trên dữ liệu thực có trên GoldPulse như: giá vàng **SJC, DOJI, PNJ** & thế giới **XAU/USD**, giá cà phê **Tây Nguyên** (VNĐ/kg) & sàn **Robusta London / Arabica NY**, dự báo **AI Prediction**, tin tức **NHNN / Cà phê**, **danh mục tài sản (Lãi/Lỗ)** và **cảnh báo giá cá nhân**.'
   );
 }
 
@@ -404,6 +445,138 @@ function selectComparisonPrices(message: string, ctx: ChatMarketContext) {
   return ctx.prices.slice(0, 5);
 }
 
+function formatAlertRuleForChat(a: ChatMarketContext['userAlerts'][number]): string {
+  if (a.condition === 'PERCENT_UP') {
+    return `tăng ≥ ${a.percentThreshold ?? 0}%`;
+  }
+  if (a.condition === 'PERCENT_DOWN') {
+    return `giảm ≥ ${a.percentThreshold ?? 0}%`;
+  }
+  const unit = a.unit ?? getPriceUnitForSymbol(a.symbol);
+  const dirLabel = a.condition === 'ABOVE' ? 'vượt trên' : 'rơi xuống dưới';
+  if (unit === 'MILLION_VND_PER_TAEL') {
+    return `${dirLabel} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng`;
+  }
+  return `${dirLabel} ${formatPriceByUnit(a.targetPrice, unit, 'vi')}`;
+}
+
+function buildNormalizedCrossAssetChart(
+  goldPoints?: PriceHistoryPoint[],
+  coffeePoints?: PriceHistoryPoint[]
+): ChatChartData | undefined {
+  if (!goldPoints || goldPoints.length < 2 || !coffeePoints || coffeePoints.length < 2) {
+    return undefined;
+  }
+
+  const goldSlice = goldPoints.slice(-30);
+  const coffeeSlice = coffeePoints.slice(-30);
+
+  const goldByDay = new Map<string, number>();
+  for (const pt of goldSlice) {
+    if (pt.sellPrice > 0) {
+      goldByDay.set(pt.timestamp.slice(0, 10), pt.sellPrice);
+    }
+  }
+  const coffeeByDay = new Map<string, number>();
+  for (const pt of coffeeSlice) {
+    if (pt.sellPrice > 0) {
+      coffeeByDay.set(pt.timestamp.slice(0, 10), pt.sellPrice);
+    }
+  }
+
+  const commonDays = Array.from(goldByDay.keys())
+    .filter((day) => coffeeByDay.has(day))
+    .sort();
+
+  const chartPoints: ChatChartData['data'] = [];
+
+  if (commonDays.length >= 2) {
+    const goldBase = goldByDay.get(commonDays[0])!;
+    const coffeeBase = coffeeByDay.get(commonDays[0])!;
+    for (const day of commonDays) {
+      const g = goldByDay.get(day)!;
+      const c = coffeeByDay.get(day)!;
+      chartPoints.push({
+        label: formatShortDateLabel(day),
+        value: Math.round(((g - goldBase) / goldBase) * 10000) / 100,
+        secondaryValue: Math.round(((c - coffeeBase) / coffeeBase) * 10000) / 100,
+      });
+    }
+  } else {
+    const count = Math.min(goldSlice.length, coffeeSlice.length);
+    if (count < 2) return undefined;
+    const gAligned = goldSlice.slice(-count);
+    const cAligned = coffeeSlice.slice(-count);
+    const goldBase = gAligned[0].sellPrice;
+    const coffeeBase = cAligned[0].sellPrice;
+    if (goldBase <= 0 || coffeeBase <= 0) return undefined;
+    for (let i = 0; i < count; i++) {
+      chartPoints.push({
+        label: formatShortDateLabel(gAligned[i].timestamp),
+        value: Math.round(((gAligned[i].sellPrice - goldBase) / goldBase) * 10000) / 100,
+        secondaryValue:
+          Math.round(((cAligned[i].sellPrice - coffeeBase) / coffeeBase) * 10000) / 100,
+      });
+    }
+  }
+
+  if (chartPoints.length < 2) return undefined;
+
+  return {
+    type: 'cross_asset_comparison',
+    assetTheme: 'mixed',
+    title: `So sánh biến động (%) Vàng SJC vs Cà phê Tây Nguyên (${chartPoints.length} phiên)`,
+    unit: '%',
+    primaryLabel: 'Vàng SJC (%)',
+    secondaryLabel: 'Cà phê TN (%)',
+    data: chartPoints,
+  };
+}
+
+function buildPortfolioReplySection(ctx: ChatMarketContext): string {
+  if (!ctx.user) {
+    return (
+      'Bạn chưa đăng nhập tài khoản GoldPulse nên tôi chưa thể đọc danh mục lưu trên máy chủ.\n\n' +
+      '• Bạn hãy **đăng nhập** hoặc mở trang **Danh Mục (/portfolio)** để dùng thử **Chế độ Khách** (lưu trên trình duyệt) và đồng bộ toàn bộ lô **Vàng & Cà phê** vào tài khoản.'
+    );
+  }
+
+  const pf = ctx.portfolio;
+  if (!pf || pf.holdingsCount === 0) {
+    return (
+      `Tài khoản **${ctx.user.email}** hiện chưa có lô Vàng hoặc Cà phê nào trong danh mục.\n\n` +
+      '• Bạn hãy mở trang **Danh Mục (/portfolio)** để thêm lô đầu tiên và theo dõi lãi/lỗ tạm tính theo giá thị trường thực tế.'
+    );
+  }
+
+  const totalSign = pf.totalPnlVnd >= 0 ? '+' : '';
+  const statusLabel = pf.totalPnlVnd >= 0 ? 'đang có LÃI tạm tính' : 'đang tạm LỖ';
+  const lines = [
+    `**Tổng hợp Danh mục Tài sản của bạn (${ctx.user.email} — ${pf.holdingsCount} lô):**`,
+    `• Trạng thái: Danh mục ${statusLabel} **${totalSign}${Math.round(pf.totalPnlVnd).toLocaleString('vi-VN')} ₫** (**${totalSign}${pf.totalPnlPercent.toFixed(2)}%**).`,
+    `• Tổng giá trị hiện tại: **${Math.round(pf.totalValueVnd).toLocaleString('vi-VN')} ₫** | Tổng giá vốn: **${Math.round(pf.totalCostVnd).toLocaleString('vi-VN')} ₫**.`,
+    `• Tỷ trọng phân bổ: **Vàng ${pf.goldAllocationPercent.toFixed(1)}%** (${Math.round(pf.goldValueVnd).toLocaleString('vi-VN')} ₫) · **Cà phê ${pf.coffeeAllocationPercent.toFixed(1)}%** (${Math.round(pf.coffeeValueVnd).toLocaleString('vi-VN')} ₫).`,
+  ];
+
+  const topLots = pf.holdings.slice(0, 5);
+  if (topLots.length > 0) {
+    lines.push('**Chi tiết từng lô nắm giữ:**');
+    for (const item of topLots) {
+      const sign = item.pnlVnd >= 0 ? '+' : '';
+      const qtyUnit = getQuantityUnitLabel(item.quantityUnit, 'vi');
+      lines.push(
+        `• **${item.symbol}** (${item.quantity} ${qtyUnit}): Vốn ${formatPriceByUnit(item.avgBuyPrice, item.priceUnit, 'vi')} → Định giá ${formatPriceByUnit(item.currentPrice, item.priceUnit, 'vi')} | **${sign}${Math.round(item.pnlVnd).toLocaleString('vi-VN')} ₫ (${sign}${item.pnlPercent.toFixed(2)}%)**`
+      );
+    }
+  }
+
+  lines.push(
+    '*Ghi chú định giá: Vàng được tính theo giá **Mua vào** thực tế của nhà vàng (đã trừ spread); Cà phê tính theo giá thị trường quy đổi VNĐ.*'
+  );
+
+  return lines.join('\n');
+}
+
 /**
  * Chọn các chỉ số nổi bật (metric chips) phù hợp với câu hỏi để hiển thị trực quan trên UI
  */
@@ -417,6 +590,67 @@ export function buildHighlightMetrics(
   }
 
   const metrics: ChatHighlightMetric[] = [];
+
+  if (flags.asksPortfolio && ctx.portfolio && ctx.portfolio.holdingsCount > 0) {
+    const pf = ctx.portfolio;
+    const sign = pf.totalPnlVnd >= 0 ? '+' : '';
+    metrics.push({
+      label: `Tổng tài sản (${pf.holdingsCount} lô)`,
+      value: `${Math.round(pf.totalValueVnd).toLocaleString('vi-VN')} ₫`,
+      subtext: `Vốn: ${Math.round(pf.totalCostVnd).toLocaleString('vi-VN')} ₫`,
+    });
+    metrics.push({
+      label: 'Lãi / Lỗ tạm tính',
+      value: `${sign}${Math.round(pf.totalPnlVnd).toLocaleString('vi-VN')} ₫`,
+      subtext: `${sign}${pf.totalPnlPercent.toFixed(2)}% · Vàng ${pf.goldAllocationPercent.toFixed(0)}% / Cà phê ${pf.coffeeAllocationPercent.toFixed(0)}%`,
+    });
+    return metrics.slice(0, 3);
+  }
+
+  if (flags.asksCrossMarket) {
+    const sjc = ctx.prices.find((p) => p.symbol === 'SJC_1L') || ctx.prices[0];
+    const coffeeList = ctx.coffeePrices ?? [];
+    const vnCoffee =
+      coffeeList.find((c) => c.symbol === 'COFFEE_VN_AVG') ||
+      coffeeList.find((c) => c.symbol === 'COFFEE_DAK_LAK') ||
+      coffeeList[0];
+
+    if (flags.asksHistory30d && (ctx.trend30d || ctx.coffeeTrend30d)) {
+      if (ctx.trend30d) {
+        const gSign = ctx.trend30d.changePercent >= 0 ? '+' : '';
+        metrics.push({
+          label: `Vàng ${ctx.trend30d.symbol} (30N)`,
+          value: `${gSign}${ctx.trend30d.changePercent.toFixed(2)}%`,
+          subtext: `${ctx.trend30d.startSellPrice.toFixed(2)} → ${ctx.trend30d.endSellPrice.toFixed(2)} tr`,
+        });
+      }
+      if (ctx.coffeeTrend30d) {
+        const cSign = ctx.coffeeTrend30d.changePercent >= 0 ? '+' : '';
+        metrics.push({
+          label: `Cà phê ${ctx.coffeeTrend30d.symbol} (30N)`,
+          value: `${cSign}${ctx.coffeeTrend30d.changePercent.toFixed(2)}%`,
+          subtext: `${Math.round(ctx.coffeeTrend30d.startSellPrice).toLocaleString('vi-VN')} → ${Math.round(ctx.coffeeTrend30d.endSellPrice).toLocaleString('vi-VN')} ₫/kg`,
+        });
+      }
+      return metrics.slice(0, 3);
+    }
+
+    if (sjc) {
+      metrics.push({
+        label: `Vàng ${sjc.symbol} (Bán ra)`,
+        value: `${sjc.sellPrice.toFixed(2)} tr/lượng`,
+        subtext: `Mua ${sjc.buyPrice.toFixed(2)} · Spread ${sjc.spread.toFixed(2)} tr`,
+      });
+    }
+    if (vnCoffee) {
+      metrics.push({
+        label: `Cà phê ${vnCoffee.region}`,
+        value: formatCoffeePrice(vnCoffee.price, vnCoffee.unit, 'vi'),
+        subtext: `${formatCoffeeDelta(vnCoffee.delta, vnCoffee.unit)} (${vnCoffee.deltaPercent >= 0 ? '+' : ''}${vnCoffee.deltaPercent.toFixed(2)}%)`,
+      });
+    }
+    return metrics.slice(0, 3);
+  }
 
   if (flags.isCoffeeContext && !flags.hasGoldEntity) {
     const coffeeList = ctx.coffeePrices ?? [];
@@ -521,12 +755,23 @@ export function buildChatChartData(
     return undefined;
   }
 
+  if (flags.asksCrossMarket) {
+    const crossChart = buildNormalizedCrossAssetChart(
+      ctx.history30dPoints,
+      ctx.coffeeHistory30dPoints
+    );
+    if (crossChart) {
+      return crossChart;
+    }
+  }
+
   if (flags.isCoffeeContext && !flags.hasGoldEntity) {
     if (flags.asksHistory30d && ctx.coffeeHistory30dPoints && ctx.coffeeHistory30dPoints.length >= 2) {
       const pts = ctx.coffeeHistory30dPoints.slice(-30);
       const unitLabel = ctx.coffeePrediction?.unit ?? 'VNĐ/kg';
       return {
         type: 'history_30d',
+        assetTheme: 'coffee',
         title: `Biến động giá cà phê ${ctx.targetSymbol} (${pts.length} phiên)`,
         unit: unitLabel,
         primaryLabel: 'Giá cà phê',
@@ -544,6 +789,7 @@ export function buildChatChartData(
       if (domestic.length >= 2) {
         return {
           type: 'brand_comparison',
+          assetTheme: 'coffee',
           title: 'So sánh giá cà phê nhân xô các tỉnh Tây Nguyên',
           unit: 'VNĐ/kg',
           primaryLabel: 'Giá thu mua (VNĐ/kg)',
@@ -569,6 +815,7 @@ export function buildChatChartData(
 
       return {
         type: 'prediction',
+        assetTheme: 'coffee',
         title: `Dự báo cà phê ${cpr.horizonDays} ngày — ${cpr.symbol}`,
         unit: cpr.unit,
         primaryLabel: 'Thực tế',
@@ -591,6 +838,7 @@ export function buildChatChartData(
     const pts = ctx.history30dPoints.slice(-30);
     return {
       type: 'history_30d',
+      assetTheme: 'gold',
       title: `Biến động giá ${ctx.targetSymbol} (${pts.length} phiên gần nhất)`,
       unit: 'triệu VNĐ/lượng',
       primaryLabel: 'Bán ra',
@@ -608,6 +856,7 @@ export function buildChatChartData(
     if (compared.length >= 2) {
       return {
         type: 'brand_comparison',
+        assetTheme: 'gold',
         title: 'So sánh giá Mua vào – Bán ra theo thương hiệu',
         unit: 'triệu VNĐ/lượng',
         primaryLabel: 'Bán ra',
@@ -650,6 +899,7 @@ export function buildChatChartData(
       if (points.length >= 2) {
         return {
           type: 'prediction',
+          assetTheme: 'gold',
           title: `Dự báo ${ctx.prediction.horizonDays} ngày — ${ctx.prediction.symbol}`,
           unit: ctx.prediction.unit,
           primaryLabel: 'Thực tế',
@@ -676,6 +926,7 @@ export function buildChatChartData(
 
       return {
         type: 'prediction',
+        assetTheme: 'gold',
         title: `Dự báo ${ctx.forecast.forecastDays} ngày — ${ctx.forecast.symbol}`,
         unit: 'triệu VNĐ/lượng',
         primaryLabel: 'Thực tế',
@@ -705,6 +956,27 @@ export function buildDataSources(message: string, ctx: ChatMarketContext): strin
   }
 
   const sources: string[] = [];
+
+  if (flags.asksPortfolio) {
+    sources.push('Danh mục GoldPulse (/portfolio)');
+  }
+
+  if (flags.asksCrossMarket) {
+    if (ctx.prices.length > 0) {
+      const brands = Array.from(new Set(ctx.prices.map((p) => p.source))).join('/');
+      sources.push(`GoldPulse Gold DB (${brands})`);
+    }
+    if (ctx.coffeePrices && ctx.coffeePrices.length > 0) {
+      sources.push('GoldPulse Coffee DB (Tây Nguyên & ICE)');
+    }
+    if (ctx.worldGold && (flags.asksWorld || flags.asksOverview)) {
+      sources.push(`Vàng TG (${ctx.worldGold.source})`);
+    }
+    if (ctx.worldCoffee && (flags.asksWorld || flags.asksOverview)) {
+      sources.push(`Sàn Cà phê TG (${ctx.worldCoffee.source})`);
+    }
+    return sources.length > 0 ? sources : ['GoldPulse Dual-Asset Market Database'];
+  }
 
   if (flags.isCoffeeContext && !flags.hasGoldEntity) {
     if (ctx.coffeePrices && ctx.coffeePrices.length > 0) {
@@ -779,9 +1051,11 @@ export function buildRelevantCitations(
   }
 
   const newsPool =
-    flags.isCoffeeContext && !flags.hasGoldEntity && ctx.coffeeNews && ctx.coffeeNews.length > 0
-      ? ctx.coffeeNews
-      : ctx.news;
+    flags.asksCrossMarket && ctx.coffeeNews && ctx.coffeeNews.length > 0
+      ? [...ctx.news.slice(0, 2), ...ctx.coffeeNews.slice(0, 2)].slice(0, 3)
+      : flags.isCoffeeContext && !flags.hasGoldEntity && ctx.coffeeNews && ctx.coffeeNews.length > 0
+        ? ctx.coffeeNews
+        : ctx.news;
 
   return newsPool.slice(0, 3).map((item) => ({
     title: item.title,
@@ -803,6 +1077,22 @@ export function buildSuggestedQuestions(message: string, ctx: ChatMarketContext)
 
   if (flags.isOutOfScope || flags.asksGreeting) {
     return DEFAULT_SUGGESTED_QUESTIONS.slice(0, 3);
+  }
+
+  if (flags.asksPortfolio) {
+    return [
+      'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
+      'Dự báo xu hướng giá vàng SJC 7 ngày tới',
+      'Dự báo xu hướng giá cà phê Tây Nguyên 7 ngày tới',
+    ];
+  }
+
+  if (flags.asksCrossMarket) {
+    return [
+      'Danh mục tài sản của tôi đang lãi hay lỗ?',
+      'So sánh giá vàng SJC và PNJ hôm nay',
+      'Giá cà phê Robusta London quy đổi VNĐ/kg?',
+    ];
   }
 
   if (flags.isCoffeeContext && !flags.hasGoldEntity) {
@@ -860,6 +1150,113 @@ export function generateLocalFallbackReply(
   // Nếu câu hỏi ngoài phạm vi hoặc hỏi thương hiệu không có trong DB -> trả lời thẳng là không biết/không có thông tin
   if (flags.isOutOfScope) {
     return buildUnknownInfoReply(flags.unsupportedBrand);
+  }
+
+  // Nhánh hỏi về Danh mục tài sản & Lãi/Lỗ (Portfolio)
+  if (
+    flags.asksPortfolio &&
+    !flags.asksHistory30d &&
+    !flags.asksForecast &&
+    !flags.asksWorld &&
+    !flags.asksNews
+  ) {
+    return buildPortfolioReplySection(ctx);
+  }
+
+  // Nhánh song song liên thị trường (Vàng + Cà phê trong cùng câu hỏi hoặc scope ALL)
+  if (flags.asksCrossMarket) {
+    const crossParts: string[] = [];
+
+    if (flags.asksPortfolio) {
+      crossParts.push(buildPortfolioReplySection(ctx));
+    }
+
+    const sjc = ctx.prices.find((p) => p.symbol === 'SJC_1L') || ctx.prices[0];
+    const coffeeList = ctx.coffeePrices ?? [];
+    const vnCoffee =
+      coffeeList.find((c) => c.symbol === 'COFFEE_VN_AVG') ||
+      coffeeList.find((c) => c.symbol === 'COFFEE_DAK_LAK') ||
+      coffeeList[0];
+    const robusta = coffeeList.find((c) => c.symbol === 'COFFEE_ROBUSTA_LONDON');
+
+    if (flags.asksHistory30d) {
+      const lines = ['**So sánh biến động 30 ngày: Vàng SJC vs Cà phê Tây Nguyên:**'];
+      if (ctx.trend30d) {
+        const gSign = ctx.trend30d.changePercent >= 0 ? '+' : '';
+        lines.push(
+          `• **Vàng (${ctx.trend30d.symbol} — ${ctx.trend30d.pointsCount} phiên)**: **${ctx.trend30d.startSellPrice.toFixed(2)}** → **${ctx.trend30d.endSellPrice.toFixed(2)} triệu VNĐ/lượng** (**${gSign}${ctx.trend30d.changePercent.toFixed(2)}%**)`
+        );
+      }
+      if (ctx.coffeeTrend30d) {
+        const cSign = ctx.coffeeTrend30d.changePercent >= 0 ? '+' : '';
+        const cUnit = getPriceUnitForSymbol(ctx.coffeeTrend30d.symbol);
+        lines.push(
+          `• **Cà phê (${ctx.coffeeTrend30d.symbol} — ${ctx.coffeeTrend30d.pointsCount} phiên)**: **${formatPriceByUnit(ctx.coffeeTrend30d.startSellPrice, cUnit, 'vi')}** → **${formatPriceByUnit(ctx.coffeeTrend30d.endSellPrice, cUnit, 'vi')}** (**${cSign}${ctx.coffeeTrend30d.changePercent.toFixed(2)}%**)`
+        );
+      }
+      if (ctx.trend30d && ctx.coffeeTrend30d) {
+        const diffPct =
+          Math.round((ctx.trend30d.changePercent - ctx.coffeeTrend30d.changePercent) * 100) / 100;
+        const leader =
+          diffPct > 0
+            ? `Vàng đang tăng vượt trội hơn Cà phê **+${diffPct.toFixed(2)} điểm %**`
+            : diffPct < 0
+              ? `Cà phê đang tăng vượt trội hơn Vàng **+${Math.abs(diffPct).toFixed(2)} điểm %**`
+              : 'Hai thị trường có mức biến động % tương đương nhau';
+        lines.push(`→ *Nhận định hiệu suất theo %*: ${leader} (so sánh chuẩn hóa % do khác đơn vị lượng vs kg).`);
+      }
+      crossParts.push(lines.join('\n'));
+    }
+
+    if (flags.asksPrice || flags.asksComparison || flags.asksOverview || crossParts.length === 0) {
+      const spotLines = ['**Đối chiếu nhanh thị trường Vàng & Cà phê trên GoldPulse:**'];
+      if (sjc) {
+        spotLines.push(
+          `• **Vàng (${sjc.name})**: Mua **${sjc.buyPrice.toFixed(2)}** — Bán **${sjc.sellPrice.toFixed(2)} triệu VNĐ/lượng** (Spread: ${sjc.spread.toFixed(2)} tr)`
+        );
+      }
+      if (ctx.worldGold) {
+        spotLines.push(
+          `• **Vàng thế giới XAU/USD**: **${ctx.worldGold.xauUsdPrice.toFixed(2)} USD/oz** (~${ctx.worldGold.convertedVndPerTael.toFixed(2)} tr/lượng)`
+        );
+      }
+      if (vnCoffee) {
+        spotLines.push(
+          `• **Cà phê (${vnCoffee.name})**: **${formatCoffeePrice(vnCoffee.price, vnCoffee.unit, 'vi')}** (${formatCoffeeDelta(vnCoffee.delta, vnCoffee.unit)} | ${vnCoffee.deltaPercent >= 0 ? '+' : ''}${vnCoffee.deltaPercent.toFixed(2)}%)`
+        );
+      }
+      if (ctx.worldCoffee) {
+        spotLines.push(
+          `• **Robusta London**: **$${ctx.worldCoffee.robustaUsdPerTon.toFixed(0)}/tấn** (~${ctx.worldCoffee.robustaVndPerKg.toLocaleString('vi-VN')} ₫/kg) · **Arabica NY**: **${ctx.worldCoffee.arabicaUscPerLb.toFixed(2)} USc/lb**`
+        );
+      } else if (robusta) {
+        spotLines.push(
+          `• **Robusta London**: **${formatCoffeePrice(robusta.price, robusta.unit, 'vi')}**`
+        );
+      }
+      crossParts.push(spotLines.join('\n'));
+    }
+
+    if (flags.asksForecast) {
+      const fcLines = ['**So sánh dự báo AI Prediction ngắn hạn (Vàng vs Cà phê):**'];
+      if (ctx.prediction) {
+        const gSign = ctx.prediction.expectedChangePercent >= 0 ? '+' : '';
+        fcLines.push(
+          `• **Vàng (${ctx.prediction.symbol}, ${ctx.prediction.horizonDays}N)**: **${formatPredictionTrendLabel(ctx.prediction.trend)}** → **${ctx.prediction.predictedEndPrice.toFixed(2)} ${ctx.prediction.unit}** (**${gSign}${ctx.prediction.expectedChangePercent.toFixed(2)}%**)`
+        );
+      }
+      if (ctx.coffeePrediction) {
+        const cSign = ctx.coffeePrediction.expectedChangePercent >= 0 ? '+' : '';
+        fcLines.push(
+          `• **Cà phê (${ctx.coffeePrediction.symbol}, ${ctx.coffeePrediction.horizonDays}N)**: **${formatPredictionTrendLabel(ctx.coffeePrediction.trend)}** → **${ctx.coffeePrediction.predictedEndPrice.toLocaleString('vi-VN')} ${ctx.coffeePrediction.unit}** (**${cSign}${ctx.coffeePrediction.expectedChangePercent.toFixed(2)}%**)`
+        );
+      }
+      if (fcLines.length > 1) {
+        crossParts.push(fcLines.join('\n'));
+      }
+    }
+
+    return crossParts.join('\n\n');
   }
 
   // Nhánh trả lời chuyên sâu dành riêng cho thị trường Cà phê (khi người dùng hỏi về cà phê)
@@ -1018,11 +1415,14 @@ export function generateLocalFallbackReply(
     return coffeeParts.join('\n\n');
   }
 
-  // Lời chào đơn thuần -> giới thiệu ngắn gọn, không tự ý đổ bảng giá
+  // Lời chào đơn thuần -> giới thiệu ngắn gọn cả Vàng, Cà phê & Danh mục, không tự ý đổ bảng giá
   if (flags.asksGreeting) {
     return (
       'Xin chào! Tôi là **Trợ lý AI GoldPulse**.\n\n' +
-      'Bạn có thể hỏi tôi về giá vàng **SJC, DOJI, PNJ**, so sánh giữa các thương hiệu, lý do chênh lệch vàng thế giới **XAU/USD**, biến động **30 ngày qua**, dự báo **AI Prediction**, tin tức chính sách **NHNN** hoặc **cảnh báo giá** của bạn.'
+      'Bạn có thể hỏi tôi về:\n' +
+      '• **Thị trường Vàng**: giá **SJC, DOJI, PNJ**, quy đổi thế giới **XAU/USD**, biến động 30 ngày, dự báo **AI Prediction** & tin **NHNN**.\n' +
+      '• **Thị trường Cà phê**: giá nhân xô **Tây Nguyên** (Đắk Lắk, Đắk Nông, Gia Lai, Lâm Đồng theo **VNĐ/kg**), sàn **Robusta London**, **Arabica New York** & tin ngành cà phê.\n' +
+      '• **Danh mục & Cảnh báo**: tổng hợp **Lãi/Lỗ (P&L)** danh mục tài sản của bạn và các **cảnh báo giá** đang bật.'
     );
   }
 
@@ -1044,30 +1444,29 @@ export function generateLocalFallbackReply(
     ctx.prices.find((p) => p.symbol === 'SJC_1L') ||
     ctx.prices[0];
 
-  // 1. Cảnh báo giá cá nhân
+  // 1. Cảnh báo giá cá nhân (hỗ trợ đa đơn vị Vàng & Cà phê)
   if (flags.asksAlert) {
     if (ctx.user) {
       if (ctx.userAlerts.length > 0) {
-        const lines = ctx.userAlerts.map((a) => {
-          const ruleDesc =
-            a.condition === 'PERCENT_UP'
-              ? `tăng ≥ ${a.percentThreshold ?? 0}%`
-              : a.condition === 'PERCENT_DOWN'
-                ? `giảm ≥ ${a.percentThreshold ?? 0}%`
-                : `${a.condition === 'ABOVE' ? 'vượt trên' : 'rơi xuống dưới'} ${a.targetPrice.toFixed(2)} triệu VNĐ/lượng`;
-          return `• **${a.symbol}**: Thông báo khi giá **${ruleDesc}**`;
-        });
+        const lines = ctx.userAlerts.map(
+          (a) => `• **${a.symbol}**: Thông báo khi giá **${formatAlertRuleForChat(a)}**`
+        );
         parts.push(`Các cảnh báo giá đang bật của bạn (${ctx.user.email}):\n${lines.join('\n')}`);
       } else {
         parts.push(
-          `Tài khoản **${ctx.user.email}** hiện chưa có cảnh báo giá nào đang kích hoạt. Bạn có thể mở trang **Cảnh báo thông minh (/alerts)** để tạo quy tắc nhận thông báo In-App và qua Email.`
+          `Tài khoản **${ctx.user.email}** hiện chưa có cảnh báo giá nào đang kích hoạt. Bạn có thể mở trang **Cảnh báo thông minh (/alerts)** để tạo quy tắc nhận thông báo In-App và qua Email cho cả Vàng và Cà phê.`
         );
       }
     } else {
       parts.push(
-        'Để thiết lập **Cảnh báo giá vàng thông minh** (theo ngưỡng giá hoặc % tăng/giảm, gửi thông báo In-App & Email), bạn hãy đăng nhập tài khoản GoldPulse và mở trang **Cảnh báo** trên thanh điều hướng.'
+        'Để thiết lập **Cảnh báo giá thông minh** cho Vàng & Cà phê (theo ngưỡng giá hoặc % tăng/giảm, gửi thông báo In-App & Email), bạn hãy đăng nhập tài khoản GoldPulse và mở trang **Cảnh báo** trên thanh điều hướng.'
       );
     }
+  }
+
+  // 1.5. Nếu người dùng hỏi kèm Danh mục tài sản
+  if (flags.asksPortfolio) {
+    parts.push(buildPortfolioReplySection(ctx));
   }
 
   // 2. Giá vàng trong nước, So sánh thương hiệu & Spread
@@ -1405,7 +1804,9 @@ export async function generateChatReply(
   // Chặn sớm các câu hỏi rõ ràng ngoài phạm vi dữ liệu GoldPulse hoặc thương hiệu không có trong DB:
   // Trả lời thẳng "không biết / không có thông tin", không tự động đổ bảng giá hay gọi LLM tốn token.
   const shouldShortCircuitUnknown =
-    (Boolean(intentFlags.unsupportedBrand) && !intentFlags.hasTrackedBrand) ||
+    (Boolean(intentFlags.unsupportedBrand) &&
+      !intentFlags.hasTrackedBrand &&
+      !intentFlags.hasCoffeeEntity) ||
     (intentFlags.isOutOfScope && (intentFlags.hasOffTopic || history.length === 0));
 
   if (shouldShortCircuitUnknown) {
