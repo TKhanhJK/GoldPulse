@@ -1,6 +1,5 @@
-import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
-import { verifyAdminRequest } from '@/lib/admin-auth';
+import { adminJsonResponse, verifyAdminRequest } from '@/lib/admin-auth';
 import { AdminSystemStats } from '@goldpulse/types';
 
 export const dynamic = 'force-dynamic';
@@ -44,13 +43,13 @@ export async function GET(request: Request) {
       totalAlertLogs,
     };
 
-    return NextResponse.json({
+    return adminJsonResponse({
       success: true,
       stats,
     });
   } catch (error) {
     console.error('[ADMIN STATS ERROR]', error);
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, error: 'Không thể tải số liệu thống kê hệ thống' },
       { status: 500 }
     );

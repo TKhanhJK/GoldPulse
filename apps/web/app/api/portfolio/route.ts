@@ -3,6 +3,7 @@ import { prisma } from '@goldpulse/database';
 import type { PortfolioHoldingInput } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
+import { DEFAULT_MUTATION_RATE_LIMIT, enforceRateLimit } from '@/lib/rate-limit';
 import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
 import { getAssetTypeForSymbol, getPriceUnitForSymbol } from '@/lib/market-constants';
 import {
@@ -85,6 +86,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const rateLimit = await enforceRateLimit(
+      `portfolio:write:${user.id}`,
+      DEFAULT_MUTATION_RATE_LIMIT
+    );
+    if (rateLimit.errorResponse) return rateLimit.errorResponse;
+
     const rawBody = (await request.json()) as
       | PortfolioHoldingInput
       | { items?: PortfolioHoldingInput[] };
@@ -165,20 +172,26 @@ export async function POST(request: Request) {
         data: validatedRows[0],
       });
       const summary = await getUserPortfolioSummary(user.id);
-      return NextResponse.json({
-        success: true,
-        createdId: created.id,
-        summary,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          createdId: created.id,
+          summary,
+        },
+        { headers: rateLimit.headers }
+      );
     }
 
     await prisma.portfolioHolding.createMany({ data: validatedRows });
     const summary = await getUserPortfolioSummary(user.id);
-    return NextResponse.json({
-      success: true,
-      importedCount: validatedRows.length,
-      summary,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        importedCount: validatedRows.length,
+        summary,
+      },
+      { headers: rateLimit.headers }
+    );
   } catch (error) {
     console.error('[POST PORTFOLIO ERROR]', error);
     return NextResponse.json(
@@ -203,6 +216,12 @@ export async function PATCH(request: Request) {
         { status: 401 }
       );
     }
+
+    const rateLimit = await enforceRateLimit(
+      `portfolio:write:${user.id}`,
+      DEFAULT_MUTATION_RATE_LIMIT
+    );
+    if (rateLimit.errorResponse) return rateLimit.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -268,7 +287,7 @@ export async function PATCH(request: Request) {
     });
 
     const summary = await getUserPortfolioSummary(user.id);
-    return NextResponse.json({ success: true, summary });
+    return NextResponse.json({ success: true, summary }, { headers: rateLimit.headers });
   } catch (error) {
     console.error('[PATCH PORTFOLIO ERROR]', error);
     return NextResponse.json(
@@ -294,6 +313,12 @@ export async function DELETE(request: Request) {
       );
     }
 
+    const rateLimit = await enforceRateLimit(
+      `portfolio:write:${user.id}`,
+      DEFAULT_MUTATION_RATE_LIMIT
+    );
+    if (rateLimit.errorResponse) return rateLimit.errorResponse;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {
@@ -313,7 +338,7 @@ export async function DELETE(request: Request) {
 
     await prisma.portfolioHolding.delete({ where: { id } });
     const summary = await getUserPortfolioSummary(user.id);
-    return NextResponse.json({ success: true, summary });
+    return NextResponse.json({ success: true, summary }, { headers: rateLimit.headers });
   } catch (error) {
     console.error('[DELETE PORTFOLIO ERROR]', error);
     return NextResponse.json(

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { prisma } from '@goldpulse/database';
 import { GoldPriceItem, LatestPricesResponse, PriceHistoryPoint, PriceHistoryResponse, HistoryRange, NewsPaginationResponse, CrawlResult, NewsCrawlResult } from '@goldpulse/types';
 import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
+import { buildContainsFilter, groupTopTwoBySymbol, normalizeSqlDate, toFiniteNumber } from './db-helpers';
 
 const DEV_FALLBACK_CRON_SECRET = 'goldpulse_dev_only_cron_secret_not_for_production';
 
@@ -66,57 +67,71 @@ export function verifyCronAuthHeader(authHeader?: string | null): void {
 /**
  * Lấy danh sách giá vàng mới nhất, tự động tính toán biến động deltaBuy, deltaSell và spread
  */
+interface RawGoldPriceRow {
+  id: string;
+  symbol: string;
+  name: string;
+  buyPrice: number | string | bigint;
+  sellPrice: number | string | bigint;
+  source: string;
+  createdAt: unknown;
+}
+
 export async function getLatestPricesData(): Promise<LatestPricesResponse> {
-  // Lấy danh sách các symbol duy nhất
-  const distinctSymbols = await prisma.goldPrice.findMany({
-    select: { symbol: true },
-    distinct: ['symbol'],
-  });
+  // Một truy vấn Window Function (ROW_NUMBER) lấy tối đa 2 bản ghi mới nhất mỗi symbol,
+  // loại bỏ hoàn toàn mô hình 1 + N truy vấn và hoạt động đồng nhất trên SQLite & PostgreSQL.
+  const rankedRows = await prisma.$queryRaw<RawGoldPriceRow[]>`
+    SELECT "id", "symbol", "name", "buyPrice", "sellPrice", "source", "createdAt"
+    FROM (
+      SELECT
+        "id",
+        "symbol",
+        "name",
+        "buyPrice",
+        "sellPrice",
+        "source",
+        "createdAt",
+        ROW_NUMBER() OVER (PARTITION BY "symbol" ORDER BY "createdAt" DESC, "id" DESC) AS "rn"
+      FROM "GoldPrice"
+    ) AS "ranked"
+    WHERE "rn" <= 2
+    ORDER BY "symbol" ASC, "rn" ASC
+  `;
 
   const items: GoldPriceItem[] = [];
   let latestUpdate = new Date(0);
 
-  // Truy vấn song song 2 bản ghi gần nhất cho từng symbol thay vì lặp tuần tự N+1
-  const symbolRecordGroups = await Promise.all(
-    distinctSymbols.map(({ symbol }) =>
-      prisma.goldPrice.findMany({
-        where: { symbol },
-        orderBy: { createdAt: 'desc' },
-        take: 2,
-      })
-    )
-  );
+  for (const [current, previous] of groupTopTwoBySymbol(rankedRows)) {
+    const currentBuy = toFiniteNumber(current.buyPrice);
+    const currentSell = toFiniteNumber(current.sellPrice);
+    const previousBuy = previous ? toFiniteNumber(previous.buyPrice) : 0;
+    const previousSell = previous ? toFiniteNumber(previous.sellPrice) : 0;
 
-  for (const records of symbolRecordGroups) {
-    if (records.length > 0) {
-      const current = records[0];
-      const previous = records.length > 1 ? records[1] : null;
+    const deltaBuy = previous
+      ? Math.round((currentBuy - previousBuy) * 100) / 100
+      : 0;
+    const deltaSell = previous
+      ? Math.round((currentSell - previousSell) * 100) / 100
+      : 0;
+    const spread = Math.round((currentSell - currentBuy) * 100) / 100;
+    const createdAt = normalizeSqlDate(current.createdAt);
 
-      const deltaBuy = previous
-        ? Math.round((current.buyPrice - previous.buyPrice) * 100) / 100
-        : 0;
-      const deltaSell = previous
-        ? Math.round((current.sellPrice - previous.sellPrice) * 100) / 100
-        : 0;
-      const spread = Math.round((current.sellPrice - current.buyPrice) * 100) / 100;
-
-      if (current.createdAt > latestUpdate) {
-        latestUpdate = current.createdAt;
-      }
-
-      items.push({
-        id: current.id,
-        symbol: current.symbol,
-        name: current.name,
-        source: current.source,
-        buyPrice: current.buyPrice,
-        sellPrice: current.sellPrice,
-        deltaBuy,
-        deltaSell,
-        spread,
-        updatedAt: current.createdAt.toISOString(),
-      });
+    if (createdAt > latestUpdate) {
+      latestUpdate = createdAt;
     }
+
+    items.push({
+      id: current.id,
+      symbol: current.symbol,
+      name: current.name,
+      source: current.source,
+      buyPrice: currentBuy,
+      sellPrice: currentSell,
+      deltaBuy,
+      deltaSell,
+      spread,
+      updatedAt: createdAt.toISOString(),
+    });
   }
 
   // Sắp xếp ưu tiên: SJC trước, sau đó đến DOJI, PNJ, BTMC
@@ -153,6 +168,30 @@ export function parseHistoryRange(raw: string | null | undefined, fallback: Hist
   if (!raw) return fallback;
   const normalized = raw.trim().toLowerCase() as HistoryRange;
   return normalized in HISTORY_RANGE_DAYS ? normalized : fallback;
+}
+
+export type HistoryRangeParamResult =
+  | { ok: true; value: HistoryRange }
+  | { ok: false; error: string };
+
+/**
+ * Phân tích tham số ?range= có kiểm tra lỗi nghiêm ngặt (trả ok=false khi giá trị không hợp lệ).
+ */
+export function parseHistoryRangeParam(
+  raw: string | null | undefined,
+  defaultRange: HistoryRange = '30d'
+): HistoryRangeParamResult {
+  if (raw === null || raw === undefined || raw.trim() === '') {
+    return { ok: true, value: defaultRange };
+  }
+  const normalized = raw.trim().toLowerCase() as HistoryRange;
+  if (!(normalized in HISTORY_RANGE_DAYS)) {
+    return {
+      ok: false,
+      error: 'Tham số "range" không hợp lệ (chỉ hỗ trợ 7d, 30d, 90d, 6m, 1y)',
+    };
+  }
+  return { ok: true, value: normalized };
 }
 
 /**
@@ -231,10 +270,11 @@ export async function getNewsData(
     where.source = sourceFilter;
   }
   if (queryFilter) {
+    const filter = buildContainsFilter(queryFilter);
     where.OR = [
-      { title: { contains: queryFilter } },
-      { summary: { contains: queryFilter } },
-      { source: { contains: queryFilter } },
+      { title: filter },
+      { summary: filter },
+      { source: filter },
     ];
   }
 

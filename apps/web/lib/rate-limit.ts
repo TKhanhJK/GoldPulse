@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server';
 import {
   executeRedisCommand,
   executeRedisPipeline,
@@ -179,4 +180,44 @@ export async function checkRateLimitAsync(
  */
 export function clearRateLimitStore(): void {
   buckets.clear();
+}
+
+export const DEFAULT_MUTATION_RATE_LIMIT: RateLimitConfig = {
+  limit: 60,
+  windowMs: 60 * 1000,
+};
+
+export interface RateLimitEnforcement {
+  result: RateLimitResult;
+  headers: Record<string, string>;
+  errorResponse: NextResponse | null;
+}
+
+/**
+ * Kiểm tra rate limit và dựng sẵn HTTP 429 response + headers chuẩn nếu vượt ngưỡng.
+ */
+export async function enforceRateLimit(
+  key: string,
+  config: RateLimitConfig,
+  errorMessage: string = 'Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.'
+): Promise<RateLimitEnforcement> {
+  const result = await checkRateLimitAsync(key, config);
+  const headers = buildRateLimitHeaders(result);
+
+  if (!result.allowed) {
+    return {
+      result,
+      headers,
+      errorResponse: NextResponse.json(
+        { success: false, error: errorMessage },
+        { status: 429, headers }
+      ),
+    };
+  }
+
+  return {
+    result,
+    headers,
+    errorResponse: null,
+  };
 }

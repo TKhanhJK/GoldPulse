@@ -8,6 +8,7 @@ import {
   getAuthCookieOptions,
   toUserSession,
 } from '@/lib/auth';
+import { verifySameOriginRequest } from '@/lib/csrf';
 import { isValidEmail } from '@/lib/validators';
 import { checkRateLimitAsync, buildRateLimitHeaders, getClientIp } from '@/lib/rate-limit';
 
@@ -15,6 +16,9 @@ const REGISTER_RATE_LIMIT = { limit: 5, windowMs: 15 * 60 * 1000 }; // 5 lượt
 
 export async function POST(request: Request) {
   try {
+    const csrfError = verifySameOriginRequest(request);
+    if (csrfError) return csrfError;
+
     const clientIp = getClientIp(request);
     const ipRateCheck = await checkRateLimitAsync(`auth:register:ip:${clientIp}`, REGISTER_RATE_LIMIT);
     if (!ipRateCheck.allowed) {

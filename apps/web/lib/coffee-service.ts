@@ -10,6 +10,7 @@ import {
 } from '@goldpulse/types';
 import { CoffeeCrawlerService } from '@goldpulse/crawler';
 import { HISTORY_RANGE_DAYS, verifyCronAuthHeader } from './api-services';
+import { groupTopTwoBySymbol, normalizeSqlDate, toFiniteNumber } from './db-helpers';
 import { getPriceUnitForSymbol } from './market-constants';
 
 const COFFEE_PRIORITY_MAP: Record<string, number> = {
@@ -22,45 +23,63 @@ const COFFEE_PRIORITY_MAP: Record<string, number> = {
   COFFEE_ARABICA_NY: 7,
 };
 
+interface RawCoffeePriceRow {
+  id: string;
+  symbol: string;
+  name: string;
+  region: string;
+  coffeeType: string;
+  price: number | string | bigint;
+  unit: string;
+  currency: string;
+  source: string;
+  createdAt: unknown;
+}
+
 /**
  * Lấy danh sách giá cà phê mới nhất (nội địa Tây Nguyên & sàn quốc tế), tự động tính delta và % biến động
  */
 export async function getLatestCoffeePricesData(): Promise<LatestCoffeePricesResponse> {
-  const distinctSymbols = await prisma.coffeePrice.findMany({
-    select: { symbol: true },
-    distinct: ['symbol'],
-  });
-
-  const symbolRecordGroups = await Promise.all(
-    distinctSymbols.map(({ symbol }) =>
-      prisma.coffeePrice.findMany({
-        where: { symbol },
-        orderBy: { createdAt: 'desc' },
-        take: 2,
-      })
-    )
-  );
+  const rankedRows = await prisma.$queryRaw<RawCoffeePriceRow[]>`
+    SELECT "id", "symbol", "name", "region", "coffeeType", "price", "unit", "currency", "source", "createdAt"
+    FROM (
+      SELECT
+        "id",
+        "symbol",
+        "name",
+        "region",
+        "coffeeType",
+        "price",
+        "unit",
+        "currency",
+        "source",
+        "createdAt",
+        ROW_NUMBER() OVER (PARTITION BY "symbol" ORDER BY "createdAt" DESC, "id" DESC) AS "rn"
+      FROM "CoffeePrice"
+    ) AS "ranked"
+    WHERE "rn" <= 2
+    ORDER BY "symbol" ASC, "rn" ASC
+  `;
 
   const items: CoffeePriceItem[] = [];
   let latestUpdate = new Date(0);
 
-  for (const records of symbolRecordGroups) {
-    if (records.length === 0) continue;
-    const current = records[0];
-    const previous = records.length > 1 ? records[1] : null;
-
-    const rawDelta = previous ? current.price - previous.price : 0;
+  for (const [current, previous] of groupTopTwoBySymbol(rankedRows)) {
+    const currentPrice = toFiniteNumber(current.price);
+    const previousPrice = previous ? toFiniteNumber(previous.price) : 0;
+    const rawDelta = previous ? currentPrice - previousPrice : 0;
     const delta =
       current.unit === 'VND_PER_KG'
         ? Math.round(rawDelta)
         : Math.round(rawDelta * 100) / 100;
     const deltaPercent =
-      previous && previous.price > 0
-        ? Math.round((rawDelta / previous.price) * 10000) / 100
+      previous && previousPrice > 0
+        ? Math.round((rawDelta / previousPrice) * 10000) / 100
         : 0;
 
-    if (current.createdAt > latestUpdate) {
-      latestUpdate = current.createdAt;
+    const createdAt = normalizeSqlDate(current.createdAt);
+    if (createdAt > latestUpdate) {
+      latestUpdate = createdAt;
     }
 
     items.push({
@@ -69,13 +88,13 @@ export async function getLatestCoffeePricesData(): Promise<LatestCoffeePricesRes
       name: current.name,
       region: current.region,
       coffeeType: current.coffeeType as CoffeeType,
-      price: current.price,
+      price: currentPrice,
       delta,
       deltaPercent,
       unit: current.unit as CoffeePriceItem['unit'],
       currency: current.currency as CoffeePriceItem['currency'],
       source: current.source,
-      updatedAt: current.createdAt.toISOString(),
+      updatedAt: createdAt.toISOString(),
     });
   }
 

@@ -10,6 +10,7 @@ import {
 } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
+import { DEFAULT_MUTATION_RATE_LIMIT, enforceRateLimit } from '@/lib/rate-limit';
 import { MAX_ALERTS_PER_USER } from '@/lib/alert-engine';
 import { isValidGoldSymbol, parseTargetPrice } from '@/lib/validators';
 import { getAssetTypeForSymbol, getPriceUnitForSymbol, isCoffeeSymbol } from '@/lib/market-constants';
@@ -105,6 +106,12 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const rateLimit = await enforceRateLimit(
+      `alerts:write:${user.id}`,
+      DEFAULT_MUTATION_RATE_LIMIT
+    );
+    if (rateLimit.errorResponse) return rateLimit.errorResponse;
 
     const existingCount = await prisma.priceAlert.count({
       where: { userId: user.id },
@@ -251,22 +258,25 @@ export async function POST(request: Request) {
       },
     });
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: alert.id,
-        symbol: alert.symbol,
-        assetType: alert.assetType,
-        unit: alert.unit,
-        targetPrice: alert.targetPrice,
-        condition: alert.condition,
-        percentThreshold: alert.percentThreshold,
-        baselinePrice: alert.baselinePrice,
-        channel: alert.channel,
-        isActive: alert.isActive,
-        createdAt: alert.createdAt.toISOString(),
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          id: alert.id,
+          symbol: alert.symbol,
+          assetType: alert.assetType,
+          unit: alert.unit,
+          targetPrice: alert.targetPrice,
+          condition: alert.condition,
+          percentThreshold: alert.percentThreshold,
+          baselinePrice: alert.baselinePrice,
+          channel: alert.channel,
+          isActive: alert.isActive,
+          createdAt: alert.createdAt.toISOString(),
+        },
       },
-    });
+      { headers: rateLimit.headers }
+    );
   } catch (error) {
     console.error('[POST ALERTS ERROR]', error);
     return NextResponse.json(
@@ -292,6 +302,12 @@ export async function DELETE(request: Request) {
       );
     }
 
+    const rateLimit = await enforceRateLimit(
+      `alerts:write:${user.id}`,
+      DEFAULT_MUTATION_RATE_LIMIT
+    );
+    if (rateLimit.errorResponse) return rateLimit.errorResponse;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -312,10 +328,13 @@ export async function DELETE(request: Request) {
 
     await prisma.priceAlert.delete({ where: { id } });
 
-    return NextResponse.json({
-      success: true,
-      message: 'Đã xóa cảnh báo giá thành công',
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        message: 'Đã xóa cảnh báo giá thành công',
+      },
+      { headers: rateLimit.headers }
+    );
   } catch (error) {
     console.error('[DELETE ALERTS ERROR]', error);
     return NextResponse.json(
@@ -340,6 +359,12 @@ export async function PATCH(request: Request) {
         { status: 401 }
       );
     }
+
+    const rateLimit = await enforceRateLimit(
+      `alerts:write:${user.id}`,
+      DEFAULT_MUTATION_RATE_LIMIT
+    );
+    if (rateLimit.errorResponse) return rateLimit.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -477,19 +502,22 @@ export async function PATCH(request: Request) {
       data: updateData,
     });
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        id: updated.id,
-        symbol: updated.symbol,
-        condition: updated.condition,
-        targetPrice: updated.targetPrice,
-        percentThreshold: updated.percentThreshold,
-        baselinePrice: updated.baselinePrice,
-        channel: updated.channel,
-        isActive: updated.isActive,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          id: updated.id,
+          symbol: updated.symbol,
+          condition: updated.condition,
+          targetPrice: updated.targetPrice,
+          percentThreshold: updated.percentThreshold,
+          baselinePrice: updated.baselinePrice,
+          channel: updated.channel,
+          isActive: updated.isActive,
+        },
       },
-    });
+      { headers: rateLimit.headers }
+    );
   } catch (error) {
     console.error('[PATCH ALERTS ERROR]', error);
     return NextResponse.json(

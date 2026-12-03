@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
-import { verifyAdminRequest } from '@/lib/admin-auth';
+import { adminJsonResponse, verifyAdminRequest } from '@/lib/admin-auth';
+import { buildContainsFilter } from '@/lib/db-helpers';
 import { parsePositiveIntParam } from '@/lib/validators';
 import { AdminUserItem } from '@goldpulse/types';
 
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
       fieldName: 'page',
     });
     if (!pageParsed.ok) {
-      return NextResponse.json(
+      return adminJsonResponse(
         { success: false, error: pageParsed.error },
         { status: 400 }
       );
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
       fieldName: 'limit',
     });
     if (!limitParsed.ok) {
-      return NextResponse.json(
+      return adminJsonResponse(
         { success: false, error: limitParsed.error },
         { status: 400 }
       );
@@ -41,12 +41,15 @@ export async function GET(request: Request) {
     const query = searchParams.get('q')?.trim();
 
     const where = query
-      ? {
-          OR: [
-            { email: { contains: query } },
-            { name: { contains: query } },
-          ],
-        }
+      ? (() => {
+          const filter = buildContainsFilter(query);
+          return {
+            OR: [
+              { email: filter },
+              { name: filter },
+            ],
+          };
+        })()
       : undefined;
 
     const [totalItems, users] = await Promise.all([
@@ -75,7 +78,7 @@ export async function GET(request: Request) {
       createdAt: u.createdAt.toISOString(),
     }));
 
-    return NextResponse.json({
+    return adminJsonResponse({
       success: true,
       pagination: {
         page,
@@ -87,7 +90,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error('[ADMIN USERS ERROR]', error);
-    return NextResponse.json(
+    return adminJsonResponse(
       { success: false, error: 'Không thể tải danh sách người dùng' },
       { status: 500 }
     );

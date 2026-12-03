@@ -13,10 +13,19 @@ export async function GET(request: NextRequest) {
     const sjcSellPrice = sjc?.sellPrice ?? DEFAULT_FALLBACK_SJC_SELL;
 
     const conversion = await fetchWorldGoldSnapshot(sjcSellPrice, { preferFresh });
-    return NextResponse.json({
-      success: true,
-      data: conversion,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data: conversion,
+      },
+      {
+        headers: {
+          'Cache-Control': preferFresh
+            ? 'no-store'
+            : 'public, s-maxage=60, stale-while-revalidate=300',
+        },
+      }
+    );
   } catch (error) {
     console.error('[WORLD GOLD API ERROR]', error);
     return NextResponse.json(

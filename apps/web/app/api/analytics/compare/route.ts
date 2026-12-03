@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getBrandComparisonData } from '@/lib/analytics-service';
-import { parseHistoryRange } from '@/lib/api-services';
+import { parseHistoryRangeParam } from '@/lib/api-services';
 import { isValidGoldSymbol } from '@/lib/validators';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,14 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const rawSymbols = searchParams.get('symbols');
-    const range = parseHistoryRange(searchParams.get('range'), '30d');
+    const rangeParsed = parseHistoryRangeParam(searchParams.get('range'), '30d');
+    if (!rangeParsed.ok) {
+      return NextResponse.json(
+        { success: false, error: rangeParsed.error },
+        { status: 400 }
+      );
+    }
+    const range = rangeParsed.value;
 
     const symbols = rawSymbols
       ? rawSymbols
