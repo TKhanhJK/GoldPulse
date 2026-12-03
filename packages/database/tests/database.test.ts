@@ -89,6 +89,37 @@ describe('Database Layer Verification', () => {
     expect(coffeeCount).toBeGreaterThanOrEqual(1);
   });
 
+  it('nên tạo, truy vấn và tự động xóa PortfolioHolding khi xóa User (Cascade)', async () => {
+    const tempUser = await prisma.user.create({
+      data: {
+        email: `portfolio_db_test_${Date.now()}@goldpulse.vn`,
+        passwordHash: 'hashed_pw',
+        name: 'Portfolio DB Test',
+      },
+    });
+
+    const holding = await prisma.portfolioHolding.create({
+      data: {
+        userId: tempUser.id,
+        symbol: 'COFFEE_DAK_LAK',
+        assetType: 'COFFEE',
+        quantity: 300,
+        quantityUnit: 'KG',
+        avgBuyPrice: 120000,
+        priceUnit: 'VND_PER_KG',
+        note: 'Lô test DB',
+      },
+    });
+
+    expect(holding.id).toBeDefined();
+    expect(holding.assetType).toBe('COFFEE');
+    expect(holding.quantity).toBe(300);
+
+    await prisma.user.delete({ where: { id: tempUser.id } });
+    const afterDelete = await prisma.portfolioHolding.findUnique({ where: { id: holding.id } });
+    expect(afterDelete).toBeNull();
+  });
+
   it('nên tạo và truy vấn bản ghi News phân trang thành công', async () => {
     await prisma.news.create({
       data: {

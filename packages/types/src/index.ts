@@ -334,6 +334,8 @@ export type ChatProviderMode = 'gemini' | 'local-fallback';
 
 export type ChatModelTier = 'deep' | 'balanced';
 
+export type ChatMarketScope = 'ALL' | 'GOLD' | 'COFFEE';
+
 export interface ChatCitation {
   title: string;
   source: string;
@@ -354,11 +356,12 @@ export interface ChatChartPoint {
 }
 
 export interface ChatChartData {
-  type: 'history_30d' | 'brand_comparison' | 'prediction';
+  type: 'history_30d' | 'brand_comparison' | 'prediction' | 'cross_asset_comparison';
   title: string;
   unit: string;
   primaryLabel: string;
   secondaryLabel?: string;
+  assetTheme?: 'gold' | 'coffee' | 'mixed';
   data: ChatChartPoint[];
 }
 
@@ -386,6 +389,7 @@ export interface ChatRequestPayload {
   message: string;
   history?: ChatHistoryTurn[];
   selectedSymbol?: string;
+  scope?: ChatMarketScope;
   modelTier?: ChatModelTier;
 }
 
@@ -617,6 +621,69 @@ export interface WorldCoffeeConversion {
   isLive: boolean;                // true nếu lấy thành công từ nguồn quốc tế trực tuyến
   source: string;
   updatedAt: string;
+}
+
+// 16. Portfolio Holdings & P&L Tracker DTOs (Gold & Coffee)
+export type HoldingQuantityUnit = 'TAEL' | 'KG' | 'TON' | 'LB';
+
+export type GoldWeightInputUnit = 'TAEL' | 'CHI' | 'GRAM' | 'OZ';
+export type CoffeeWeightInputUnit = 'KG' | 'QUINTAL' | 'TON' | 'BAG_60KG' | 'LB';
+
+export interface PortfolioHoldingInput {
+  symbol: string;
+  assetType?: AssetType;
+  quantity: number;          // Đã chuẩn hóa theo base unit của symbol
+  quantityUnit?: HoldingQuantityUnit;
+  avgBuyPrice: number;       // Giá vốn theo đơn vị giá chuẩn của symbol
+  priceUnit?: PriceUnit;
+  boughtAt?: string;
+  note?: string | null;
+}
+
+export interface PortfolioHoldingItem {
+  id: string;
+  symbol: string;
+  name: string;
+  assetType: AssetType;
+  quantity: number;
+  quantityUnit: HoldingQuantityUnit;
+  avgBuyPrice: number;
+  priceUnit: PriceUnit;
+  currentPrice: number;      // Giá định giá hiện tại (Vàng: giá mua vào của tiệm; Cà phê: giá hiện hành)
+  valuationBasis: 'BUY_PRICE' | 'SPOT_PRICE';
+  costBasisVnd: number;      // Tổng vốn quy đổi VNĐ
+  currentValueVnd: number;   // Giá trị hiện tại quy đổi VNĐ
+  pnlVnd: number;            // Lãi / Lỗ (VNĐ)
+  pnlPercent: number;        // Lãi / Lỗ (%)
+  allocationPercent: number; // Tỷ trọng trong tổng danh mục (%)
+  boughtAt: string;
+  note?: string | null;
+  createdAt?: string;
+}
+
+export interface PortfolioSummary {
+  holdingsCount: number;
+  totalCostVnd: number;
+  totalValueVnd: number;
+  totalPnlVnd: number;
+  totalPnlPercent: number;
+  goldCostVnd: number;
+  goldValueVnd: number;
+  goldPnlVnd: number;
+  goldAllocationPercent: number;
+  coffeeCostVnd: number;
+  coffeeValueVnd: number;
+  coffeePnlVnd: number;
+  coffeeAllocationPercent: number;
+  usdVndRate: number;
+  updatedAt: string;
+  holdings: PortfolioHoldingItem[];
+}
+
+export interface PortfolioResponse {
+  success: boolean;
+  summary?: PortfolioSummary;
+  error?: string;
 }
 
 

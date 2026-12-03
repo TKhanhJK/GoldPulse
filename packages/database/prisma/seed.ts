@@ -8,6 +8,7 @@ async function main() {
   console.log('--- Đang bắt đầu quá trình Seed Dữ liệu GoldPulse ---');
 
   // 1. Dọn dẹp dữ liệu cũ nếu có
+  await prisma.portfolioHolding.deleteMany({});
   await prisma.notification.deleteMany({});
   await prisma.alertLog.deleteMany({});
   await prisma.priceAlert.deleteMany({});
@@ -445,6 +446,46 @@ async function main() {
   });
 
   console.log('-> Đã seed quy tắc PriceAlert và nhật ký AlertLog.');
+
+  // 7. Seed Danh mục tài sản mẫu (Vàng & Cà phê) cho tài khoản investor@goldpulse.vn
+  await prisma.portfolioHolding.createMany({
+    data: [
+      {
+        userId: normalUser.id,
+        symbol: 'SJC_1L',
+        assetType: 'GOLD',
+        quantity: 2,
+        quantityUnit: 'TAEL',
+        avgBuyPrice: 85.2,
+        priceUnit: 'MILLION_VND_PER_TAEL',
+        boughtAt: new Date(now.getTime() - 25 * 24 * 60 * 60 * 1000),
+        note: 'Lô tích sản SJC miếng đợt đầu tháng',
+      },
+      {
+        userId: normalUser.id,
+        symbol: 'SJC_NHAN',
+        assetType: 'GOLD',
+        quantity: 0.5,
+        quantityUnit: 'TAEL',
+        avgBuyPrice: 84.6,
+        priceUnit: 'MILLION_VND_PER_TAEL',
+        boughtAt: new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000),
+        note: '5 chỉ vàng nhẫn trơn 99,99%',
+      },
+      {
+        userId: normalUser.id,
+        symbol: 'COFFEE_DAK_LAK',
+        assetType: 'COFFEE',
+        quantity: 500,
+        quantityUnit: 'KG',
+        avgBuyPrice: 118000,
+        priceUnit: 'VND_PER_KG',
+        boughtAt: new Date(now.getTime() - 18 * 24 * 60 * 60 * 1000),
+        note: '5 tạ cà phê nhân xô Robusta Đắk Lắk',
+      },
+    ],
+  });
+  console.log('-> Đã seed 3 lô tài sản PortfolioHolding mẫu (Vàng & Cà phê).');
   console.log('--- Hoàn tất quá trình Seed Dữ liệu thành công 100%! ---');
 }
 

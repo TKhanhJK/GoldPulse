@@ -65,14 +65,15 @@ model CrawlLog {
 
 // 4. Tài khoản Người dùng (User Authentication)
 model User {
-  id            String         @id @default(uuid())
-  email         String         @unique
+  id            String             @id @default(uuid())
+  email         String             @unique
   passwordHash  String
   name          String?
-  role          String         @default("USER") // USER | ADMIN
-  createdAt     DateTime       @default(now())
+  role          String             @default("USER") // USER | ADMIN
+  createdAt     DateTime           @default(now())
   alerts        PriceAlert[]
   notifications Notification[]
+  holdings      PortfolioHolding[]
 }
 
 // 5. Cấu hình Cảnh báo Giá (Price Alert Rules — Vàng & Cà phê)
@@ -126,4 +127,24 @@ model Notification {
 
   @@index([userId, isRead])
   @@index([createdAt])
+}
+
+// 8. Danh mục Tài sản Đầu tư (Portfolio Holdings — Vàng & Cà phê)
+model PortfolioHolding {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol       String   // SJC_1L, SJC_NHAN, COFFEE_DAK_LAK, COFFEE_ROBUSTA_LONDON...
+  assetType    String   @default("GOLD") // GOLD | COFFEE
+  quantity     Float    // Số lượng chuẩn hóa theo base unit (lượng cho Vàng; kg/tấn/lb cho Cà phê)
+  quantityUnit String   @default("TAEL") // TAEL | KG | TON | LB
+  avgBuyPrice  Float    // Giá vốn bình quân theo đơn vị giá chuẩn của symbol
+  priceUnit    String   @default("MILLION_VND_PER_TAEL")
+  boughtAt     DateTime @default(now())
+  note         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, assetType])
+  @@index([userId, symbol])
 }
