@@ -27,6 +27,12 @@ import { WorldGoldCard } from './world-gold-card';
 import { WorldCoffeeCard } from './world-coffee-card';
 import { usePreferences } from './preferences-provider';
 import {
+  fetchWithCache,
+  getCachedData,
+  prefetchJson,
+  setCachedData,
+} from '@/lib/client-cache';
+import {
   COFFEE_SYMBOL_OPTIONS,
   DEFAULT_FALLBACK_COFFEE_VN_AVG,
   DEFAULT_FALLBACK_SJC_SELL,
@@ -145,61 +151,109 @@ export function AnalyticsDashboard({
     { value: '1y', label: t.analytics.ranges['1y'] },
   ];
 
+  // Nạp sẵn dữ liệu SSR ban đầu vào SWR cache để chuyển qua lại giữa các mốc thời gian đạt 0ms
   useEffect(() => {
-    if (selectedSymbol === initialHistory.symbol && selectedRange === initialHistory.range) {
-      return;
+    setCachedData(
+      `/api/analytics/history?symbol=${initialHistory.symbol}&range=${initialHistory.range}`,
+      initialHistory,
+      60_000
+    );
+    setCachedData(`/api/analytics/insights?symbol=${initialInsights.symbol}`, initialInsights, 60_000);
+    setCachedData(
+      `/api/analytics/compare?symbols=${encodeURIComponent(
+        initialComparison.symbols.join(',')
+      )}&range=${initialComparison.range}`,
+      initialComparison,
+      60_000
+    );
+  }, [initialHistory, initialInsights, initialComparison]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const histUrl = `/api/analytics/history?symbol=${selectedSymbol}&range=${selectedRange}`;
+    const insUrl = `/api/analytics/insights?symbol=${selectedSymbol}`;
+
+    const cachedHist = getCachedData<AnalyticsHistoryResponse>(histUrl);
+    const cachedIns = getCachedData<MarketInsightsResponse>(insUrl);
+
+    if (cachedHist?.data?.success) setHistoryData(cachedHist.data);
+    if (cachedIns?.data?.success) setInsightsData(cachedIns.data);
+
+    if (cachedHist?.isFresh && cachedIns?.isFresh) {
+      setLoadingHistory(false);
+      return () => controller.abort();
     }
-    let mounted = true;
-    setLoadingHistory(true);
+
+    setLoadingHistory(!(cachedHist?.data?.success && cachedIns?.data?.success));
     Promise.all([
-      fetch(`/api/analytics/history?symbol=${selectedSymbol}&range=${selectedRange}`).then((r) =>
-        r.json()
-      ),
-      fetch(`/api/analytics/insights?symbol=${selectedSymbol}`).then((r) => r.json()),
+      fetchWithCache<AnalyticsHistoryResponse>(histUrl, {
+        ttlMs: 60_000,
+        signal: controller.signal,
+      }),
+      fetchWithCache<MarketInsightsResponse>(insUrl, {
+        ttlMs: 60_000,
+        signal: controller.signal,
+      }),
     ])
       .then(([histJson, insJson]) => {
-        if (!mounted) return;
+        if (controller.signal.aborted) return;
         if (histJson?.success) setHistoryData(histJson);
         if (insJson?.success) setInsightsData(insJson);
       })
-      .catch((err) => console.error('[ANALYTICS LOAD ERROR]', err))
+      .catch((err) => {
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+        console.error('[ANALYTICS LOAD ERROR]', err);
+      })
       .finally(() => {
-        if (mounted) setLoadingHistory(false);
+        if (!controller.signal.aborted) setLoadingHistory(false);
       });
 
     return () => {
-      mounted = false;
+      controller.abort();
     };
-  }, [selectedSymbol, selectedRange, initialHistory.symbol, initialHistory.range]);
+  }, [selectedSymbol, selectedRange]);
 
   useEffect(() => {
     const joined = compareSymbols.join(',');
-    if (
-      joined === initialComparison.symbols.join(',') &&
-      compareRange === initialComparison.range
-    ) {
-      return;
-    }
     if (compareSymbols.length === 0) return;
 
-    let mounted = true;
-    setLoadingCompare(true);
-    fetch(`/api/analytics/compare?symbols=${encodeURIComponent(joined)}&range=${compareRange}`)
-      .then((r) => r.json())
+    const controller = new AbortController();
+    const compareUrl = `/api/analytics/compare?symbols=${encodeURIComponent(
+      joined
+    )}&range=${compareRange}`;
+    const cachedCompare = getCachedData<BrandComparisonResponse>(compareUrl);
+
+    if (cachedCompare?.data?.success) {
+      setComparisonData(cachedCompare.data);
+      if (cachedCompare.isFresh) {
+        setLoadingCompare(false);
+        return () => controller.abort();
+      }
+    } else {
+      setLoadingCompare(true);
+    }
+
+    fetchWithCache<BrandComparisonResponse>(compareUrl, {
+      ttlMs: 60_000,
+      signal: controller.signal,
+    })
       .then((json) => {
-        if (mounted && json?.success) {
+        if (!controller.signal.aborted && json?.success) {
           setComparisonData(json);
         }
       })
-      .catch((err) => console.error('[COMPARE LOAD ERROR]', err))
+      .catch((err) => {
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+        console.error('[COMPARE LOAD ERROR]', err);
+      })
       .finally(() => {
-        if (mounted) setLoadingCompare(false);
+        if (!controller.signal.aborted) setLoadingCompare(false);
       });
 
     return () => {
-      mounted = false;
+      controller.abort();
     };
-  }, [compareSymbols, compareRange, initialComparison.symbols, initialComparison.range]);
+  }, [compareSymbols, compareRange]);
 
   const toggleCompareSymbol = (symbol: string) => {
     setCompareSymbols((prev) => {
@@ -271,6 +325,10 @@ export function AnalyticsDashboard({
               </button>
               <button
                 type="button"
+                onMouseEnter={() => {
+                  void prefetchJson('/api/analytics/history?symbol=COFFEE_VN_AVG&range=30d');
+                  void prefetchJson('/api/analytics/insights?symbol=COFFEE_VN_AVG');
+                }}
                 onClick={() => handleSwitchAsset('COFFEE')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all ${
                   isCoffeeMode
@@ -326,6 +384,11 @@ export function AnalyticsDashboard({
                   <button
                     key={r.value}
                     type="button"
+                    onMouseEnter={() =>
+                      void prefetchJson(
+                        `/api/analytics/history?symbol=${selectedSymbol}&range=${r.value}`
+                      )
+                    }
                     onClick={() => setSelectedRange(r.value)}
                     className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
                       selectedRange === r.value

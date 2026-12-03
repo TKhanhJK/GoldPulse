@@ -3,6 +3,7 @@ export type Locale = 'vi' | 'en';
 
 export const THEME_STORAGE_KEY = 'goldpulse_theme';
 export const LOCALE_STORAGE_KEY = 'goldpulse_locale';
+export const BOOT_SESSION_STORAGE_KEY = 'goldpulse_boot_done';
 
 export const DEFAULT_THEME: ThemeMode = 'light';
 export const DEFAULT_LOCALE: Locale = 'vi';
@@ -51,9 +52,9 @@ export function getNextLocale(current: Locale): Locale {
 }
 
 /**
- * Đoạn script nhỏ chạy trước khi React hydrate nhằm ngăn hiện tượng chớp sáng/tối (FOUC)
- * và đồng bộ thuộc tính lang trên thẻ <html>.
+ * Đoạn script nhỏ chạy trước khi React hydrate nhằm ngăn hiện tượng chớp sáng/tối (FOUC),
+ * đồng bộ thuộc tính lang trên thẻ <html>, và ẩn ngay màn hình Splash nếu phiên đã khởi động xong.
  */
 export function getInitPreferencesScript(): string {
-  return `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var dark=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}var l=localStorage.getItem('${LOCALE_STORAGE_KEY}');if(l==='en'||l==='vi'){document.documentElement.lang=l;}}catch(e){}})();`;
+  return `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var dark=t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}var l=localStorage.getItem('${LOCALE_STORAGE_KEY}');if(l==='en'||l==='vi'){document.documentElement.lang=l;}if(sessionStorage.getItem('${BOOT_SESSION_STORAGE_KEY}')==='1'){document.documentElement.setAttribute('data-gp-booted','1');}}catch(e){}})();`;
 }

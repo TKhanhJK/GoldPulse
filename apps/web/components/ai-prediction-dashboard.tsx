@@ -17,6 +17,12 @@ import { AiPredictionResponse, PredictionHorizonDays } from '@goldpulse/types';
 import { SiteNavbar } from './site-navbar';
 import { usePreferences } from './preferences-provider';
 import {
+  fetchWithCache,
+  getCachedData,
+  prefetchJson,
+  setCachedData,
+} from '@/lib/client-cache';
+import {
   COFFEE_SYMBOL_OPTIONS,
   PREDICTION_SYMBOL_OPTIONS,
   getSymbolLabel,
@@ -65,40 +71,54 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (symbol === initialPrediction.symbol && days === initialPrediction.horizonDays) {
-      return;
+    setCachedData(
+      `/api/prediction?symbol=${encodeURIComponent(initialPrediction.symbol)}&days=${initialPrediction.horizonDays}`,
+      initialPrediction,
+      60_000
+    );
+  }, [initialPrediction]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const url = `/api/prediction?symbol=${encodeURIComponent(symbol)}&days=${days}`;
+    const cached = getCachedData<AiPredictionResponse>(url);
+
+    if (cached?.data?.success) {
+      setData(cached.data);
+      setError(null);
+      setLoading(false);
+      if (cached.isFresh) {
+        return () => controller.abort();
+      }
+    } else {
+      setLoading(true);
+      setError(null);
     }
-    let mounted = true;
-    setLoading(true);
-    setError(null);
-    fetch(`/api/prediction?symbol=${encodeURIComponent(symbol)}&days=${days}`)
-      .then((res) => res.json())
+
+    fetchWithCache<AiPredictionResponse>(url, {
+      ttlMs: 60_000,
+      signal: controller.signal,
+    })
       .then((json) => {
-        if (!mounted) return;
+        if (controller.signal.aborted) return;
         if (json?.success) {
           setData(json);
         } else {
-          setError(json?.error || t.prediction.errLoad);
+          setError(t.prediction.errLoad);
         }
       })
-      .catch(() => {
-        if (mounted) setError(t.prediction.errConnect);
+      .catch((err) => {
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+        setError(t.prediction.errConnect);
       })
       .finally(() => {
-        if (mounted) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      mounted = false;
+      controller.abort();
     };
-  }, [
-    symbol,
-    days,
-    initialPrediction.symbol,
-    initialPrediction.horizonDays,
-    t.prediction.errConnect,
-    t.prediction.errLoad,
-  ]);
+  }, [symbol, days, t.prediction.errConnect, t.prediction.errLoad]);
 
   const chartData = useMemo<PredictionChartDatum[]>(() => {
     const hist = data.historicalPoints.slice(-30);
@@ -258,6 +278,11 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
                 <button
                   key={h}
                   type="button"
+                  onMouseEnter={() =>
+                    void prefetchJson(
+                      `/api/prediction?symbol=${encodeURIComponent(symbol)}&days=${h}`
+                    )
+                  }
                   onClick={() => setDays(h)}
                   className={`px-3 py-1 rounded-lg font-bold transition-all ${
                     days === h

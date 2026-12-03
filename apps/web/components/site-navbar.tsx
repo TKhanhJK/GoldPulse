@@ -1,10 +1,17 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { UserSession } from '@goldpulse/types';
+import { AuthResponse, UserSession } from '@goldpulse/types';
+import {
+  fetchWithCache,
+  getCachedData,
+  invalidateCache,
+  prewarmRouteData,
+  setCachedData,
+} from '@/lib/client-cache';
 import {
   BarChart3,
   Brain,
@@ -47,8 +54,14 @@ export function SiteNavbar({
   onUserChange,
 }: SiteNavbarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { t } = usePreferences();
-  const [user, setUser] = useState<UserSession | null>(externalUser ?? null);
+  const [user, setUser] = useState<UserSession | null>(() => {
+    if (externalUser !== undefined) return externalUser;
+    const cachedAuth = getCachedData<AuthResponse>('/api/auth/me');
+    return cachedAuth?.data?.success && cachedAuth.data.user ? cachedAuth.data.user : null;
+  });
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authInitialErrorCode, setAuthInitialErrorCode] = useState<string | null>(null);
@@ -113,25 +126,56 @@ export function SiteNavbar({
   }, []);
 
   useEffect(() => {
-    fetch('/api/auth/me')
-      .then((res) => res.json())
+    setPendingHref(null);
+  }, [pathname]);
+
+  const handleNavIntent = useCallback(
+    (href: string) => {
+      try {
+        router.prefetch(href);
+      } catch {
+        // Bỏ qua nếu router chưa sẵn sàng
+      }
+      prewarmRouteData(href);
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const cachedAuth = getCachedData<AuthResponse>('/api/auth/me');
+    if (cachedAuth?.data?.success && cachedAuth.data.user) {
+      setUser(cachedAuth.data.user);
+      onUserChange?.(cachedAuth.data.user);
+      if (cachedAuth.isFresh) return;
+    }
+
+    fetchWithCache<AuthResponse>('/api/auth/me', { ttlMs: 30_000 })
       .then((data) => {
+        if (!active) return;
         if (data.success && data.user) {
           setUser(data.user);
           onUserChange?.(data.user);
         } else {
+          setUser(null);
           onUserChange?.(null);
         }
       })
       .catch(() => {
+        if (!active) return;
         onUserChange?.(null);
       });
+
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleLogout = async () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
+      invalidateCache('/api/auth/me');
       setUser(null);
       onUserChange?.(null);
     } catch (err) {
@@ -174,12 +218,21 @@ export function SiteNavbar({
           >
             {navItems.map((item) => {
               const Icon = item.icon;
+              const effectivePath = pendingHref || pathname || '/';
               const isActive =
-                item.href === '/' ? pathname === '/' : pathname?.startsWith(item.href);
+                item.href === '/' ? effectivePath === '/' : effectivePath.startsWith(item.href);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
+                  onMouseEnter={() => handleNavIntent(item.href)}
+                  onFocus={() => handleNavIntent(item.href)}
+                  onClick={() => {
+                    if (item.href !== pathname) {
+                      setPendingHref(item.href);
+                    }
+                  }}
                   className={`inline-flex items-center gap-1.5 h-9 px-2.5 xl:px-3 rounded-xl text-[13px] xl:text-sm font-semibold leading-none whitespace-nowrap shrink-0 transition-all ${getDesktopLinkClass(
                     Boolean(isActive),
                     item.accent
@@ -284,12 +337,20 @@ export function SiteNavbar({
         >
           {navItems.map((item) => {
             const Icon = item.icon;
+            const effectivePath = pendingHref || pathname || '/';
             const isActive =
-              item.href === '/' ? pathname === '/' : pathname?.startsWith(item.href);
+              item.href === '/' ? effectivePath === '/' : effectivePath.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onTouchStart={() => handleNavIntent(item.href)}
+                onClick={() => {
+                  if (item.href !== pathname) {
+                    setPendingHref(item.href);
+                  }
+                }}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border leading-none whitespace-nowrap shrink-0 transition-all ${
                   isActive
                     ? item.accent === 'coffee'
@@ -316,6 +377,7 @@ export function SiteNavbar({
             setAuthInitialErrorCode(null);
           }}
           onSuccess={(newUser) => {
+            setCachedData<AuthResponse>('/api/auth/me', { success: true, user: newUser }, 30_000);
             setUser(newUser);
             onUserChange?.(newUser);
             setAuthInitialErrorCode(null);
@@ -335,6 +397,7 @@ export function SiteNavbar({
           initialError={resolveGoogleOAuthErrorMessage(accountInitialErrorCode, t)}
           initialSuccess={accountInitialSuccess ? t.accountModal.googleLinkedSuccess : null}
           onUpdated={(updated) => {
+            setCachedData<AuthResponse>('/api/auth/me', { success: true, user: updated }, 30_000);
             setUser(updated);
             onUserChange?.(updated);
           }}

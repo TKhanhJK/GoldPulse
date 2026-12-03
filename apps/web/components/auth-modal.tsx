@@ -5,6 +5,7 @@ import { AuthProvidersResponse, UserSession } from '@goldpulse/types';
 import { X, Lock, Mail, User, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
 import { BrandLogo } from './brand-logo';
 import { GoogleBrandIcon } from './google-icon';
+import { fetchWithCache, getCachedData } from '@/lib/client-cache';
 import { usePreferences } from './preferences-provider';
 
 interface AuthModalProps {
@@ -29,7 +30,12 @@ export function AuthModal({
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(() => {
+    const cached = getCachedData<AuthProvidersResponse>('/api/auth/providers');
+    return cached?.data?.success && typeof cached.data.google?.enabled === 'boolean'
+      ? cached.data.google.enabled
+      : null;
+  });
   const [error, setError] = useState<string | null>(initialError);
 
   useEffect(() => {
@@ -44,13 +50,12 @@ export function AuthModal({
     if (!isOpen) return;
     const controller = new AbortController();
 
-    fetch('/api/auth/providers', {
-      cache: 'no-store',
+    fetchWithCache<AuthProvidersResponse>('/api/auth/providers', {
+      ttlMs: 120_000,
       signal: controller.signal,
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: AuthProvidersResponse | null) => {
-        if (data?.success && typeof data.google?.enabled === 'boolean') {
+      .then((data) => {
+        if (!controller.signal.aborted && data?.success && typeof data.google?.enabled === 'boolean') {
           setGoogleEnabled(data.google.enabled);
         }
       })

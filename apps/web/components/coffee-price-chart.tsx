@@ -10,9 +10,10 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { CoffeeHistoryPoint, HistoryRange } from '@goldpulse/types';
+import { CoffeeHistoryPoint, CoffeeHistoryResponse, HistoryRange } from '@goldpulse/types';
 import { COFFEE_SYMBOL_OPTIONS, getPriceUnitForSymbol, getSymbolLabel } from '@/lib/market-constants';
 import { formatCoffeePrice } from '@/lib/formatters';
+import { fetchWithCache, getCachedData, prefetchJson } from '@/lib/client-cache';
 import { usePreferences } from './preferences-provider';
 import { Calendar, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 
@@ -30,41 +31,65 @@ export function CoffeePriceChart({
   const { t, locale, isDark } = usePreferences();
   const [symbol, setSymbol] = useState(initialSymbol);
   const [range, setRange] = useState<HistoryRange>(initialRange);
-  const [data, setData] = useState<CoffeeHistoryPoint[]>([]);
+  const initialCacheUrl = `/api/coffee/history?symbol=${encodeURIComponent(initialSymbol)}&range=${initialRange}`;
+  const [data, setData] = useState<CoffeeHistoryPoint[]>(() => {
+    const cached = getCachedData<CoffeeHistoryResponse>(initialCacheUrl);
+    return cached?.data?.success && Array.isArray(cached.data.data) ? cached.data.data : [];
+  });
   const [unit, setUnit] = useState<'VND_PER_KG' | 'USD_PER_TON' | 'USC_PER_LB'>(
     getPriceUnitForSymbol(initialSymbol) as 'VND_PER_KG' | 'USD_PER_TON' | 'USC_PER_LB'
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    const cached = getCachedData<CoffeeHistoryResponse>(initialCacheUrl);
+    return !(cached?.data?.success && Array.isArray(cached.data.data));
+  });
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let mounted = true;
-    async function loadHistory() {
+    const controller = new AbortController();
+    const url = `/api/coffee/history?symbol=${encodeURIComponent(symbol)}&range=${range}`;
+    const forceRefresh = reloadKey > 0;
+    const cached = !forceRefresh ? getCachedData<CoffeeHistoryResponse>(url) : null;
+
+    if (cached?.data?.success && Array.isArray(cached.data.data)) {
+      setData(cached.data.data);
+      if (cached.data.unit) setUnit(cached.data.unit);
+      setError(null);
+      setLoading(false);
+      if (cached.isFresh) {
+        return () => controller.abort();
+      }
+    } else {
       setLoading(true);
       setError(null);
+    }
+
+    async function loadHistory() {
       try {
-        const res = await fetch(
-          `/api/coffee/history?symbol=${encodeURIComponent(symbol)}&range=${range}`
-        );
-        const json = await res.json();
-        if (!mounted) return;
-        if (res.ok && json.success && Array.isArray(json.data)) {
+        const json = await fetchWithCache<CoffeeHistoryResponse>(url, {
+          ttlMs: 60_000,
+          forceRefresh,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (json.success && Array.isArray(json.data)) {
           setData(json.data);
           if (json.unit) setUnit(json.unit);
         } else {
-          setError(json.error || t.coffee.chartError);
+          setError(t.coffee.chartError);
         }
-      } catch {
-        if (mounted) setError(t.coffee.chartError);
+      } catch (err) {
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+        setError(t.coffee.chartError);
       } finally {
-        if (mounted) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     void loadHistory();
     return () => {
-      mounted = false;
+      controller.abort();
     };
   }, [symbol, range, reloadKey, t.coffee.chartError]);
 
@@ -115,6 +140,11 @@ export function CoffeePriceChart({
               <button
                 key={opt}
                 type="button"
+                onMouseEnter={() =>
+                  void prefetchJson(
+                    `/api/coffee/history?symbol=${encodeURIComponent(symbol)}&range=${opt}`
+                  )
+                }
                 onClick={() => setRange(opt)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                   range === opt

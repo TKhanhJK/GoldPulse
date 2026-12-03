@@ -83,6 +83,26 @@ body {
   animation-play-state: paused;
 }
 
+/* Ẩn tức thì màn hình Splash nếu phiên trình duyệt đã boot xong trước đó (chống FOUC) */
+html[data-gp-booted="1"] #gp-boot-splash {
+  display: none !important;
+}
+
+@keyframes gp-splash-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.gp-splash-halo {
+  animation: gp-splash-pulse 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -92,5 +112,9 @@ body {
     animation: none;
     width: auto;
     overflow-x: auto;
+  }
+
+  .gp-splash-halo {
+    animation: none;
   }
 }

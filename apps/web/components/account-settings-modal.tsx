@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { AuthProvidersResponse, UserSession } from '@goldpulse/types';
 import { X, User, Lock, CheckCircle2, AlertCircle, Loader2, Save, Link2 } from 'lucide-react';
 import { GoogleBrandIcon } from './google-icon';
+import { fetchWithCache, getCachedData } from '@/lib/client-cache';
 import { usePreferences } from './preferences-provider';
 
 interface AccountSettingsModalProps {
@@ -30,7 +31,12 @@ export function AccountSettingsModal({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [linkingGoogle, setLinkingGoogle] = useState(false);
-  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(() => {
+    const cached = getCachedData<AuthProvidersResponse>('/api/auth/providers');
+    return cached?.data?.success && typeof cached.data.google?.enabled === 'boolean'
+      ? cached.data.google.enabled
+      : null;
+  });
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [successMsg, setSuccessMsg] = useState<string | null>(initialSuccess);
@@ -55,13 +61,12 @@ export function AccountSettingsModal({
     if (!isOpen || isGoogleLinked) return;
     const controller = new AbortController();
 
-    fetch('/api/auth/providers', {
-      cache: 'no-store',
+    fetchWithCache<AuthProvidersResponse>('/api/auth/providers', {
+      ttlMs: 120_000,
       signal: controller.signal,
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: AuthProvidersResponse | null) => {
-        if (data?.success && typeof data.google?.enabled === 'boolean') {
+      .then((data) => {
+        if (!controller.signal.aborted && data?.success && typeof data.google?.enabled === 'boolean') {
           setGoogleEnabled(data.google.enabled);
         }
       })

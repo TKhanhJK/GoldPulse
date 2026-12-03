@@ -29,6 +29,11 @@ export interface Translations {
     themeDarkLabel: string;
     themeLightLabel: string;
     languageLabel: string;
+    bootStageInit: string;
+    bootStageData: string;
+    bootStageRoutes: string;
+    bootStageReady: string;
+    bootAriaLabel: string;
   };
   nav: {
     overview: string;
@@ -771,6 +776,11 @@ export const viTranslations: Translations = {
     themeDarkLabel: 'Tối',
     themeLightLabel: 'Sáng',
     languageLabel: 'Ngôn ngữ',
+    bootStageInit: 'Đang khởi tạo không gian GoldPulse...',
+    bootStageData: 'Đang nạp sẵn dữ liệu Vàng, Cà phê & Dự báo AI...',
+    bootStageRoutes: 'Đang tối ưu các phân hệ điều hướng...',
+    bootStageReady: 'Hệ thống đã sẵn sàng!',
+    bootAriaLabel: 'Đang khởi động và tải sẵn dữ liệu GoldPulse',
   },
   nav: {
     overview: 'Tổng Quan',
@@ -1578,6 +1588,11 @@ export const enTranslations: Translations = {
     themeDarkLabel: 'Dark',
     themeLightLabel: 'Light',
     languageLabel: 'Language',
+    bootStageInit: 'Initializing GoldPulse workspace...',
+    bootStageData: 'Preloading Gold, Coffee & AI Forecast data...',
+    bootStageRoutes: 'Pre-warming navigation routes...',
+    bootStageReady: 'Ready to launch!',
+    bootAriaLabel: 'Initializing and preloading GoldPulse dashboard',
   },
   nav: {
     overview: 'Overview',

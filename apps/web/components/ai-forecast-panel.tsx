@@ -16,6 +16,7 @@ import {
 import { PriceForecastResponse } from '@goldpulse/types';
 import { formatCurrencyVND } from '@/lib/formatters';
 import { GOLD_SYMBOL_OPTIONS } from '@/lib/market-constants';
+import { fetchWithCache, getCachedData, prefetchJson } from '@/lib/client-cache';
 import { usePreferences } from './preferences-provider';
 import {
   Brain,
@@ -51,38 +52,61 @@ export function AiForecastPanel() {
   const { t, locale, isDark } = usePreferences();
   const [symbol, setSymbol] = useState('SJC_1L');
   const [days, setDays] = useState(5);
-  const [forecastData, setForecastData] = useState<PriceForecastResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialForecastUrl = '/api/forecast?symbol=SJC_1L&days=5';
+  const [forecastData, setForecastData] = useState<PriceForecastResponse | null>(() => {
+    const cached = getCachedData<PriceForecastResponse>(initialForecastUrl);
+    return cached?.data?.success ? cached.data : null;
+  });
+  const [loading, setLoading] = useState(() => {
+    const cached = getCachedData<PriceForecastResponse>(initialForecastUrl);
+    return !cached?.data?.success;
+  });
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadForecast() {
+    const controller = new AbortController();
+    const url = `/api/forecast?symbol=${symbol}&days=${days}`;
+    const forceRefresh = reloadKey > 0;
+    const cached = !forceRefresh ? getCachedData<PriceForecastResponse>(url) : null;
+
+    if (cached?.data?.success) {
+      setForecastData(cached.data);
+      setError(null);
+      setLoading(false);
+      if (cached.isFresh) {
+        return () => controller.abort();
+      }
+    } else {
       setLoading(true);
       setError(null);
+    }
+
+    async function loadForecast() {
       try {
-        const res = await fetch(`/api/forecast?symbol=${symbol}&days=${days}`);
-        const json = await res.json();
-        if (!isMounted) return;
-        if (res.ok && json.success) {
+        const json = await fetchWithCache<PriceForecastResponse>(url, {
+          ttlMs: 60_000,
+          forceRefresh,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (json.success) {
           setForecastData(json);
         } else {
-          setError(json.error || t.aiForecast.errorLoad);
+          setError(t.aiForecast.errorLoad);
         }
       } catch (err) {
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
         console.error('Lỗi khi tải dự báo AI:', err);
-        if (isMounted) {
-          setError(t.aiForecast.errorConnect);
-        }
+        setError(t.aiForecast.errorConnect);
       } finally {
-        if (isMounted) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
-    loadForecast();
+    void loadForecast();
     return () => {
-      isMounted = false;
+      controller.abort();
     };
   }, [symbol, days, reloadKey, t.aiForecast.errorConnect, t.aiForecast.errorLoad]);
 
@@ -237,6 +261,7 @@ export function AiForecastPanel() {
               <button
                 key={d}
                 type="button"
+                onMouseEnter={() => void prefetchJson(`/api/forecast?symbol=${symbol}&days=${d}`)}
                 onClick={() => setDays(d)}
                 className={`px-3 py-1 rounded-lg font-semibold transition-all ${
                   days === d

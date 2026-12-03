@@ -4,6 +4,8 @@ import './globals.css';
 import { GlobalChatboxMount } from '@/components/global-chatbox-mount';
 import { PreferencesProvider } from '@/components/preferences-provider';
 import { SiteFooter } from '@/components/site-footer';
+import { AppBootPreloader } from '@/components/app-boot-preloader';
+import { RouteProgressBar } from '@/components/route-progress-bar';
 import { getInitPreferencesScript } from '@/lib/preferences';
 
 const inter = Inter({
@@ -94,9 +96,18 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: getInitPreferencesScript() }} />
+        <noscript>
+          <style>{'#gp-boot-splash{display:none!important}'}</style>
+        </noscript>
       </head>
       <body className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-amber-100 selection:text-amber-900 dark:selection:bg-amber-500/30 dark:selection:text-amber-200 transition-colors">
         <PreferencesProvider>
+          {/* Màn hình khởi động có thương hiệu + Preload nền toàn hệ thống (1 lần / phiên) */}
+          <AppBootPreloader />
+
+          {/* Thanh tiến độ chuyển trang tức thì trên đỉnh màn hình */}
+          <RouteProgressBar />
+
           <a
             href="#main-content"
             className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-slate-900 focus:text-amber-400 focus:text-xs focus:font-bold focus:shadow-lg"

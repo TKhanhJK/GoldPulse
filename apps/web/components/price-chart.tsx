@@ -11,9 +11,10 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts';
-import { PriceHistoryPoint } from '@goldpulse/types';
+import { PriceHistoryPoint, PriceHistoryResponse } from '@goldpulse/types';
 import { Calendar, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { GOLD_SYMBOL_OPTIONS } from '@/lib/market-constants';
+import { fetchWithCache, getCachedData, prefetchJson } from '@/lib/client-cache';
 import { usePreferences } from './preferences-provider';
 
 interface PriceChartProps {
@@ -42,38 +43,61 @@ export function PriceChart({
   const { t, locale, isDark } = usePreferences();
   const [symbol, setSymbol] = useState(initialSymbol);
   const [range, setRange] = useState<'7d' | '30d'>(initialRange);
-  const [data, setData] = useState<PriceHistoryPoint[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCacheUrl = `/api/prices/history?symbol=${initialSymbol}&range=${initialRange}`;
+  const [data, setData] = useState<PriceHistoryPoint[]>(() => {
+    const cached = getCachedData<PriceHistoryResponse>(initialCacheUrl);
+    return cached?.data?.success && cached.data.data ? cached.data.data : [];
+  });
+  const [loading, setLoading] = useState(() => {
+    const cached = getCachedData<PriceHistoryResponse>(initialCacheUrl);
+    return !(cached?.data?.success && cached.data.data);
+  });
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let isMounted = true;
-    async function fetchHistory() {
+    const controller = new AbortController();
+    const url = `/api/prices/history?symbol=${symbol}&range=${range}`;
+    const forceRefresh = reloadKey > 0;
+    const cached = !forceRefresh ? getCachedData<PriceHistoryResponse>(url) : null;
+
+    if (cached?.data?.success && cached.data.data) {
+      setData(cached.data.data);
+      setError(null);
+      setLoading(false);
+      if (cached.isFresh) {
+        return () => controller.abort();
+      }
+    } else {
       setLoading(true);
       setError(null);
+    }
+
+    async function fetchHistory() {
       try {
-        const res = await fetch(`/api/prices/history?symbol=${symbol}&range=${range}`);
-        const json = await res.json();
-        if (!isMounted) return;
-        if (res.ok && json.success && json.data) {
+        const json = await fetchWithCache<PriceHistoryResponse>(url, {
+          ttlMs: 60_000,
+          forceRefresh,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (json.success && json.data) {
           setData(json.data);
         } else {
-          setError(json.error || t.priceChart.errorLoad);
+          setError(t.priceChart.errorLoad);
         }
       } catch (err) {
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
         console.error('Lỗi khi tải lịch sử giá:', err);
-        if (isMounted) {
-          setError(t.priceChart.errorConnect);
-        }
+        setError(t.priceChart.errorConnect);
       } finally {
-        if (isMounted) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
-    fetchHistory();
+    void fetchHistory();
     return () => {
-      isMounted = false;
+      controller.abort();
     };
   }, [symbol, range, reloadKey, t.priceChart.errorConnect, t.priceChart.errorLoad]);
 
@@ -144,6 +168,7 @@ export function PriceChart({
           <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
             <button
               type="button"
+              onMouseEnter={() => void prefetchJson(`/api/prices/history?symbol=${symbol}&range=7d`)}
               onClick={() => setRange('7d')}
               className={`px-3 py-1 rounded-lg font-semibold transition-all ${
                 range === '7d'
@@ -155,6 +180,7 @@ export function PriceChart({
             </button>
             <button
               type="button"
+              onMouseEnter={() => void prefetchJson(`/api/prices/history?symbol=${symbol}&range=30d`)}
               onClick={() => setRange('30d')}
               className={`px-3 py-1 rounded-lg font-semibold transition-all ${
                 range === '30d'
