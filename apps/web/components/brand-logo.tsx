@@ -90,12 +90,12 @@ export function BrandLogo({
           className="w-full h-full object-cover"
         />
       </div>
-      <div className="flex items-center">
-        <span className="font-extrabold text-slate-900 dark:text-white text-lg tracking-tight">
+      <div className="flex flex-col justify-center leading-none whitespace-nowrap">
+        <span className="font-extrabold text-slate-900 dark:text-white text-[19px] tracking-tight leading-tight">
           Gold<span className="text-amber-600 dark:text-amber-400">Pulse</span>
         </span>
         {showTagline && (
-          <span className="hidden xl:inline-block ml-2 text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+          <span className="text-[9.5px] font-bold tracking-[0.12em] uppercase text-slate-500 dark:text-slate-400 mt-0.5">
             Fintech Intelligence
           </span>
         )}

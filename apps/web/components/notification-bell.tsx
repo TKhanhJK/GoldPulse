@@ -97,7 +97,7 @@ export function NotificationBell({ user, refreshSignal }: NotificationBellProps)
           setOpen(next);
           if (next) void loadNotifications();
         }}
-        className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
         aria-label={t.notifications.ariaLabel}
         title={t.notifications.title}
       >

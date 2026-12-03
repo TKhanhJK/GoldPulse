@@ -109,15 +109,17 @@ export function CoffeeDashboardShell({
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 dark:bg-slate-950 transition-colors">
       <SiteNavbar
+        externalUser={user}
         onUserChange={setUser}
         rightSlot={
           <button
             type="button"
             onClick={() => handleOpenAlert('COFFEE_VN_AVG')}
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition-all shadow-2xs"
+            title={t.coffee.setAlertBtn}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 xl:px-3.5 rounded-xl text-[13px] xl:text-sm font-semibold leading-none whitespace-nowrap shrink-0 bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-900 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 transition-all shadow-2xs"
           >
-            <Bell className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden sm:inline">{t.coffee.setAlertBtn}</span>
+            <Bell className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="hidden 2xl:inline">{t.coffee.setAlertBtn}</span>
           </button>
         }
       />
