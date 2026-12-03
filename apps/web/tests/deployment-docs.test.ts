@@ -70,4 +70,19 @@ describe('Deployment Documentation & Configuration Consistency Tests', () => {
     expect(prd).toContain('TECHNICAL_SPECIFICATION.md');
     expect(prd).toContain('/api/health');
   });
+
+  it('5. README.md đồng bộ đầy đủ các phân hệ (/coffee, /portfolio), API và hướng dẫn triển khai mới nhất', () => {
+    const readme = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+
+    expect(readme).toContain('/coffee');
+    expect(readme).toContain('/portfolio');
+    expect(readme).toContain('/api/coffee');
+    expect(readme).toContain('/api/portfolio');
+    expect(readme).toContain('schema.postgresql.prisma');
+    expect(readme).toContain('UPSTASH_REDIS_REST_URL');
+    expect(readme).toContain('GET /api/health');
+    expect(readme).toContain('/api/cron/crawl-coffee');
+    expect(readme).toContain('/api/cron/daily-digest');
+    expect(readme).toContain('docs/TECHNICAL_SPECIFICATION.md');
+  });
 });
