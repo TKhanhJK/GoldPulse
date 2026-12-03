@@ -211,6 +211,12 @@ export interface Translations {
     markAllRead: string;
     empty: string;
     openCenter: string;
+    browserPushEnable: string;
+    browserPushEnabled: string;
+    browserPushDenied: string;
+    browserPushUnsupported: string;
+    browserPushTestTitle: string;
+    browserPushTestBody: string;
   };
   authModal: {
     loginTitle: string;
@@ -232,6 +238,12 @@ export interface Translations {
     googleRedirecting: string;
     orContinueWithEmail: string;
     googleOidcBadge: string;
+    forgotPasswordLink: string;
+    forgotTitle: string;
+    forgotDesc: string;
+    forgotSubmit: string;
+    forgotSuccessDefault: string;
+    backToLogin: string;
     googleErrors: {
       google_not_configured: string;
       oauth_cancelled: string;
@@ -273,6 +285,37 @@ export interface Translations {
     googleConnectBtn: string;
     googleConnecting: string;
     googleLinkedSuccess: string;
+    googleUnlinkBtn: string;
+    googleUnlinking: string;
+    googleUnlinkSuccess: string;
+    googleUnlinkNeedPass: string;
+    notifySectionTitle: string;
+    telegramChatIdLabel: string;
+    telegramChatIdPlaceholder: string;
+    telegramChatIdHint: string;
+    telegramEnableLabel: string;
+    telegramTestBtn: string;
+    telegramTesting: string;
+    telegramTestFailed: string;
+    dailyDigestLabel: string;
+    dailyDigestDesc: string;
+  };
+  resetPassword: {
+    pageTitle: string;
+    pageSubtitle: string;
+    verifyingToken: string;
+    accountPrefix: string;
+    newPasswordLabel: string;
+    confirmPasswordLabel: string;
+    submitBtn: string;
+    submitting: string;
+    errShortPassword: string;
+    errMismatch: string;
+    errFailed: string;
+    successTitle: string;
+    successDesc: string;
+    invalidTitle: string;
+    backToDashboard: string;
   };
   priceAlertModal: {
     title: string;
@@ -513,6 +556,17 @@ export interface Translations {
     errUpdate: string;
     successCreate: string;
     successUpdate: string;
+    channelLabel: string;
+    channelEmail: string;
+    channelTelegram: string;
+    channelBoth: string;
+    channelNeedTelegram: string;
+    instantChannelsTitle: string;
+    telegramConnectedStatus: string;
+    telegramNotConnectedStatus: string;
+    digestActiveStatus: string;
+    digestOffStatus: string;
+    browserPushTestBtn: string;
   };
   admin: {
     verifying: string;
@@ -971,6 +1025,12 @@ export const viTranslations: Translations = {
     markAllRead: 'Đọc tất cả',
     empty: 'Chưa có thông báo cảnh báo nào được kích hoạt.',
     openCenter: 'Mở Trung Tâm Quản Lý Cảnh Báo',
+    browserPushEnable: 'Bật thông báo trình duyệt',
+    browserPushEnabled: 'Thông báo trình duyệt: Đang bật',
+    browserPushDenied: 'Trình duyệt đã chặn thông báo (mở cài đặt trang để cấp quyền)',
+    browserPushUnsupported: 'Trình duyệt hiện tại không hỗ trợ thông báo đẩy',
+    browserPushTestTitle: 'GoldPulse — Thông báo trình duyệt đã sẵn sàng',
+    browserPushTestBody: 'Bạn sẽ nhận cảnh báo biến động giá Vàng & Cà phê tức thời ngay trên màn hình.',
   },
   authModal: {
     loginTitle: 'Đăng nhập GoldPulse',
@@ -992,6 +1052,14 @@ export const viTranslations: Translations = {
     googleRedirecting: 'Đang chuyển hướng tới Google...',
     orContinueWithEmail: 'hoặc tiếp tục bằng email',
     googleOidcBadge: 'OAuth 2.0 / OIDC',
+    forgotPasswordLink: 'Quên mật khẩu?',
+    forgotTitle: 'Khôi phục mật khẩu',
+    forgotDesc:
+      'Nhập email tài khoản GoldPulse của bạn. Chúng tôi sẽ gửi liên kết đặt lại mật khẩu 1 lần (hiệu lực 15 phút).',
+    forgotSubmit: 'Gửi liên kết đặt lại mật khẩu',
+    forgotSuccessDefault:
+      'Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được gửi tới hộp thư của bạn.',
+    backToLogin: 'Quay lại đăng nhập',
     googleErrors: {
       google_not_configured:
         'Đăng nhập bằng Google chưa được cấu hình trên máy chủ (cần thiết lập GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET trong .env).',
@@ -1039,6 +1107,37 @@ export const viTranslations: Translations = {
     googleConnectBtn: 'Liên kết tài khoản Google',
     googleConnecting: 'Đang kết nối Google...',
     googleLinkedSuccess: 'Đã liên kết tài khoản Google thành công!',
+    googleUnlinkBtn: 'Gỡ liên kết',
+    googleUnlinking: 'Đang gỡ...',
+    googleUnlinkSuccess: 'Đã gỡ liên kết tài khoản Google thành công!',
+    googleUnlinkNeedPass: 'Hãy thiết lập mật khẩu đăng nhập trước khi gỡ liên kết Google.',
+    notifySectionTitle: 'Kênh thông báo nhanh (Telegram & Bản tin)',
+    telegramChatIdLabel: 'Telegram Chat ID',
+    telegramChatIdPlaceholder: 'VD: 123456789 (lấy từ @userinfobot)',
+    telegramChatIdHint: 'Mở Telegram, nhắn @userinfobot để lấy ID số và khởi động bot nhận cảnh báo.',
+    telegramEnableLabel: 'Bật nhận cảnh báo giá tức thời qua Telegram',
+    telegramTestBtn: 'Gửi thử',
+    telegramTesting: 'Đang gửi...',
+    telegramTestFailed: 'Không thể gửi tin nhắn thử tới Telegram.',
+    dailyDigestLabel: 'Bản tin thị trường hàng ngày (08:30 & 17:00)',
+    dailyDigestDesc: 'Nhận tóm tắt giá Vàng SJC, XAU/USD và Cà phê Tây Nguyên đầu & cuối ngày.',
+  },
+  resetPassword: {
+    pageTitle: 'Đặt Lại Mật Khẩu',
+    pageSubtitle: 'Tạo mật khẩu mới an toàn cho tài khoản GoldPulse của bạn.',
+    verifyingToken: 'Đang xác minh liên kết đặt lại mật khẩu...',
+    accountPrefix: 'Tài khoản:',
+    newPasswordLabel: 'Mật khẩu mới',
+    confirmPasswordLabel: 'Xác nhận mật khẩu mới',
+    submitBtn: 'Xác nhận đặt lại mật khẩu',
+    submitting: 'Đang cập nhật...',
+    errShortPassword: 'Mật khẩu mới phải có độ dài tối thiểu 6 ký tự.',
+    errMismatch: 'Xác nhận mật khẩu mới không khớp.',
+    errFailed: 'Không thể đặt lại mật khẩu. Vui lòng thử lại.',
+    successTitle: 'Đặt lại mật khẩu thành công!',
+    successDesc: 'Bạn có thể quay về GoldPulse và đăng nhập bằng mật khẩu mới ngay bây giờ.',
+    invalidTitle: 'Liên kết không hợp lệ hoặc đã hết hạn',
+    backToDashboard: 'Quay về trang chủ GoldPulse',
   },
   priceAlertModal: {
     title: 'Cảnh Báo Biến Động Giá Vàng',
@@ -1317,6 +1416,17 @@ export const viTranslations: Translations = {
     errUpdate: 'Không thể cập nhật cảnh báo.',
     successCreate: 'Đã tạo quy tắc cảnh báo thông minh thành công!',
     successUpdate: 'Đã cập nhật quy tắc cảnh báo.',
+    channelLabel: 'Kênh nhận cảnh báo',
+    channelEmail: 'Email',
+    channelTelegram: 'Telegram',
+    channelBoth: 'Email + Telegram',
+    channelNeedTelegram: 'Cài Telegram Chat ID trong Cài đặt tài khoản (góc trên phải) để chọn Telegram.',
+    instantChannelsTitle: 'Kênh thông báo tức thời',
+    telegramConnectedStatus: 'Telegram: Đã kết nối',
+    telegramNotConnectedStatus: 'Telegram: Chưa gắn Chat ID (mở Cài đặt tài khoản)',
+    digestActiveStatus: 'Bản tin 08:30 & 17:00: Đang bật',
+    digestOffStatus: 'Bản tin hàng ngày: Đang tắt',
+    browserPushTestBtn: 'Gửi thông báo thử',
   },
   admin: {
     verifying: 'Đang xác thực thông tin Quản trị viên...',
@@ -1783,6 +1893,12 @@ export const enTranslations: Translations = {
     markAllRead: 'Mark all read',
     empty: 'No price alert notifications triggered yet.',
     openCenter: 'Open Smart Alerts Center',
+    browserPushEnable: 'Enable browser notifications',
+    browserPushEnabled: 'Browser notifications: Active',
+    browserPushDenied: 'Browser notifications blocked (allow in site settings)',
+    browserPushUnsupported: 'This browser does not support desktop notifications',
+    browserPushTestTitle: 'GoldPulse — Browser Notifications Ready',
+    browserPushTestBody: 'You will now receive instant Gold & Coffee price alerts on your screen.',
   },
   authModal: {
     loginTitle: 'Sign In to GoldPulse',
@@ -1804,6 +1920,14 @@ export const enTranslations: Translations = {
     googleRedirecting: 'Redirecting to Google...',
     orContinueWithEmail: 'or continue with email',
     googleOidcBadge: 'OAuth 2.0 / OIDC',
+    forgotPasswordLink: 'Forgot password?',
+    forgotTitle: 'Reset Password',
+    forgotDesc:
+      'Enter your GoldPulse account email. We will send a one-time password reset link valid for 15 minutes.',
+    forgotSubmit: 'Send Reset Link',
+    forgotSuccessDefault:
+      'If an account exists for that email, a password reset link has been sent to your inbox.',
+    backToLogin: 'Back to Sign In',
     googleErrors: {
       google_not_configured:
         'Google Sign-In is not configured on the server yet (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env).',
@@ -1850,6 +1974,37 @@ export const enTranslations: Translations = {
     googleConnectBtn: 'Connect Google Account',
     googleConnecting: 'Connecting to Google...',
     googleLinkedSuccess: 'Google account linked successfully!',
+    googleUnlinkBtn: 'Unlink',
+    googleUnlinking: 'Unlinking...',
+    googleUnlinkSuccess: 'Google account unlinked successfully!',
+    googleUnlinkNeedPass: 'Set a local password before unlinking your Google account.',
+    notifySectionTitle: 'Instant Alert Channels (Telegram & Daily Digest)',
+    telegramChatIdLabel: 'Telegram Chat ID',
+    telegramChatIdPlaceholder: 'e.g. 123456789 (via @userinfobot)',
+    telegramChatIdHint: 'Open Telegram, message @userinfobot to get your numeric ID, and start the bot.',
+    telegramEnableLabel: 'Enable instant Telegram price alerts',
+    telegramTestBtn: 'Send Test',
+    telegramTesting: 'Sending...',
+    telegramTestFailed: 'Unable to send Telegram test message.',
+    dailyDigestLabel: 'Daily Market Digest (08:30 & 17:00 ICT)',
+    dailyDigestDesc: 'Receive morning & evening summaries of SJC Gold, XAU/USD, and Vietnam Coffee.',
+  },
+  resetPassword: {
+    pageTitle: 'Reset Password',
+    pageSubtitle: 'Create a strong new password for your GoldPulse account.',
+    verifyingToken: 'Verifying password reset link...',
+    accountPrefix: 'Account:',
+    newPasswordLabel: 'New Password',
+    confirmPasswordLabel: 'Confirm New Password',
+    submitBtn: 'Confirm Password Reset',
+    submitting: 'Updating...',
+    errShortPassword: 'New password must be at least 6 characters long.',
+    errMismatch: 'Password confirmation does not match.',
+    errFailed: 'Unable to reset password. Please try again.',
+    successTitle: 'Password reset successful!',
+    successDesc: 'You can return to GoldPulse and sign in with your new password now.',
+    invalidTitle: 'Invalid or expired reset link',
+    backToDashboard: 'Back to GoldPulse Dashboard',
   },
   priceAlertModal: {
     title: 'Gold Price Movement Alerts',
@@ -2128,6 +2283,17 @@ export const enTranslations: Translations = {
     errUpdate: 'Unable to update alert.',
     successCreate: 'Smart alert rule created successfully!',
     successUpdate: 'Alert rule updated.',
+    channelLabel: 'Notification Channel',
+    channelEmail: 'Email',
+    channelTelegram: 'Telegram',
+    channelBoth: 'Email + Telegram',
+    channelNeedTelegram: 'Configure your Telegram Chat ID in Account Settings (top-right) to enable Telegram.',
+    instantChannelsTitle: 'Instant Notification Channels',
+    telegramConnectedStatus: 'Telegram: Connected',
+    telegramNotConnectedStatus: 'Telegram: No Chat ID yet (open Account Settings)',
+    digestActiveStatus: 'Daily Digest 08:30 & 17:00: Active',
+    digestOffStatus: 'Daily Digest: Off',
+    browserPushTestBtn: 'Test Notification',
   },
   admin: {
     verifying: 'Verifying Administrator credentials...',

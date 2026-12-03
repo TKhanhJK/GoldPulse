@@ -2,7 +2,19 @@
 
 import React, { useState, useEffect } from 'react';
 import { AuthProvidersResponse, UserSession } from '@goldpulse/types';
-import { X, User, Lock, CheckCircle2, AlertCircle, Loader2, Save, Link2 } from 'lucide-react';
+import {
+  X,
+  User,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Save,
+  Link2,
+  Unlink,
+  Send,
+  BellRing,
+} from 'lucide-react';
 import { GoogleBrandIcon } from './google-icon';
 import { fetchWithCache, getCachedData } from '@/lib/client-cache';
 import { usePreferences } from './preferences-provider';
@@ -29,8 +41,13 @@ export function AccountSettingsModal({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [telegramChatId, setTelegramChatId] = useState(user.telegramChatId || '');
+  const [telegramEnabled, setTelegramEnabled] = useState(Boolean(user.telegramEnabled));
+  const [dailyDigestEnabled, setDailyDigestEnabled] = useState(Boolean(user.dailyDigestEnabled));
   const [saving, setSaving] = useState(false);
   const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [unlinkingGoogle, setUnlinkingGoogle] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(() => {
     const cached = getCachedData<AuthProvidersResponse>('/api/auth/providers');
     return cached?.data?.success && typeof cached.data.google?.enabled === 'boolean'
@@ -50,8 +67,13 @@ export function AccountSettingsModal({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setTelegramChatId(user.telegramChatId || '');
+      setTelegramEnabled(Boolean(user.telegramEnabled));
+      setDailyDigestEnabled(Boolean(user.dailyDigestEnabled));
       setAvatarFailed(false);
       setLinkingGoogle(false);
+      setUnlinkingGoogle(false);
+      setTestingTelegram(false);
       setError(initialError || null);
       setSuccessMsg(initialSuccess || null);
     }
@@ -108,6 +130,57 @@ export function AccountSettingsModal({
     window.location.assign(`/api/auth/google?intent=link&returnTo=${encodeURIComponent(returnTo)}`);
   };
 
+  const handleUnlinkGoogle = async () => {
+    setError(null);
+    setSuccessMsg(null);
+
+    if (isPasswordlessGoogleUser) {
+      setError(t.accountModal.googleUnlinkNeedPass);
+      return;
+    }
+
+    setUnlinkingGoogle(true);
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unlinkGoogle: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || t.accountModal.errUpdateFailed);
+      }
+      onUpdated(data.user);
+      setSuccessMsg(t.accountModal.googleUnlinkSuccess);
+    } catch (err: unknown) {
+      setError((err as Error).message);
+    } finally {
+      setUnlinkingGoogle(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    setTestingTelegram(true);
+    try {
+      const res = await fetch('/api/notifications/telegram/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chatId: telegramChatId.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || t.accountModal.telegramTestFailed);
+      }
+      setSuccessMsg(data.message);
+    } catch (err: unknown) {
+      setError((err as Error).message);
+    } finally {
+      setTestingTelegram(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -137,7 +210,13 @@ export function AccountSettingsModal({
 
     setSaving(true);
     try {
-      const payload: Record<string, string> = { name };
+      const cleanChatId = telegramChatId.trim();
+      const payload: Record<string, unknown> = {
+        name,
+        telegramChatId: cleanChatId || null,
+        telegramEnabled: Boolean(cleanChatId && telegramEnabled),
+        dailyDigestEnabled,
+      };
       if (wantsPasswordChange) {
         if (!isPasswordlessGoogleUser) {
           payload.currentPassword = currentPassword;
@@ -180,10 +259,10 @@ export function AccountSettingsModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+        className="relative w-full max-w-md max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60 shrink-0">
           <div className="flex items-center gap-2.5">
             {user.avatarUrl && !avatarFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -216,7 +295,7 @@ export function AccountSettingsModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto">
           {error && (
             <div className="p-3 rounded-lg bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 flex items-start gap-2 text-xs text-red-700 dark:text-rose-300">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -271,6 +350,22 @@ export function AccountSettingsModal({
                     {t.accountModal.googleConnectedDesc}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  disabled={unlinkingGoogle || saving}
+                  onClick={() => void handleUnlinkGoogle()}
+                  title={isPasswordlessGoogleUser ? t.accountModal.googleUnlinkNeedPass : t.accountModal.googleUnlinkBtn}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 transition-colors shrink-0 disabled:opacity-50"
+                >
+                  {unlinkingGoogle ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Unlink className="w-3 h-3" />
+                  )}
+                  <span>
+                    {unlinkingGoogle ? t.accountModal.googleUnlinking : t.accountModal.googleUnlinkBtn}
+                  </span>
+                </button>
               </div>
             ) : (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
@@ -297,6 +392,78 @@ export function AccountSettingsModal({
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Kênh thông báo nhanh: Telegram Bot & Bản tin hàng ngày */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>{t.accountModal.notifySectionTitle}</span>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                {t.accountModal.telegramChatIdLabel}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={telegramChatId}
+                  onChange={(e) => setTelegramChatId(e.target.value)}
+                  placeholder={t.accountModal.telegramChatIdPlaceholder}
+                  className="flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                />
+                <button
+                  type="button"
+                  disabled={testingTelegram || !telegramChatId.trim()}
+                  onClick={() => void handleTestTelegram()}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white transition-colors shrink-0 disabled:opacity-50"
+                >
+                  {testingTelegram ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {testingTelegram ? t.accountModal.telegramTesting : t.accountModal.telegramTestBtn}
+                  </span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {t.accountModal.telegramChatIdHint}
+              </p>
+            </div>
+
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={telegramEnabled}
+                disabled={!telegramChatId.trim()}
+                onChange={(e) => setTelegramEnabled(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+              />
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                {t.accountModal.telegramEnableLabel}
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dailyDigestEnabled}
+                onChange={(e) => setDailyDigestEnabled(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+              />
+              <div>
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-200">
+                  {t.accountModal.dailyDigestLabel}
+                </span>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t.accountModal.dailyDigestDesc}
+                </span>
+              </div>
+            </label>
           </div>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
@@ -349,7 +516,7 @@ export function AccountSettingsModal({
             </button>
             <button
               type="submit"
-              disabled={saving || linkingGoogle}
+              disabled={saving || linkingGoogle || unlinkingGoogle}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 transition-colors disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}

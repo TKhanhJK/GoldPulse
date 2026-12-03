@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  AlertChannel,
   AlertCondition,
   AssetType,
   CoffeePriceItem,
@@ -10,6 +11,14 @@ import {
   PriceUnit,
   UserSession,
 } from '@goldpulse/types';
+import {
+  BrowserNotificationPermission,
+  getBrowserNotificationPermission,
+  isBrowserPushEnabled,
+  requestBrowserNotificationPermission,
+  setBrowserPushEnabled,
+  showBrowserNotification,
+} from '@/lib/browser-notifications';
 import { SiteNavbar } from './site-navbar';
 import { usePreferences } from './preferences-provider';
 import {
@@ -42,6 +51,7 @@ import {
   CheckCheck,
   Coffee,
   Coins,
+  Send,
 } from 'lucide-react';
 
 interface AlertWithLogs {
@@ -53,6 +63,7 @@ interface AlertWithLogs {
   condition: AlertCondition;
   percentThreshold?: number | null;
   baselinePrice?: number | null;
+  channel?: AlertChannel;
   isActive: boolean;
   lastTriggeredAt: string | null;
   createdAt: string;
@@ -92,8 +103,33 @@ export function SmartAlertsPage({
   const [coffeeFilter, setCoffeeFilter] = useState<string>('ALL');
   const [symbol, setSymbol] = useState<string>(initialPrices[0]?.symbol || 'SJC_1L');
   const [condition, setCondition] = useState<AlertCondition>('ABOVE');
+  const [channel, setChannel] = useState<AlertChannel>('EMAIL');
   const [targetPrice, setTargetPrice] = useState<string>('90.0');
   const [percentThreshold, setPercentThreshold] = useState<string>('1.5');
+  const [pushPerm, setPushPerm] = useState<BrowserNotificationPermission>('default');
+  const [pushOn, setPushOn] = useState(false);
+
+  useEffect(() => {
+    setPushPerm(getBrowserNotificationPermission());
+    setPushOn(isBrowserPushEnabled());
+  }, []);
+
+  const handleTogglePush = async () => {
+    if (pushPerm === 'unsupported') return;
+    if (pushOn) {
+      setBrowserPushEnabled(false);
+      setPushOn(false);
+      return;
+    }
+    if (pushPerm === 'granted') {
+      setBrowserPushEnabled(true);
+      setPushOn(true);
+      return;
+    }
+    const perm = await requestBrowserNotificationPermission();
+    setPushPerm(perm);
+    setPushOn(perm === 'granted');
+  };
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCondition, setEditCondition] = useState<AlertCondition>('ABOVE');
@@ -210,6 +246,7 @@ export function SmartAlertsPage({
             assetType: assetMode,
             unit: getPriceUnitForSymbol(symbol),
             condition,
+            channel,
             percentThreshold: Number.parseFloat(percentThreshold),
             baselinePrice: baselineForRequest,
           }
@@ -218,6 +255,7 @@ export function SmartAlertsPage({
             assetType: assetMode,
             unit: getPriceUnitForSymbol(symbol),
             condition,
+            channel,
             targetPrice: Number.parseFloat(targetPrice),
           };
 
@@ -544,6 +582,101 @@ export function SmartAlertsPage({
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      {t.alertsPage.channelLabel}:
+                    </span>
+                    <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+                      {(
+                        [
+                          { id: 'EMAIL', label: t.alertsPage.channelEmail },
+                          { id: 'TELEGRAM', label: t.alertsPage.channelTelegram },
+                          { id: 'BOTH', label: t.alertsPage.channelBoth },
+                        ] as Array<{ id: AlertChannel; label: string }>
+                      ).map((opt) => {
+                        const needsTg = opt.id !== 'EMAIL' && !user.telegramChatId;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={needsTg}
+                            title={needsTg ? t.alertsPage.channelNeedTelegram : undefined}
+                            onClick={() => setChannel(opt.id)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
+                              channel === opt.id
+                                ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-semibold ${
+                        user.telegramChatId
+                          ? 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>
+                        {user.telegramChatId
+                          ? t.alertsPage.telegramConnectedStatus
+                          : t.alertsPage.telegramNotConnectedStatus}
+                      </span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full font-semibold ${
+                        user.dailyDigestEnabled
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {user.dailyDigestEnabled
+                        ? t.alertsPage.digestActiveStatus
+                        : t.alertsPage.digestOffStatus}
+                    </span>
+                    {pushPerm !== 'unsupported' && pushPerm !== 'denied' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleTogglePush()}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-semibold transition-colors ${
+                          pushOn
+                            ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                        }`}
+                      >
+                        <BellRing className="w-3 h-3" />
+                        <span>
+                          {pushOn
+                            ? t.notifications.browserPushEnabled
+                            : t.notifications.browserPushEnable}
+                        </span>
+                      </button>
+                    )}
+                    {pushOn && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          showBrowserNotification({
+                            title: t.notifications.browserPushTestTitle,
+                            body: t.notifications.browserPushTestBody,
+                            tag: 'goldpulse-alerts-test',
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-full text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:underline"
+                      >
+                        {t.alertsPage.browserPushTestBtn}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 {(assetMode === 'COFFEE' ? currentCoffeeProduct : currentProduct) && (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 rounded-xl border border-slate-100 dark:border-slate-700">
                     {assetMode === 'COFFEE' && currentCoffeeProduct ? (
@@ -666,6 +799,15 @@ export function SmartAlertsPage({
                                   }`}
                                 >
                                   {formatConditionBadge(item)}
+                                </span>
+                              )}
+                              {!isEditing && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                  {item.channel === 'TELEGRAM'
+                                    ? t.alertsPage.channelTelegram
+                                    : item.channel === 'BOTH'
+                                    ? t.alertsPage.channelBoth
+                                    : t.alertsPage.channelEmail}
                                 </span>
                               )}
                             </div>

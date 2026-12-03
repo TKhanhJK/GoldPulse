@@ -1,5 +1,6 @@
 import { prisma } from '@goldpulse/database';
 import {
+  AlertChannel,
   AlertCheckResult,
   AlertCondition,
   AssetType,
@@ -8,6 +9,7 @@ import {
   PriceUnit,
 } from '@goldpulse/types';
 import { sendPriceAlertEmail, MailTransporterLike } from './email-service';
+import { isValidTelegramChatId, sendPriceAlertTelegram } from './telegram-service';
 import { getLatestPricesData } from './api-services';
 import { getLatestCoffeePricesData } from './coffee-service';
 import { getAssetTypeForSymbol, getPriceUnitForSymbol } from './market-constants';
@@ -108,7 +110,13 @@ export async function checkAndTriggerPriceAlerts(
     },
     include: {
       user: {
-        select: { id: true, email: true, name: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          telegramChatId: true,
+          telegramEnabled: true,
+        },
       },
     },
   });
@@ -193,23 +201,74 @@ export async function checkAndTriggerPriceAlerts(
 
     if (shouldTrigger) {
       try {
-        const dispatchResult = await sendPriceAlertEmail(
-          {
-            email: alert.user.email,
-            name: alert.user.name,
-            symbol: alert.symbol,
-            symbolName: currentPriceItem.name,
-            assetType: resolvedAssetType,
-            unit: resolvedUnit,
-            condition,
-            targetPrice: alert.targetPrice,
-            percentThreshold: alert.percentThreshold,
-            baselinePrice: alert.baselinePrice,
-            currentPrice: currentCheckPrice,
-            triggeredAt: now,
-          },
-          options?.transporter
-        );
+        const channel: AlertChannel =
+          alert.channel === 'TELEGRAM' || alert.channel === 'BOTH' ? alert.channel : 'EMAIL';
+        const wantsEmail = channel === 'EMAIL' || channel === 'BOTH';
+        const wantsTelegram = channel === 'TELEGRAM' || channel === 'BOTH';
+
+        const emailDispatch = wantsEmail
+          ? await sendPriceAlertEmail(
+              {
+                email: alert.user.email,
+                name: alert.user.name,
+                symbol: alert.symbol,
+                symbolName: currentPriceItem.name,
+                assetType: resolvedAssetType,
+                unit: resolvedUnit,
+                condition,
+                targetPrice: alert.targetPrice,
+                percentThreshold: alert.percentThreshold,
+                baselinePrice: alert.baselinePrice,
+                currentPrice: currentCheckPrice,
+                triggeredAt: now,
+              },
+              options?.transporter
+            )
+          : null;
+
+        let telegramDispatch = null;
+        if (wantsTelegram) {
+          if (alert.user.telegramChatId && isValidTelegramChatId(alert.user.telegramChatId)) {
+            telegramDispatch = await sendPriceAlertTelegram({
+              chatId: alert.user.telegramChatId,
+              symbol: alert.symbol,
+              symbolName: currentPriceItem.name,
+              assetType: resolvedAssetType,
+              unit: resolvedUnit,
+              condition,
+              targetPrice: alert.targetPrice,
+              percentThreshold: alert.percentThreshold,
+              baselinePrice: alert.baselinePrice,
+              currentPrice: currentCheckPrice,
+              triggeredAt: now,
+            });
+          } else {
+            telegramDispatch = {
+              success: false,
+              chatId: '',
+              simulated: false,
+              error: 'Tài khoản chưa cấu hình Telegram Chat ID hợp lệ',
+            };
+          }
+        }
+
+        const deliveredChannels: string[] = [];
+        const failedErrors: string[] = [];
+        if (emailDispatch?.success) deliveredChannels.push('Email');
+        else if (emailDispatch && !emailDispatch.success) {
+          failedErrors.push(emailDispatch.error || 'Email thất bại');
+        }
+
+        if (telegramDispatch?.success) deliveredChannels.push('Telegram');
+        else if (telegramDispatch && !telegramDispatch.success) {
+          failedErrors.push(telegramDispatch.error || 'Telegram thất bại');
+        }
+
+        const overallSuccess = deliveredChannels.length > 0;
+        const deliverySuffix =
+          deliveredChannels.length > 0 && channel !== 'EMAIL'
+            ? ` [Kênh: ${deliveredChannels.join(' + ')}]`
+            : '';
 
         const isPercentAlert = condition === 'PERCENT_UP' || condition === 'PERCENT_DOWN';
         const notifTitle = `Cảnh báo giá ${alert.symbol}: ${formatAlertVal(
@@ -217,7 +276,7 @@ export async function checkAndTriggerPriceAlerts(
           resolvedUnit
         )} ${unitLabel}`;
 
-        if (dispatchResult.success) {
+        if (overallSuccess) {
           // Cập nhật lastTriggeredAt (+ dịch mốc baselinePrice cho alert % chống kích hoạt lặp),
           // ghi AlertLog và tạo In-App Notification trong cùng 1 transaction.
           await prisma.$transaction([
@@ -232,9 +291,12 @@ export async function checkAndTriggerPriceAlerts(
               data: {
                 alertId: alert.id,
                 sentPrice: currentCheckPrice,
-                sentToEmail: alert.user.email,
+                sentToEmail:
+                  channel === 'TELEGRAM' && alert.user.telegramChatId
+                    ? `telegram:${alert.user.telegramChatId}`
+                    : alert.user.email,
                 status: 'SUCCESS',
-                message: triggerDescription,
+                message: `${triggerDescription}${deliverySuffix}`,
               },
             }),
             prisma.notification.create({
@@ -242,7 +304,7 @@ export async function checkAndTriggerPriceAlerts(
                 userId: alert.user.id,
                 alertId: alert.id,
                 title: notifTitle,
-                message: triggerDescription,
+                message: `${triggerDescription}${deliverySuffix}`,
                 type: 'PRICE_ALERT',
                 isRead: false,
               },
@@ -251,18 +313,20 @@ export async function checkAndTriggerPriceAlerts(
 
           triggeredAlertIds.push(alert.id);
         } else {
-          // Email thất bại: ghi log FAILED và vẫn lưu In-App Notification để user không bỏ lỡ biến động,
-          // nhưng KHÔNG khóa cooldown email để phiên sau thử gửi lại.
+          // Kênh gửi thất bại: ghi log FAILED và vẫn lưu In-App Notification để user không bỏ lỡ biến động,
+          // nhưng KHÔNG khóa cooldown để phiên sau thử gửi lại.
+          const errSummary =
+            failedErrors.join('; ') ||
+            `Gửi cảnh báo thất bại cho ${alert.condition} ${alert.symbol}`;
           await prisma.$transaction([
             prisma.alertLog.create({
               data: {
                 alertId: alert.id,
                 sentPrice: currentCheckPrice,
-                sentToEmail: alert.user.email,
+                sentToEmail:
+                  channel === 'TELEGRAM' ? `telegram:${alert.user.telegramChatId || 'unconfigured'}` : alert.user.email,
                 status: 'FAILED',
-                message:
-                  dispatchResult.error ||
-                  `Gửi email thất bại cho cảnh báo ${alert.condition} ${alert.symbol}`,
+                message: errSummary,
               },
             }),
             prisma.notification.create({
@@ -270,7 +334,7 @@ export async function checkAndTriggerPriceAlerts(
                 userId: alert.user.id,
                 alertId: alert.id,
                 title: notifTitle,
-                message: `${triggerDescription} (Lưu ý: gửi Email tạm thời thất bại)`,
+                message: `${triggerDescription} (Lưu ý: gửi thông báo tạm thời thất bại)`,
                 type: 'PRICE_ALERT',
                 isRead: false,
               },

@@ -29,7 +29,7 @@
 4. **Cảnh báo Giá Vàng Thông minh (`/alerts` — Smart Gold Price Alert & In-App Notifications)**:
    - Hỗ trợ 4 điều kiện cảnh báo: `ABOVE` (≥ mức giá), `BELOW` (≤ mức giá), `PERCENT_UP` (tăng ≥ %) và `PERCENT_DOWN` (giảm ≥ %).
    - Giao diện quản lý toàn diện (tạo mới, chỉnh sửa trực tiếp, bật/tắt, xóa, xem lịch sử `AlertLog`), chống spam bằng cooldown 120 phút (chỉ khóa khi gửi thành công) và tự cập nhật mốc cơ sở `baselinePrice` sau khi kích hoạt cảnh báo %.
-   - Gửi đồng thời **Thông báo In-App** (bảng `Notification` + chuông thông báo `NotificationBell` đếm chưa đọc trên thanh điều hướng) và **Email SMTP / Simulator**.
+   - Gửi đồng thời **Thông báo In-App** (bảng `Notification` + chuông thông báo `NotificationBell` tích hợp **Thông báo đẩy trình duyệt Browser Notification**), **Email SMTP / Simulator**, **Telegram Bot API** (`EMAIL | TELEGRAM | BOTH`) và **Bản tin thị trường hàng ngày (08:30 & 17:00)**.
 5. **Trợ Lý Tài Chính AI Toàn Cục (AI Financial Assistant)**:
    - Gắn toàn cục trên mọi trang (`GlobalChatboxMount` trong `layout.tsx`), lưu lịch sử bền vững trên `localStorage`.
    - Kết nối **Google Gemini API** (`gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`) kèm Local Fallback không cần key; truy xuất trực tiếp giá hiện tại, lịch sử 7–30 ngày, kết quả **AI Prediction**, vàng thế giới, tin tức NHNN và cảnh báo người dùng.
@@ -54,11 +54,11 @@
 | **Tin tức** | `GET /api/news?page=1&limit=6&source=&q=` | Công khai | Danh sách tin tức có phân trang, lọc nguồn và tìm kiếm |
 | **Trợ lý AI** | `POST /api/chat` | Công khai / User | Hỏi đáp dữ liệu thực, trả kèm biểu đồ JSON có cấu trúc, nguồn & timestamp |
 | **Sức khỏe** | `GET /api/health` | Công khai | Kiểm tra trạng thái DB, độ trễ và số client SSE |
-| **Auth** | `POST /api/auth/{register,login,logout}`, `GET /api/auth/{me,providers,google,google/callback}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Quản lý tài khoản, Đăng nhập bằng Google (OAuth 2.0 / OIDC + PKCE), phiên đăng nhập, hồ sơ & mật khẩu |
-| **Smart Alerts** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Tạo, chỉnh sửa, bật/tắt, xóa cảnh báo (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, tối đa 20) |
-| **In-App Notify** | `GET`, `PATCH /api/notifications` | User | Lấy danh sách thông báo chưa đọc & đánh dấu đã đọc |
-| **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification và gửi email |
-| **Cron** | `GET\|POST /api/cron/crawl`, `/api/cron/crawl-news` | `Bearer CRON_SECRET` | Kích hoạt thu thập giá & tin tức định kỳ |
+| **Auth** | `POST /api/auth/{register,login,logout,forgot-password,reset-password}`, `GET /api/auth/{me,providers,google,google/callback,reset-password}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Quản lý tài khoản, Đăng nhập bằng Google (OAuth 2.0 / OIDC + PKCE), Quên/Đặt lại mật khẩu qua Email, cài đặt Telegram & Bản tin hàng ngày |
+| **Smart Alerts** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Tạo, chỉnh sửa, bật/tắt, xóa cảnh báo (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, kênh `EMAIL/TELEGRAM/BOTH`, tối đa 20) |
+| **In-App & Telegram** | `GET`, `PATCH /api/notifications`, `GET\|POST /api/notifications/telegram/test` | User | Lấy thông báo chưa đọc, bật Browser Notification và kiểm tra kết nối Telegram Bot |
+| **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification, gửi Email và Telegram |
+| **Cron** | `GET\|POST /api/cron/{crawl,crawl-coffee,crawl-news,daily-digest}` | `Bearer CRON_SECRET` | Kích hoạt thu thập giá/tin tức định kỳ & gửi Bản tin thị trường 08:30 / 17:00 |
 | **Admin** | `GET /api/admin/{stats,crawls,alerts,alert-logs,users}`, `POST /api/admin/crawls/trigger`, `PATCH /api/admin/users/[id]`, `PATCH\|DELETE /api/admin/alerts/[id]` | `ADMIN` | Thống kê, giám sát, phân quyền và điều khiển hệ thống |
 
 ---

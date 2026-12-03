@@ -2,7 +2,18 @@
 
 import React, { useState, useEffect } from 'react';
 import { AuthProvidersResponse, UserSession } from '@goldpulse/types';
-import { X, Lock, Mail, User, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
+import {
+  X,
+  Lock,
+  Mail,
+  User,
+  AlertCircle,
+  CheckCircle2,
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+  KeyRound,
+} from 'lucide-react';
 import { BrandLogo } from './brand-logo';
 import { GoogleBrandIcon } from './google-icon';
 import { fetchWithCache, getCachedData } from '@/lib/client-cache';
@@ -24,7 +35,7 @@ export function AuthModal({
   initialError = null,
 }: AuthModalProps) {
   const { t } = usePreferences();
-  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -37,11 +48,13 @@ export function AuthModal({
       : null;
   });
   const [error, setError] = useState<string | null>(initialError);
+  const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
       setError(initialError || null);
+      setForgotSuccess(null);
       setGoogleLoading(false);
     }
   }, [isOpen, initialMode, initialError]);
@@ -100,9 +113,24 @@ export function AuthModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setForgotSuccess(null);
     setLoading(true);
 
     try {
+      if (mode === 'forgot') {
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || t.authModal.fallbackError);
+        }
+        setForgotSuccess(data.message || t.authModal.forgotSuccessDefault);
+        return;
+      }
+
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
       const bodyData = mode === 'login' ? { email, password } : { email, password, name };
 
@@ -147,7 +175,11 @@ export function AuthModal({
             <BrandLogo variant="footer" />
             <span className="text-slate-300 dark:text-slate-700">|</span>
             <h3 className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
-              {mode === 'login' ? t.authModal.loginTitle : t.authModal.registerTitle}
+              {mode === 'forgot'
+                ? t.authModal.forgotTitle
+                : mode === 'login'
+                ? t.authModal.loginTitle
+                : t.authModal.registerTitle}
             </h3>
           </div>
           <button
@@ -159,39 +191,43 @@ export function AuthModal({
           </button>
         </div>
 
-        {/* Tab switch */}
-        <div className="flex border-b border-slate-100 dark:border-slate-800 p-1 bg-slate-100/60 dark:bg-slate-800/80 mx-6 mt-5 rounded-xl">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-            className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
-              mode === 'login'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.authModal.loginTab}
-          </button>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-            className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
-              mode === 'register'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-            }`}
-          >
-            {t.authModal.registerTab}
-          </button>
-        </div>
+        {/* Tab switch (ẩn khi ở chế độ quên mật khẩu) */}
+        {mode !== 'forgot' && (
+          <div className="flex border-b border-slate-100 dark:border-slate-800 p-1 bg-slate-100/60 dark:bg-slate-800/80 mx-6 mt-5 rounded-xl">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setForgotSuccess(null);
+              }}
+              className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
+                mode === 'login'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              {t.authModal.loginTab}
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setMode('register');
+                setError(null);
+                setForgotSuccess(null);
+              }}
+              className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all ${
+                mode === 'register'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              {t.authModal.registerTab}
+            </button>
+          </div>
+        )}
 
         {/* Error Notification */}
         {error && (
@@ -201,41 +237,58 @@ export function AuthModal({
           </div>
         )}
 
-        {/* Google OAuth 2.0 / OpenID Connect */}
-        <div className="px-6 pt-5">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleGoogleSignIn}
-            data-testid="google-oauth-button"
-            className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 active:scale-[0.99] text-slate-800 dark:text-slate-100 font-semibold text-sm rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {googleLoading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
-                <span>{t.authModal.googleRedirecting}</span>
-              </>
-            ) : (
-              <>
-                <GoogleBrandIcon className="w-5 h-5 shrink-0" />
-                <span>
-                  {mode === 'login' ? t.authModal.googleLoginBtn : t.authModal.googleRegisterBtn}
-                </span>
-              </>
-            )}
-          </button>
-
-          <div className="relative my-4 flex items-center">
-            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-            <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              {t.authModal.orContinueWithEmail}
-            </span>
-            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+        {/* Forgot Password Success Notification */}
+        {forgotSuccess && (
+          <div className="mx-6 mt-4 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-start gap-2.5 text-sm text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{forgotSuccess}</span>
           </div>
-        </div>
+        )}
+
+        {/* Google OAuth 2.0 / OpenID Connect */}
+        {mode !== 'forgot' && (
+          <div className="px-6 pt-5">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={handleGoogleSignIn}
+              data-testid="google-oauth-button"
+              className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 active:scale-[0.99] text-slate-800 dark:text-slate-100 font-semibold text-sm rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {googleLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
+                  <span>{t.authModal.googleRedirecting}</span>
+                </>
+              ) : (
+                <>
+                  <GoogleBrandIcon className="w-5 h-5 shrink-0" />
+                  <span>
+                    {mode === 'login' ? t.authModal.googleLoginBtn : t.authModal.googleRegisterBtn}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <div className="relative my-4 flex items-center">
+              <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+              <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {t.authModal.orContinueWithEmail}
+              </span>
+              <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+            </div>
+          </div>
+        )}
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="px-6 pb-6 space-y-4">
+        <form onSubmit={handleSubmit} className={`px-6 pb-6 space-y-4 ${mode === 'forgot' ? 'pt-5' : ''}`}>
+          {mode === 'forgot' && (
+            <div className="flex items-start gap-3 p-3 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 text-xs text-slate-700 dark:text-slate-300">
+              <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <span>{t.authModal.forgotDesc}</span>
+            </div>
+          )}
+
           {mode === 'register' && (
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
@@ -271,23 +324,41 @@ export function AuthModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              {t.authModal.passwordLabel}
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t.authModal.passwordPlaceholder}
-                className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
-              />
+          {mode !== 'forgot' && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {t.authModal.passwordLabel}
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setMode('forgot');
+                      setError(null);
+                      setForgotSuccess(null);
+                    }}
+                    className="text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                  >
+                    {t.authModal.forgotPasswordLink}
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.authModal.passwordPlaceholder}
+                  className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-400"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <button
             type="submit"
@@ -301,11 +372,32 @@ export function AuthModal({
               </>
             ) : (
               <>
-                <span>{mode === 'login' ? t.authModal.loginSubmit : t.authModal.registerSubmit}</span>
+                <span>
+                  {mode === 'forgot'
+                    ? t.authModal.forgotSubmit
+                    : mode === 'login'
+                    ? t.authModal.loginSubmit
+                    : t.authModal.registerSubmit}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
           </button>
+
+          {mode === 'forgot' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setForgotSuccess(null);
+              }}
+              className="w-full py-2 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center gap-1.5"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{t.authModal.backToLogin}</span>
+            </button>
+          )}
         </form>
 
         {/* Footer info */}

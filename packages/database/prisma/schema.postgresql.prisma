@@ -66,18 +66,22 @@ model CrawlLog {
 
 // 4. Tài khoản Người dùng (User Authentication — Local & Google OAuth 2.0 / OIDC)
 model User {
-  id            String             @id @default(uuid())
-  email         String             @unique
-  passwordHash  String?
-  name          String?
-  avatarUrl     String?
-  googleId      String?            @unique
-  authProvider  String             @default("LOCAL") // LOCAL | GOOGLE | BOTH
-  role          String             @default("USER") // USER | ADMIN
-  createdAt     DateTime           @default(now())
-  alerts        PriceAlert[]
-  notifications Notification[]
-  holdings      PortfolioHolding[]
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  passwordHash        String?
+  name                String?
+  avatarUrl           String?
+  googleId            String?              @unique
+  authProvider        String               @default("LOCAL") // LOCAL | GOOGLE | BOTH
+  role                String               @default("USER") // USER | ADMIN
+  telegramChatId      String?
+  telegramEnabled     Boolean              @default(false)
+  dailyDigestEnabled  Boolean              @default(false)
+  createdAt           DateTime             @default(now())
+  alerts              PriceAlert[]
+  notifications       Notification[]
+  holdings            PortfolioHolding[]
+  passwordResetTokens PasswordResetToken[]
 }
 
 // 5. Cấu hình Cảnh báo Giá (Price Alert Rules — Vàng & Cà phê)
@@ -151,4 +155,18 @@ model PortfolioHolding {
 
   @@index([userId, assetType])
   @@index([userId, symbol])
+}
+
+// 9. Mã đặt lại mật khẩu dùng 1 lần (lưu SHA-256 hash, sống ngắn 15 phút)
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }

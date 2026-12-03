@@ -16,6 +16,9 @@ interface DbUserSessionFields {
   googleId?: string | null;
   passwordHash?: string | null;
   authProvider?: string | null;
+  telegramChatId?: string | null;
+  telegramEnabled?: boolean;
+  dailyDigestEnabled?: boolean;
 }
 
 /**
@@ -41,6 +44,9 @@ export function toUserSession(user: DbUserSessionFields): UserSession {
     authProvider,
     hasPassword,
     googleLinked,
+    telegramChatId: user.telegramChatId ?? null,
+    telegramEnabled: Boolean(user.telegramEnabled),
+    dailyDigestEnabled: Boolean(user.dailyDigestEnabled),
   };
 }
 
@@ -169,6 +175,9 @@ export async function getUserFromRequest(request: Request): Promise<UserSession 
       googleId: true,
       passwordHash: true,
       authProvider: true,
+      telegramChatId: true,
+      telegramEnabled: true,
+      dailyDigestEnabled: true,
     },
   });
 

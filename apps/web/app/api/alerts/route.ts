@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
-import { AlertCondition, AssetType, CreateAlertRequest, PriceUnit, UpdateAlertRequest } from '@goldpulse/types';
+import {
+  AlertChannel,
+  AlertCondition,
+  AssetType,
+  CreateAlertRequest,
+  PriceUnit,
+  UpdateAlertRequest,
+} from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
 import { MAX_ALERTS_PER_USER } from '@/lib/alert-engine';
@@ -14,6 +21,7 @@ function getMaxTargetPriceForAsset(assetType: AssetType): number {
 export const dynamic = 'force-dynamic';
 
 const VALID_CONDITIONS = new Set<AlertCondition>(['ABOVE', 'BELOW', 'PERCENT_UP', 'PERCENT_DOWN']);
+const VALID_CHANNELS = new Set<AlertChannel>(['EMAIL', 'TELEGRAM', 'BOTH']);
 
 function parsePercentThreshold(raw: unknown): number | null {
   const num =
@@ -112,13 +120,34 @@ export async function POST(request: Request) {
     }
 
     const body = (await request.json()) as CreateAlertRequest;
-    const { symbol, targetPrice, condition, percentThreshold, baselinePrice } = body;
+    const { symbol, targetPrice, condition, percentThreshold, baselinePrice, channel } = body;
 
     if (!symbol || !condition) {
       return NextResponse.json(
         { success: false, error: 'Vui lòng cung cấp đầy đủ: symbol và condition' },
         { status: 400 }
       );
+    }
+
+    let resolvedChannel: AlertChannel = 'EMAIL';
+    if (channel !== undefined) {
+      if (!VALID_CHANNELS.has(channel)) {
+        return NextResponse.json(
+          { success: false, error: 'Kênh nhận cảnh báo chỉ có thể là EMAIL, TELEGRAM hoặc BOTH' },
+          { status: 400 }
+        );
+      }
+      if ((channel === 'TELEGRAM' || channel === 'BOTH') && !user.telegramChatId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Vui lòng nhập Telegram Chat ID trong Cài đặt tài khoản trước khi chọn nhận cảnh báo qua Telegram',
+          },
+          { status: 400 }
+        );
+      }
+      resolvedChannel = channel;
     }
 
     if (!isValidGoldSymbol(symbol)) {
@@ -217,7 +246,7 @@ export async function POST(request: Request) {
         condition,
         percentThreshold: finalPercentThreshold,
         baselinePrice: finalBaselinePrice,
-        channel: 'EMAIL',
+        channel: resolvedChannel,
         isActive: true,
       },
     });
@@ -233,6 +262,7 @@ export async function POST(request: Request) {
         condition: alert.condition,
         percentThreshold: alert.percentThreshold,
         baselinePrice: alert.baselinePrice,
+        channel: alert.channel,
         isActive: alert.isActive,
         createdAt: alert.createdAt.toISOString(),
       },
@@ -415,6 +445,26 @@ export async function PATCH(request: Request) {
       updateData.baselinePrice = null;
     }
 
+    if (body.channel !== undefined) {
+      if (!VALID_CHANNELS.has(body.channel)) {
+        return NextResponse.json(
+          { success: false, error: 'Kênh nhận cảnh báo chỉ có thể là EMAIL, TELEGRAM hoặc BOTH' },
+          { status: 400 }
+        );
+      }
+      if ((body.channel === 'TELEGRAM' || body.channel === 'BOTH') && !user.telegramChatId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Vui lòng nhập Telegram Chat ID trong Cài đặt tài khoản trước khi chọn nhận cảnh báo qua Telegram',
+          },
+          { status: 400 }
+        );
+      }
+      updateData.channel = body.channel;
+    }
+
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json(
         { success: false, error: 'Không có trường hợp lệ nào cần cập nhật' },
@@ -436,6 +486,7 @@ export async function PATCH(request: Request) {
         targetPrice: updated.targetPrice,
         percentThreshold: updated.percentThreshold,
         baselinePrice: updated.baselinePrice,
+        channel: updated.channel,
         isActive: updated.isActive,
       },
     });

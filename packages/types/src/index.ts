@@ -165,6 +165,7 @@ export interface PriceForecastResponse {
 
 // 7. User Authentication & Profile DTOs
 export type AuthProviderType = 'LOCAL' | 'GOOGLE' | 'BOTH';
+export type AlertChannel = 'EMAIL' | 'TELEGRAM' | 'BOTH';
 
 export interface UserSession {
   id: string;
@@ -175,12 +176,19 @@ export interface UserSession {
   authProvider?: AuthProviderType;
   hasPassword?: boolean;
   googleLinked?: boolean;
+  telegramChatId?: string | null;
+  telegramEnabled?: boolean;
+  dailyDigestEnabled?: boolean;
 }
 
 export interface AuthProvidersResponse {
   success: boolean;
   google: {
     enabled: boolean;
+  };
+  telegram?: {
+    enabled: boolean;
+    botUsername?: string | null;
   };
 }
 
@@ -229,6 +237,7 @@ export interface CreateAlertRequest {
   condition: AlertCondition;
   percentThreshold?: number;
   baselinePrice?: number;
+  channel?: AlertChannel;
 }
 
 export interface UpdateAlertRequest {
@@ -237,6 +246,7 @@ export interface UpdateAlertRequest {
   condition?: AlertCondition;
   percentThreshold?: number | null;
   baselinePrice?: number | null;
+  channel?: AlertChannel;
   isActive?: boolean;
 }
 

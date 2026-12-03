@@ -3,9 +3,19 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { InAppNotificationItem, UserSession } from '@goldpulse/types';
-import { BellRing, CheckCheck, Clock, ExternalLink } from 'lucide-react';
+import { BellRing, BellOff, CheckCheck, Clock, ExternalLink } from 'lucide-react';
 import { usePreferences } from './preferences-provider';
 import { formatDateLocalized } from '@/lib/formatters';
+import {
+  BrowserNotificationPermission,
+  getBrowserNotificationPermission,
+  getSeenBrowserNotificationIds,
+  isBrowserPushEnabled,
+  markBrowserNotificationIdsSeen,
+  requestBrowserNotificationPermission,
+  setBrowserPushEnabled,
+  showBrowserNotification,
+} from '@/lib/browser-notifications';
 
 interface NotificationBellProps {
   user: UserSession | null;
@@ -17,12 +27,21 @@ export function NotificationBell({ user, refreshSignal }: NotificationBellProps)
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<InAppNotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [pushPermission, setPushPermission] = useState<BrowserNotificationPermission>('default');
+  const [pushActive, setPushActive] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const initializedRef = useRef(false);
+
+  useEffect(() => {
+    setPushPermission(getBrowserNotificationPermission());
+    setPushActive(isBrowserPushEnabled());
+  }, []);
 
   const loadNotifications = useCallback(async () => {
     if (!user) {
       setItems([]);
       setUnreadCount(0);
+      initializedRef.current = false;
       return;
     }
     try {
@@ -30,8 +49,28 @@ export function NotificationBell({ user, refreshSignal }: NotificationBellProps)
       if (!res.ok) return;
       const json = await res.json();
       if (json.success) {
-        setItems(json.data || []);
+        const nextItems: InAppNotificationItem[] = json.data || [];
+        setItems(nextItems);
         setUnreadCount(json.unreadCount || 0);
+
+        const seenIds = getSeenBrowserNotificationIds();
+        if (!initializedRef.current) {
+          // Lần tải đầu: ghi nhận danh sách sẵn có để chỉ đẩy thông báo trình duyệt cho cảnh báo MỚI phát sinh
+          markBrowserNotificationIdsSeen(nextItems.map((n) => n.id));
+          initializedRef.current = true;
+        } else if (isBrowserPushEnabled()) {
+          const newlyTriggered = nextItems.filter((n) => !n.isRead && !seenIds.has(n.id));
+          if (newlyTriggered.length > 0) {
+            markBrowserNotificationIdsSeen(newlyTriggered.map((n) => n.id));
+            const latest = newlyTriggered[0];
+            showBrowserNotification({
+              title: latest.title,
+              body: latest.message,
+              tag: latest.id,
+              url: '/alerts',
+            });
+          }
+        }
       }
     } catch {
       // Bỏ qua lỗi mạng tạm thời
@@ -41,6 +80,15 @@ export function NotificationBell({ user, refreshSignal }: NotificationBellProps)
   useEffect(() => {
     void loadNotifications();
   }, [loadNotifications, refreshSignal]);
+
+  // Kiểm tra định kỳ mỗi 60s khi đang đăng nhập để đẩy thông báo trình duyệt tức thời
+  useEffect(() => {
+    if (!user) return;
+    const interval = window.setInterval(() => {
+      void loadNotifications();
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [user, loadNotifications]);
 
   useEffect(() => {
     if (!open) return;
@@ -54,6 +102,39 @@ export function NotificationBell({ user, refreshSignal }: NotificationBellProps)
   }, [open]);
 
   if (!user) return null;
+
+  const handleToggleBrowserPush = async () => {
+    if (pushPermission === 'unsupported') return;
+
+    if (pushActive) {
+      setBrowserPushEnabled(false);
+      setPushActive(false);
+      return;
+    }
+
+    if (pushPermission === 'granted') {
+      setBrowserPushEnabled(true);
+      setPushActive(true);
+      showBrowserNotification({
+        title: t.notifications.browserPushTestTitle,
+        body: t.notifications.browserPushTestBody,
+        tag: 'goldpulse-push-ready',
+      });
+      return;
+    }
+
+    const perm = await requestBrowserNotificationPermission();
+    setPushPermission(perm);
+    const enabled = perm === 'granted';
+    setPushActive(enabled);
+    if (enabled) {
+      showBrowserNotification({
+        title: t.notifications.browserPushTestTitle,
+        body: t.notifications.browserPushTestBody,
+        tag: 'goldpulse-push-ready',
+      });
+    }
+  };
 
   const handleMarkRead = async (id: string) => {
     try {
@@ -126,6 +207,42 @@ export function NotificationBell({ user, refreshSignal }: NotificationBellProps)
               >
                 <CheckCheck className="w-3.5 h-3.5" />
                 <span>{t.notifications.markAllRead}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Thanh bật/tắt thông báo trình duyệt (Browser Notification) */}
+          <div className="px-4 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+            {pushPermission === 'unsupported' ? (
+              <span className="text-slate-400">{t.notifications.browserPushUnsupported}</span>
+            ) : pushPermission === 'denied' ? (
+              <span className="text-rose-500 dark:text-rose-400 flex items-center gap-1">
+                <BellOff className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.notifications.browserPushDenied}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleToggleBrowserPush()}
+                className={`w-full inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg font-semibold transition-colors ${
+                  pushActive
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-amber-400'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <BellRing className="w-3.5 h-3.5" />
+                  <span>
+                    {pushActive
+                      ? t.notifications.browserPushEnabled
+                      : t.notifications.browserPushEnable}
+                  </span>
+                </span>
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    pushActive ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                />
               </button>
             )}
           </div>
