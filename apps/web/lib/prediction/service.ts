@@ -4,6 +4,8 @@ import {
   ForecastPoint,
   PredictionHorizonDays,
   PriceHistoryPoint,
+  WorldCoffeeConversion,
+  WorldGoldConversion,
 } from '@goldpulse/types';
 import {
   calculateRSI,
@@ -12,9 +14,15 @@ import {
 } from '../forecasting-engine';
 import { getNewsData } from '../api-services';
 import { fetchWorldGoldSnapshot } from '../world-gold-service';
+import { fetchWorldCoffeeSnapshot } from '../world-coffee-service';
 import {
+  ALL_PREDICTION_SYMBOL_OPTIONS,
+  DEFAULT_FALLBACK_COFFEE_VN_AVG,
   DEFAULT_FALLBACK_SJC_SELL,
-  PREDICTION_SYMBOL_OPTIONS,
+  DEFAULT_REFERENCE_ARABICA_USC_LB,
+  DEFAULT_REFERENCE_ROBUSTA_USD_TON,
+  getPredictionUnitLabel,
+  isCoffeeSymbol,
 } from '../market-constants';
 import {
   calculateDampedHoltForecast,
@@ -110,7 +118,8 @@ async function tryExternalMlService(
 }
 
 /**
- * Module AI Gold Price Prediction độc lập hỗ trợ SJC, DOJI, PNJ, BTMC và XAU_USD cho 7 / 14 / 30 ngày.
+ * Module AI Price Prediction độc lập hỗ trợ Vàng (SJC, DOJI, PNJ, BTMC, XAU_USD)
+ * và Cà phê (Tây Nguyên, Đắk Lắk, Lâm Đồng, Gia Lai, Đắk Nông, Robusta London, Arabica NY) cho 7 / 14 / 30 ngày.
  */
 export async function getAiPredictionData(
   rawSymbol = 'SJC_1L',
@@ -118,25 +127,40 @@ export async function getAiPredictionData(
 ): Promise<AiPredictionResponse> {
   const symbol = rawSymbol.trim().toUpperCase();
   const horizonDays = normalizePredictionHorizon(rawDays);
+  const isCoffee = isCoffeeSymbol(symbol);
+  const assetType = isCoffee ? 'COFFEE' : 'GOLD';
   const isWorldGold = symbol === 'XAU_USD';
-  const symbolMeta = PREDICTION_SYMBOL_OPTIONS.find((s) => s.symbol === symbol);
+  const symbolMeta = ALL_PREDICTION_SYMBOL_OPTIONS.find((s) => s.symbol === symbol);
   const displayName = symbolMeta?.label || symbol;
-  const unit: 'triệu VNĐ/lượng' | 'USD/oz' = isWorldGold ? 'USD/oz' : 'triệu VNĐ/lượng';
+  const unit = getPredictionUnitLabel(symbol);
 
   // Lấy tối đa 90 ngày dữ liệu lịch sử thực từ DB
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - 90);
 
-  const [dbRecords, newsResp] = await Promise.all([
-    prisma.goldPrice.findMany({
-      where: { symbol, createdAt: { gte: startDate } },
-      orderBy: { createdAt: 'asc' },
-    }),
-    getNewsData(1, 3).catch(() => ({ data: [] })),
+  const [historicalPointsRaw, newsResp] = await Promise.all([
+    isCoffee
+      ? prisma.coffeePrice
+          .findMany({
+            where: { symbol, createdAt: { gte: startDate } },
+            orderBy: { createdAt: 'asc' },
+          })
+          .then((rows) =>
+            rows.map((r) => ({
+              createdAt: r.createdAt,
+              buyPrice: r.price,
+              sellPrice: r.price,
+            }))
+          )
+      : prisma.goldPrice.findMany({
+          where: { symbol, createdAt: { gte: startDate } },
+          orderBy: { createdAt: 'asc' },
+        }),
+    getNewsData(1, 3, { category: isCoffee ? 'COFFEE' : 'GOLD' }).catch(() => ({ data: [] })),
   ]);
 
   const dailyMap = new Map<string, PriceHistoryPoint>();
-  for (const r of dbRecords) {
+  for (const r of historicalPointsRaw) {
     const key = r.createdAt.toISOString().slice(0, 10);
     dailyMap.set(key, {
       timestamp: r.createdAt.toISOString(),
@@ -149,31 +173,61 @@ export async function getAiPredictionData(
   let isDemoData = false;
   let dataNotice: string | null = null;
 
-  // Lấy ảnh chụp vàng thế giới để tính bối cảnh & dùng cho XAU_USD
-  const latestSjcRecord = !isWorldGold && symbol === 'SJC_1L' && historicalPoints.length > 0
-    ? historicalPoints[historicalPoints.length - 1].sellPrice
-    : DEFAULT_FALLBACK_SJC_SELL;
+  let worldGold: WorldGoldConversion | null = null;
+  let worldCoffee: WorldCoffeeConversion | null = null;
 
-  let worldGold = null;
-  try {
-    worldGold = await fetchWorldGoldSnapshot(latestSjcRecord);
-  } catch {
-    worldGold = null;
-  }
+  if (isCoffee) {
+    const latestVnAvg =
+      unit === 'VNĐ/kg' && historicalPoints.length > 0
+        ? historicalPoints[historicalPoints.length - 1].sellPrice
+        : DEFAULT_FALLBACK_COFFEE_VN_AVG;
+    try {
+      worldCoffee = await fetchWorldCoffeeSnapshot(latestVnAvg, {
+        fallbackRobusta: DEFAULT_REFERENCE_ROBUSTA_USD_TON,
+        fallbackArabica: DEFAULT_REFERENCE_ARABICA_USC_LB,
+      });
+    } catch {
+      worldCoffee = null;
+    }
 
-  if (isWorldGold && historicalPoints.length < 5) {
-    const anchor = worldGold?.xauUsdPrice ?? 2700;
-    historicalPoints = buildTransparentWorldDemoSeries(anchor, 20);
-    isDemoData = true;
-    dataNotice = worldGold?.isLive
-      ? `Chế độ DEMO chuỗi lịch sử XAU/USD: neo theo giá spot trực tuyến ${anchor.toFixed(2)} USD/oz do DB chưa tích lũy đủ lịch sử XAU/USD theo ngày.`
-      : `Chế độ DEMO XAU/USD (ngoại tuyến): sử dụng mốc tham chiếu ${anchor.toFixed(2)} USD/oz do chưa có chuỗi lịch sử XAU/USD trong DB.`;
-  } else if (!isWorldGold && historicalPoints.length < 5) {
-    dataNotice = `Cơ sở dữ liệu hiện chỉ có ${historicalPoints.length} phiên ngày thực tế cho mã ${symbol}. Cần thêm dữ liệu tích lũy để nâng cao độ tin cậy kiểm định.`;
+    if (historicalPoints.length < 5) {
+      dataNotice = `Cơ sở dữ liệu hiện chỉ có ${historicalPoints.length} phiên ngày thực tế cho mã cà phê ${symbol}. Cần thêm dữ liệu tích lũy để nâng cao độ tin cậy kiểm định.`;
+    }
+  } else {
+    const latestSjcRecord =
+      !isWorldGold && symbol === 'SJC_1L' && historicalPoints.length > 0
+        ? historicalPoints[historicalPoints.length - 1].sellPrice
+        : DEFAULT_FALLBACK_SJC_SELL;
+
+    try {
+      worldGold = await fetchWorldGoldSnapshot(latestSjcRecord);
+    } catch {
+      worldGold = null;
+    }
+
+    if (isWorldGold && historicalPoints.length < 5) {
+      const anchor = worldGold?.xauUsdPrice ?? 2700;
+      historicalPoints = buildTransparentWorldDemoSeries(anchor, 20);
+      isDemoData = true;
+      dataNotice = worldGold?.isLive
+        ? `Chế độ DEMO chuỗi lịch sử XAU/USD: neo theo giá spot trực tuyến ${anchor.toFixed(2)} USD/oz do DB chưa tích lũy đủ lịch sử XAU/USD theo ngày.`
+        : `Chế độ DEMO XAU/USD (ngoại tuyến): sử dụng mốc tham chiếu ${anchor.toFixed(2)} USD/oz do chưa có chuỗi lịch sử XAU/USD trong DB.`;
+    } else if (!isWorldGold && historicalPoints.length < 5) {
+      dataNotice = `Cơ sở dữ liệu hiện chỉ có ${historicalPoints.length} phiên ngày thực tế cho mã ${symbol}. Cần thêm dữ liệu tích lũy để nâng cao độ tin cậy kiểm định.`;
+    }
   }
 
   const sellPrices = historicalPoints.map((p) => p.sellPrice);
-  const currentPrice = sellPrices[sellPrices.length - 1] ?? (isWorldGold ? 2700 : DEFAULT_FALLBACK_SJC_SELL);
+  const fallbackPrice = isCoffee
+    ? unit === 'USD/tấn'
+      ? DEFAULT_REFERENCE_ROBUSTA_USD_TON
+      : unit === 'USc/lb'
+      ? DEFAULT_REFERENCE_ARABICA_USC_LB
+      : DEFAULT_FALLBACK_COFFEE_VN_AVG
+    : isWorldGold
+    ? 2700
+    : DEFAULT_FALLBACK_SJC_SELL;
+  const currentPrice = sellPrices[sellPrices.length - 1] ?? fallbackPrice;
 
   // Chỉ báo kỹ thuật (Wilder RSI + SMA)
   const rsi = calculateRSI(sellPrices, 14);
@@ -247,6 +301,7 @@ export async function getAiPredictionData(
 
   const explanation = buildPredictionExplanation({
     symbol,
+    assetType,
     displayName,
     unit,
     horizonDays,
@@ -258,6 +313,7 @@ export async function getAiPredictionData(
     indicators,
     validation,
     worldGold,
+    worldCoffee,
     recentNews: newsResp.data || [],
     isDemoData,
   });
@@ -265,6 +321,7 @@ export async function getAiPredictionData(
   return {
     success: true,
     symbol,
+    assetType,
     displayName,
     unit,
     horizonDays,

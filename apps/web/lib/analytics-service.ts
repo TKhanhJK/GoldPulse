@@ -8,15 +8,49 @@ import {
   MarketInsightsResponse,
   PeriodPerformance,
   PriceHistoryPoint,
+  PriceUnit,
 } from '@goldpulse/types';
 import {
   getLatestPricesData,
   getPriceHistoryData,
   HISTORY_RANGE_DAYS,
 } from './api-services';
+import {
+  getCoffeePriceHistoryData,
+  getLatestCoffeePricesData,
+} from './coffee-service';
+import {
+  getAssetTypeForSymbol,
+  getPriceUnitForSymbol,
+  isCoffeeSymbol,
+} from './market-constants';
+import { formatPriceByUnit, getShortUnitLabel } from './formatters';
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+async function fetchAssetHistoryPoints(
+  symbol: string,
+  range: HistoryRange
+): Promise<{ data: PriceHistoryPoint[]; unit: PriceUnit }> {
+  if (isCoffeeSymbol(symbol)) {
+    const hist = await getCoffeePriceHistoryData(symbol, range);
+    return {
+      unit: hist.unit,
+      data: hist.data.map((p) => ({
+        timestamp: p.timestamp,
+        buyPrice: p.price,
+        sellPrice: p.price,
+      })),
+    };
+  }
+
+  const hist = await getPriceHistoryData(symbol, range);
+  return {
+    unit: getPriceUnitForSymbol(symbol),
+    data: hist.data,
+  };
 }
 
 /**
@@ -83,20 +117,24 @@ export function computeHistorySummary(
 }
 
 /**
- * 2.1. Lấy lịch sử giá vàng nâng cao (7d / 30d / 90d / 6m / 1y) kèm chỉ số thống kê
+ * 2.1. Lấy lịch sử giá nâng cao (7d / 30d / 90d / 6m / 1y) kèm chỉ số thống kê (Vàng & Cà phê)
  */
 export async function getAnalyticsHistory(
   symbol: string,
   range: HistoryRange = '30d'
 ): Promise<AnalyticsHistoryResponse> {
-  const history = await getPriceHistoryData(symbol, range);
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  const assetType = getAssetTypeForSymbol(normalizedSymbol);
+  const history = await fetchAssetHistoryPoints(normalizedSymbol, range);
   const summary = computeHistorySummary(history.data, range);
   const latestTimestamp =
     history.data[history.data.length - 1]?.timestamp || new Date().toISOString();
 
   return {
     success: true,
-    symbol,
+    symbol: normalizedSymbol,
+    assetType,
+    unit: history.unit,
     range,
     summary,
     data: history.data,
@@ -105,7 +143,7 @@ export async function getAnalyticsHistory(
 }
 
 /**
- * 2.2. So sánh đa thương hiệu (SJC, DOJI, PNJ, BTMC...) cả bảng hiện tại lẫn chuỗi thời gian cùng trục
+ * 2.2. So sánh đa thương hiệu / đa khu vực (Vàng: SJC/DOJI/PNJ/BTMC | Cà phê: Đắk Lắk/Lâm Đồng/Gia Lai/Đắk Nông)
  */
 export async function getBrandComparisonData(
   symbols: string[],
@@ -117,6 +155,73 @@ export async function getBrandComparisonData(
 
   const targetSymbols =
     cleanSymbols.length > 0 ? cleanSymbols : ['SJC_1L', 'DOJI_HN', 'PNJ_24K', 'BTMC_SJC'];
+
+  const isCoffeeBatch = isCoffeeSymbol(targetSymbols[0]);
+  const assetType = isCoffeeBatch ? 'COFFEE' : 'GOLD';
+
+  if (isCoffeeBatch) {
+    const [latestCoffee, ...historyResponses] = await Promise.all([
+      getLatestCoffeePricesData(),
+      ...targetSymbols.map((sym) => fetchAssetHistoryPoints(sym, range)),
+    ]);
+
+    const latestMap = new Map(latestCoffee.data.map((item) => [item.symbol, item]));
+    const brands: BrandComparisonEntry[] = [];
+    const missingSymbols: string[] = [];
+
+    for (const sym of targetSymbols) {
+      const item = latestMap.get(sym);
+      if (item) {
+        brands.push({
+          symbol: item.symbol,
+          name: item.name,
+          source: item.region,
+          unit: item.unit,
+          buyPrice: item.price,
+          sellPrice: item.price,
+          spread: 0,
+          deltaSell: item.delta,
+          updatedAt: String(item.updatedAt),
+          hasLiveData: true,
+        });
+      } else {
+        missingSymbols.push(sym);
+      }
+    }
+
+    const dateBuckets = new Map<string, BrandComparisonSeriesPoint>();
+    for (let idx = 0; idx < targetSymbols.length; idx++) {
+      const sym = targetSymbols[idx];
+      const hist = historyResponses[idx];
+      for (const point of hist.data) {
+        const dateKey = point.timestamp.slice(0, 10);
+        let row = dateBuckets.get(dateKey);
+        if (!row) {
+          row = { date: dateKey };
+          for (const s of targetSymbols) {
+            row[s] = null;
+          }
+          dateBuckets.set(dateKey, row);
+        }
+        row[sym] = point.sellPrice;
+      }
+    }
+
+    const series = Array.from(dateBuckets.values()).sort((a, b) => a.date.localeCompare(b.date));
+    const unit = brands[0]?.unit ?? getPriceUnitForSymbol(targetSymbols[0]);
+
+    return {
+      success: true,
+      assetType,
+      unit,
+      range,
+      symbols: targetSymbols,
+      brands,
+      missingSymbols,
+      series,
+      updatedAt: latestCoffee.updatedAt,
+    };
+  }
 
   const [latestResponse, ...historyResponses] = await Promise.all([
     getLatestPricesData(),
@@ -134,6 +239,7 @@ export async function getBrandComparisonData(
         symbol: item.symbol,
         name: item.name,
         source: item.source,
+        unit: 'MILLION_VND_PER_TAEL',
         buyPrice: item.buyPrice,
         sellPrice: item.sellPrice,
         spread: item.spread,
@@ -170,6 +276,8 @@ export async function getBrandComparisonData(
 
   return {
     success: true,
+    assetType,
+    unit: 'MILLION_VND_PER_TAEL',
     range,
     symbols: targetSymbols,
     brands,
@@ -223,11 +331,23 @@ export function detectPriceAnomalies(
     return [];
   }
 
+  const isCoffee = isCoffeeSymbol(symbol);
+  const unit = getPriceUnitForSymbol(symbol);
+  const shortUnit = getShortUnitLabel(unit, 'vi');
+
   const anomalies: MarketAnomalyItem[] = [];
   for (const d of dailyDeltas) {
     const zScore = round2((d.changePercent - mean) / std);
-    if (Math.abs(zScore) >= zThreshold && Math.abs(d.changeVnd) >= 0.4) {
+    const passesMagnitude = isCoffee
+      ? Math.abs(d.changePercent) >= 0.5
+      : Math.abs(d.changeVnd) >= 0.4;
+
+    if (Math.abs(zScore) >= zThreshold && passesMagnitude) {
       const direction = zScore > 0 ? 'SPIKE_UP' : 'DROP_DOWN';
+      const formattedChange =
+        unit === 'VND_PER_KG'
+          ? `${d.changeVnd > 0 ? '+' : ''}${Math.round(d.changeVnd).toLocaleString('vi-VN')} ${shortUnit}`
+          : `${d.changeVnd > 0 ? '+' : ''}${d.changeVnd.toFixed(2)} ${isCoffee ? shortUnit : 'tr'}`;
       anomalies.push({
         date: d.date,
         symbol,
@@ -238,8 +358,8 @@ export function detectPriceAnomalies(
         direction,
         note:
           direction === 'SPIKE_UP'
-            ? `Biến động tăng đột biến +${d.changeVnd.toFixed(2)} tr (+${d.changePercent.toFixed(2)}%, Z=${zScore})`
-            : `Biến động giảm mạnh ${d.changeVnd.toFixed(2)} tr (${d.changePercent.toFixed(2)}%, Z=${zScore})`,
+            ? `Biến động tăng đột biến ${formattedChange} (+${d.changePercent.toFixed(2)}%, Z=${zScore})`
+            : `Biến động giảm mạnh ${formattedChange} (${d.changePercent.toFixed(2)}%, Z=${zScore})`,
       });
     }
   }
@@ -269,11 +389,76 @@ function computePeriodPerformance(
 }
 
 /**
- * 2.4. Tổng hợp Market Insights: biến động ngày/tuần/tháng, phát hiện bất thường và thống kê Spread
+ * 2.4. Tổng hợp Market Insights: biến động ngày/tuần/tháng, phát hiện bất thường và thống kê Spread (Vàng & Cà phê)
  */
 export async function getMarketInsights(symbol = 'SJC_1L'): Promise<MarketInsightsResponse> {
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  const isCoffee = isCoffeeSymbol(normalizedSymbol);
+  const assetType = isCoffee ? 'COFFEE' : 'GOLD';
+
+  if (isCoffee) {
+    const [history30d, latestCoffee] = await Promise.all([
+      fetchAssetHistoryPoints(normalizedSymbol, '30d'),
+      getLatestCoffeePricesData(),
+    ]);
+
+    const points = history30d.data;
+    const daily = computePeriodPerformance(points, 1);
+    const weekly = computePeriodPerformance(points, 7);
+    const monthly = computePeriodPerformance(points, 29);
+
+    const refPct = weekly.changePercent ?? daily.changePercent ?? 0;
+    const trendDirection: 'UP' | 'DOWN' | 'SIDEWAYS' =
+      refPct >= 0.4 ? 'UP' : refPct <= -0.4 ? 'DOWN' : 'SIDEWAYS';
+
+    const anomalies = detectPriceAnomalies(normalizedSymbol, points);
+    const latestItem = latestCoffee.data.find((p) => p.symbol === normalizedSymbol);
+    const unit = latestItem?.unit ?? history30d.unit;
+
+    const trendLabel =
+      trendDirection === 'UP'
+        ? 'xu hướng tăng'
+        : trendDirection === 'DOWN'
+        ? 'xu hướng giảm'
+        : 'đi ngang ổn định';
+    const weeklyText =
+      weekly.changePercent !== null
+        ? `${weekly.changePercent >= 0 ? '+' : ''}${weekly.changePercent.toFixed(2)}% trong 7 phiên gần nhất`
+        : 'chưa đủ chuỗi dữ liệu tuần';
+    const anomalyText =
+      anomalies.length > 0
+        ? `Hệ thống phát hiện ${anomalies.length} phiên biến động bất thường trong 30 ngày qua.`
+        : 'Chưa ghi nhận phiên biến động bất thường nào vượt ngưỡng thống kê Z-score.';
+
+    const currentPriceText = latestItem
+      ? formatPriceByUnit(latestItem.price, unit, 'vi')
+      : 'chưa có dữ liệu mới nhất';
+
+    const summaryText = `Mã cà phê ${normalizedSymbol} hiện ở mức ${currentPriceText}, đang duy trì ${trendLabel} (${weeklyText}). ${anomalyText}`;
+
+    return {
+      success: true,
+      symbol: normalizedSymbol,
+      assetType,
+      unit,
+      trendDirection,
+      performance: { daily, weekly, monthly },
+      spreadStats: {
+        currentSpread: 0,
+        averageSpread: 0,
+        minSpread: 0,
+        maxSpread: 0,
+        widestBrand: null,
+        narrowestBrand: null,
+      },
+      anomalies,
+      summaryText,
+      updatedAt: latestCoffee.updatedAt,
+    };
+  }
+
   const [history30d, latestResp] = await Promise.all([
-    getPriceHistoryData(symbol, '30d'),
+    getPriceHistoryData(normalizedSymbol, '30d'),
     getLatestPricesData(),
   ]);
 
@@ -287,7 +472,7 @@ export async function getMarketInsights(symbol = 'SJC_1L'): Promise<MarketInsigh
     refPct >= 0.4 ? 'UP' : refPct <= -0.4 ? 'DOWN' : 'SIDEWAYS';
 
   const spreads = points.map((p) => round2(Math.max(0, p.sellPrice - p.buyPrice)));
-  const latestItem = latestResp.data.find((p) => p.symbol === symbol);
+  const latestItem = latestResp.data.find((p) => p.symbol === normalizedSymbol);
   const currentSpread =
     latestItem?.spread ?? (spreads.length > 0 ? spreads[spreads.length - 1] : 0);
   const averageSpread =
@@ -313,7 +498,7 @@ export async function getMarketInsights(symbol = 'SJC_1L'): Promise<MarketInsigh
       }
     : null;
 
-  const anomalies = detectPriceAnomalies(symbol, points);
+  const anomalies = detectPriceAnomalies(normalizedSymbol, points);
 
   const trendLabel =
     trendDirection === 'UP'
@@ -331,13 +516,15 @@ export async function getMarketInsights(symbol = 'SJC_1L'): Promise<MarketInsigh
       ? `Hệ thống phát hiện ${anomalies.length} phiên biến động bất thường trong 30 ngày qua.`
       : 'Chưa ghi nhận phiên biến động bất thường nào vượt ngưỡng thống kê Z-score.';
 
-  const summaryText = `Mã ${symbol} đang duy trì ${trendLabel} (${weeklyText}) với biên độ chênh lệch mua – bán hiện tại ${currentSpread.toFixed(
+  const summaryText = `Mã ${normalizedSymbol} đang duy trì ${trendLabel} (${weeklyText}) với biên độ chênh lệch mua – bán hiện tại ${currentSpread.toFixed(
     2
   )} triệu VNĐ/lượng (trung bình 30 ngày: ${averageSpread.toFixed(2)} tr). ${anomalyText}`;
 
   return {
     success: true,
-    symbol,
+    symbol: normalizedSymbol,
+    assetType,
+    unit: 'MILLION_VND_PER_TAEL',
     trendDirection,
     performance: {
       daily,

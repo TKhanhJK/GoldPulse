@@ -16,7 +16,12 @@ import {
 import { AiPredictionResponse, PredictionHorizonDays } from '@goldpulse/types';
 import { SiteNavbar } from './site-navbar';
 import { usePreferences } from './preferences-provider';
-import { PREDICTION_SYMBOL_OPTIONS, getSymbolLabel } from '@/lib/market-constants';
+import {
+  COFFEE_SYMBOL_OPTIONS,
+  PREDICTION_SYMBOL_OPTIONS,
+  getSymbolLabel,
+  isCoffeeSymbol,
+} from '@/lib/market-constants';
 import {
   Brain,
   Sparkles,
@@ -31,6 +36,8 @@ import {
   Info,
   BarChart3,
   Gauge,
+  Coffee,
+  Coins,
 } from 'lucide-react';
 
 interface AiPredictionDashboardProps {
@@ -131,10 +138,32 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
     return `${d.getDate()}/${d.getMonth() + 1}`;
   };
 
-  const formatUnitPrice = (val: number) =>
-    data.unit === 'USD/oz'
-      ? `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-      : `${val.toFixed(2)} ${t.common.millionShort}`;
+  const formatUnitPrice = (val: number) => {
+    if (data.unit === 'USD/oz') {
+      return `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    if (data.unit === 'VNĐ/kg') {
+      return `${Math.round(val).toLocaleString('vi-VN')} ₫/kg`;
+    }
+    if (data.unit === 'USD/tấn') {
+      return `$${val.toLocaleString('en-US', { maximumFractionDigits: 2 })}/${locale === 'en' ? 'MT' : 'tấn'}`;
+    }
+    if (data.unit === 'USc/lb') {
+      return `${val.toFixed(2)} ¢/lb`;
+    }
+    return `${val.toFixed(2)} ${t.common.millionShort}`;
+  };
+
+  const isCoffeeAsset = isCoffeeSymbol(symbol);
+  const symbolOptions = isCoffeeAsset ? COFFEE_SYMBOL_OPTIONS : PREDICTION_SYMBOL_OPTIONS;
+
+  const handleSwitchPredictionAsset = (target: 'GOLD' | 'COFFEE') => {
+    if (target === 'COFFEE' && !isCoffeeAsset) {
+      setSymbol('COFFEE_VN_AVG');
+    } else if (target === 'GOLD' && isCoffeeAsset) {
+      setSymbol('SJC_1L');
+    }
+  };
 
   const trendBadge =
     data.trend === 'UP'
@@ -184,13 +213,40 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1 text-xs shadow-2xs">
+              <button
+                type="button"
+                onClick={() => handleSwitchPredictionAsset('GOLD')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all ${
+                  !isCoffeeAsset
+                    ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Coins className="w-3.5 h-3.5" />
+                <span>{t.coffee.marketSwitchGold}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchPredictionAsset('COFFEE')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-bold transition-all ${
+                  isCoffeeAsset
+                    ? 'bg-slate-900 dark:bg-emerald-500 text-emerald-400 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Coffee className="w-3.5 h-3.5" />
+                <span>{t.coffee.marketSwitchCoffee}</span>
+              </button>
+            </div>
+
             <select
               aria-label={t.prediction.symbolAria}
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
               className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-xs font-semibold rounded-xl px-3.5 py-2 focus:outline-none focus:border-purple-500 shadow-2xs"
             >
-              {PREDICTION_SYMBOL_OPTIONS.map((opt) => (
+              {symbolOptions.map((opt) => (
                 <option key={opt.symbol} value={opt.symbol}>
                   {locale === 'en' ? opt.labelEn : opt.label}
                 </option>
@@ -293,7 +349,10 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-mono">
               {data.expectedChange > 0 ? '+' : ''}
-              {data.expectedChange.toFixed(2)} {data.unit}
+              {data.unit === 'VNĐ/kg'
+                ? Math.round(data.expectedChange).toLocaleString('vi-VN')
+                : data.expectedChange.toFixed(2)}{' '}
+              {data.unit}
             </p>
           </div>
 

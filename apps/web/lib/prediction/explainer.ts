@@ -1,16 +1,20 @@
 import {
+  AssetType,
   NewsItem,
   PredictionExplanation,
   PredictionHorizonDays,
+  PredictionUnitLabel,
   PredictionValidationMetrics,
   TechnicalIndicators,
+  WorldCoffeeConversion,
   WorldGoldConversion,
 } from '@goldpulse/types';
 
 interface ExplainerInput {
   symbol: string;
+  assetType?: AssetType;
   displayName: string;
-  unit: 'triệu VNĐ/lượng' | 'USD/oz';
+  unit: PredictionUnitLabel;
   horizonDays: PredictionHorizonDays;
   currentPrice: number;
   predictedEndPrice: number;
@@ -20,8 +24,16 @@ interface ExplainerInput {
   indicators: TechnicalIndicators;
   validation: PredictionValidationMetrics;
   worldGold: WorldGoldConversion | null;
+  worldCoffee?: WorldCoffeeConversion | null;
   recentNews: NewsItem[];
   isDemoData: boolean;
+}
+
+function formatExplainPrice(value: number, unit: PredictionUnitLabel): string {
+  if (unit === 'VNĐ/kg') {
+    return Math.round(value).toLocaleString('vi-VN');
+  }
+  return value.toFixed(2);
 }
 
 /**
@@ -32,6 +44,7 @@ interface ExplainerInput {
  */
 export function buildPredictionExplanation(input: ExplainerInput): PredictionExplanation {
   const {
+    assetType = 'GOLD',
     displayName,
     unit,
     horizonDays,
@@ -43,9 +56,12 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
     indicators,
     validation,
     worldGold,
+    worldCoffee,
     recentNews,
     isDemoData,
   } = input;
+
+  const isCoffee = assetType === 'COFFEE';
 
   const trendText =
     trend === 'UP'
@@ -56,8 +72,8 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
 
   const smaContext =
     indicators.sma7 >= indicators.sma20
-      ? `đường ngắn hạn SMA-7 (${indicators.sma7.toFixed(2)}) đang duy trì phía trên SMA-20 (${indicators.sma20.toFixed(2)})`
-      : `đường ngắn hạn SMA-7 (${indicators.sma7.toFixed(2)}) đang nằm dưới SMA-20 (${indicators.sma20.toFixed(2)})`;
+      ? `đường ngắn hạn SMA-7 (${formatExplainPrice(indicators.sma7, unit)}) đang duy trì phía trên SMA-20 (${formatExplainPrice(indicators.sma20, unit)})`
+      : `đường ngắn hạn SMA-7 (${formatExplainPrice(indicators.sma7, unit)}) đang nằm dưới SMA-20 (${formatExplainPrice(indicators.sma20, unit)})`;
 
   const rsiContext =
     indicators.rsi > 70
@@ -68,7 +84,7 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
 
   const whySummary =
     `Mô hình Damped Holt's Linear dự phóng ${displayName} có xu hướng ${trendText} trong ${horizonDays} ngày tới ` +
-    `(từ ${currentPrice.toFixed(2)} về vùng kỳ vọng ${predictedEndPrice.toFixed(2)} ${unit}). ` +
+    `(từ ${formatExplainPrice(currentPrice, unit)} về vùng kỳ vọng ${formatExplainPrice(predictedEndPrice, unit)} ${unit}). ` +
     `Kết quả này phản ánh động lượng giá gần nhất khi ${smaContext} và ${rsiContext}.` +
     (isDemoData
       ? ' Lưu ý: chuỗi lịch sử tham chiếu đang chạy ở chế độ DEMO do chưa đủ dữ liệu lịch sử lưu trữ.'
@@ -79,34 +95,65 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
     `Sức mạnh xung lực: ${rsiContext} — cho tín hiệu tham khảo ${indicators.trendSignal}.`,
   ];
 
-  if (worldGold) {
-    const sign = worldGold.premiumVnd > 0 ? '+' : '';
-    drivers.push(
-      `Tương quan quốc tế: XAU/USD hiện ở mức ${worldGold.xauUsdPrice.toFixed(
-        2
-      )} USD/oz (tỷ giá ${worldGold.usdVndRate.toLocaleString(
-        'vi-VN'
-      )} đ), kéo chênh lệch nội – ngoại SJC ở mức ${sign}${worldGold.premiumVnd.toFixed(
-        2
-      )} tr (${sign}${worldGold.premiumPercent.toFixed(1)}%).`
-    );
-  }
+  if (isCoffee) {
+    if (worldCoffee) {
+      const sign = worldCoffee.premiumVnd >= 0 ? '+' : '';
+      drivers.push(
+        `Tương quan sàn quốc tế (ICE): Robusta London ở mức $${worldCoffee.robustaUsdPerTon.toFixed(
+          0
+        )}/tấn (quy đổi ~${worldCoffee.robustaVndPerKg.toLocaleString(
+          'vi-VN'
+        )} đ/kg) và Arabica NY ${worldCoffee.arabicaUscPerLb.toFixed(
+          2
+        )} USc/lb với tỷ giá ${worldCoffee.usdVndRate.toLocaleString(
+          'vi-VN'
+        )} đ; chênh lệch Tây Nguyên – London hiện là ${sign}${worldCoffee.premiumVnd.toLocaleString(
+          'vi-VN'
+        )} đ/kg (${sign}${worldCoffee.premiumPercent.toFixed(1)}%).`
+      );
+    }
 
-  if (recentNews.length > 0) {
-    drivers.push(
-      `Bối cảnh tin tức/chính sách gần nhất: [${recentNews[0].source}] "${recentNews[0].title}".`
-    );
+    if (recentNews.length > 0) {
+      drivers.push(
+        `Bối cảnh tin tức ngành cà phê gần nhất: [${recentNews[0].source}] "${recentNews[0].title}".`
+      );
+    } else {
+      drivers.push(
+        'Yếu tố cung cầu cà phê: tiến độ thu hoạch vụ mới Tây Nguyên, thời tiết tại các bang trồng cà phê Brazil, tồn kho đạt chuẩn sàn ICE và biến động đồng Real Brazil (BRL/USD).'
+      );
+    }
   } else {
-    drivers.push(
-      'Yếu tố vĩ mô: chính sách điều hành lãi suất của Fed, biến động chỉ số DXY và thông điệp điều hành thị trường vàng của Ngân hàng Nhà nước.'
-    );
+    if (worldGold) {
+      const sign = worldGold.premiumVnd > 0 ? '+' : '';
+      drivers.push(
+        `Tương quan quốc tế: XAU/USD hiện ở mức ${worldGold.xauUsdPrice.toFixed(
+          2
+        )} USD/oz (tỷ giá ${worldGold.usdVndRate.toLocaleString(
+          'vi-VN'
+        )} đ), kéo chênh lệch nội – ngoại SJC ở mức ${sign}${worldGold.premiumVnd.toFixed(
+          2
+        )} tr (${sign}${worldGold.premiumPercent.toFixed(1)}%).`
+      );
+    }
+
+    if (recentNews.length > 0) {
+      drivers.push(
+        `Bối cảnh tin tức/chính sách gần nhất: [${recentNews[0].source}] "${recentNews[0].title}".`
+      );
+    } else {
+      drivers.push(
+        'Yếu tố vĩ mô: chính sách điều hành lãi suất của Fed, biến động chỉ số DXY và thông điệp điều hành thị trường vàng của Ngân hàng Nhà nước.'
+      );
+    }
   }
 
   const risks: string[] = [
     `Độ bất định mở rộng theo thời gian: khoảng dự báo 95% ở ngày thứ ${horizonDays} có biên độ ±${uncertaintyPercent.toFixed(
       2
     )}%. Dự báo càng xa (14–30 ngày) độ bất định càng lớn.`,
-    'Rủi ro sốc chính sách & địa chính trị: các đợt bán vàng bình ổn, thay đổi Nghị định 24 hoặc dữ liệu lạm phát Mỹ có thể đảo chiều xu hướng đột ngột mà mô hình chuỗi thời gian thuần túy không lường trước được.',
+    isCoffee
+      ? 'Rủi ro thời tiết & cung cầu nông sản: hạn hán/sương giá tại Brazil, mưa trái mùa Tây Nguyên, biến động tồn kho ICE hoặc quy định xuất khẩu EUDR có thể đảo chiều giá cà phê nhanh hơn mô hình chuỗi thời gian dự tính.'
+      : 'Rủi ro sốc chính sách & địa chính trị: các đợt bán vàng bình ổn, thay đổi Nghị định 24 hoặc dữ liệu lạm phát Mỹ có thể đảo chiều xu hướng đột ngột mà mô hình chuỗi thời gian thuần túy không lường trước được.',
   ];
 
   if (validation.mape !== null) {

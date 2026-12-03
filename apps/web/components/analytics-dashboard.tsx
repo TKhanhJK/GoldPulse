@@ -14,16 +14,32 @@ import {
 } from 'recharts';
 import {
   AnalyticsHistoryResponse,
+  AssetType,
   BrandComparisonResponse,
   HistoryRange,
   MarketInsightsResponse,
+  PriceUnit,
+  WorldCoffeeConversion,
   WorldGoldConversion,
 } from '@goldpulse/types';
 import { SiteNavbar } from './site-navbar';
 import { WorldGoldCard } from './world-gold-card';
+import { WorldCoffeeCard } from './world-coffee-card';
 import { usePreferences } from './preferences-provider';
-import { GOLD_SYMBOL_OPTIONS, DEFAULT_FALLBACK_SJC_SELL, getSymbolLabel } from '@/lib/market-constants';
-import { formatCurrencyVND, formatDateLocalized } from '@/lib/formatters';
+import {
+  COFFEE_SYMBOL_OPTIONS,
+  DEFAULT_FALLBACK_COFFEE_VN_AVG,
+  DEFAULT_FALLBACK_SJC_SELL,
+  GOLD_SYMBOL_OPTIONS,
+  getPriceUnitForSymbol,
+  getSymbolLabel,
+} from '@/lib/market-constants';
+import {
+  formatCurrencyVND,
+  formatDateLocalized,
+  formatPriceByUnit,
+  getShortUnitLabel,
+} from '@/lib/formatters';
 import {
   BarChart3,
   TrendingUp,
@@ -37,16 +53,20 @@ import {
   Brain,
   ArrowRight,
   Scale,
+  Coffee,
+  Coins,
 } from 'lucide-react';
 
 interface AnalyticsDashboardProps {
+  initialAsset?: AssetType;
   initialHistory: AnalyticsHistoryResponse;
   initialComparison: BrandComparisonResponse;
   initialInsights: MarketInsightsResponse;
   initialWorldGold: WorldGoldConversion | null;
+  initialWorldCoffee?: WorldCoffeeConversion | null;
 }
 
-const COMPARE_PRESETS = [
+const GOLD_COMPARE_PRESETS = [
   { symbol: 'SJC_1L', label: 'SJC 1L', labelEn: 'SJC 1L', color: '#F59E0B' },
   { symbol: 'DOJI_HN', label: 'DOJI HN', labelEn: 'DOJI HN', color: '#3B82F6' },
   { symbol: 'PNJ_24K', label: 'PNJ 24K', labelEn: 'PNJ 24K', color: '#10B981' },
@@ -55,13 +75,24 @@ const COMPARE_PRESETS = [
   { symbol: 'BTMC_NHAN', label: 'Nhẫn BTMC', labelEn: 'BTMC Ring', color: '#06B6D4' },
 ];
 
+const COFFEE_COMPARE_PRESETS = [
+  { symbol: 'COFFEE_DAK_LAK', label: 'Đắk Lắk', labelEn: 'Dak Lak', color: '#10B981' },
+  { symbol: 'COFFEE_DAK_NONG', label: 'Đắk Nông', labelEn: 'Dak Nong', color: '#F59E0B' },
+  { symbol: 'COFFEE_GIA_LAI', label: 'Gia Lai', labelEn: 'Gia Lai', color: '#3B82F6' },
+  { symbol: 'COFFEE_LAM_DONG', label: 'Lâm Đồng', labelEn: 'Lam Dong', color: '#8B5CF6' },
+  { symbol: 'COFFEE_VN_AVG', label: 'TB Tây Nguyên', labelEn: 'VN Avg', color: '#F43F5E' },
+];
+
 export function AnalyticsDashboard({
+  initialAsset = 'GOLD',
   initialHistory,
   initialComparison,
   initialInsights,
   initialWorldGold,
+  initialWorldCoffee = null,
 }: AnalyticsDashboardProps) {
   const { t, locale, isDark } = usePreferences();
+  const [assetMode, setAssetMode] = useState<AssetType>(initialAsset);
   const [selectedSymbol, setSelectedSymbol] = useState(initialHistory.symbol);
   const [selectedRange, setSelectedRange] = useState<HistoryRange>(initialHistory.range);
   const [historyData, setHistoryData] = useState<AnalyticsHistoryResponse>(initialHistory);
@@ -72,6 +103,39 @@ export function AnalyticsDashboard({
   const [compareRange, setCompareRange] = useState<HistoryRange>(initialComparison.range);
   const [comparisonData, setComparisonData] = useState<BrandComparisonResponse>(initialComparison);
   const [loadingCompare, setLoadingCompare] = useState(false);
+
+  const isCoffeeMode = assetMode === 'COFFEE';
+  const activeSymbolOptions = isCoffeeMode ? COFFEE_SYMBOL_OPTIONS : GOLD_SYMBOL_OPTIONS;
+  const activeComparePresets = isCoffeeMode ? COFFEE_COMPARE_PRESETS : GOLD_COMPARE_PRESETS;
+  const activeUnit: PriceUnit =
+    historyData.unit ?? getPriceUnitForSymbol(selectedSymbol);
+
+  const handleSwitchAsset = (next: AssetType) => {
+    if (next === assetMode) return;
+    setAssetMode(next);
+    if (next === 'COFFEE') {
+      setSelectedSymbol('COFFEE_VN_AVG');
+      setCompareSymbols(['COFFEE_DAK_LAK', 'COFFEE_DAK_NONG', 'COFFEE_GIA_LAI', 'COFFEE_LAM_DONG']);
+    } else {
+      setSelectedSymbol('SJC_1L');
+      setCompareSymbols(['SJC_1L', 'DOJI_HN', 'PNJ_24K', 'BTMC_SJC']);
+    }
+  };
+
+  const formatMetricPrice = (val: number, unit: PriceUnit = activeUnit) => {
+    if (unit === 'MILLION_VND_PER_TAEL') {
+      return formatCurrencyVND(val);
+    }
+    return formatPriceByUnit(val, unit, locale);
+  };
+
+  const formatMetricDelta = (val: number, unit: PriceUnit = activeUnit) => {
+    const sign = val > 0 ? '+' : '';
+    if (unit === 'VND_PER_KG') {
+      return `${sign}${Math.round(val).toLocaleString('vi-VN')} ${getShortUnitLabel(unit, locale)}`;
+    }
+    return `${sign}${val.toFixed(2)} ${getShortUnitLabel(unit, locale)}`;
+  };
 
   const rangeOptions: Array<{ value: HistoryRange; label: string }> = [
     { value: '7d', label: t.analytics.ranges['7d'] },
@@ -191,14 +255,43 @@ export function AnalyticsDashboard({
               {t.analytics.subtitle}
             </p>
           </div>
-          <Link
-            href="/prediction"
-            className="inline-flex items-center gap-2 self-start md:self-auto px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-sm transition-all"
-          >
-            <Brain className="w-4 h-4" />
-            <span>{t.analytics.openPredictionBtn}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+            <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 text-xs shadow-2xs">
+              <button
+                type="button"
+                onClick={() => handleSwitchAsset('GOLD')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all ${
+                  !isCoffeeMode
+                    ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Coins className="w-3.5 h-3.5" />
+                <span>{t.coffee.marketSwitchGold}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchAsset('COFFEE')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold transition-all ${
+                  isCoffeeMode
+                    ? 'bg-slate-900 dark:bg-emerald-500 text-emerald-400 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Coffee className="w-3.5 h-3.5" />
+                <span>{t.coffee.marketSwitchCoffee}</span>
+              </button>
+            </div>
+
+            <Link
+              href={`/prediction?symbol=${encodeURIComponent(selectedSymbol)}`}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-sm transition-all"
+            >
+              <Brain className="w-4 h-4" />
+              <span>{t.analytics.openPredictionBtn}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </section>
 
         {/* SECTION 2.1: HISTORICAL GOLD PRICE */}
@@ -221,7 +314,7 @@ export function AnalyticsDashboard({
                 onChange={(e) => setSelectedSymbol(e.target.value)}
                 className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-amber-500"
               >
-                {GOLD_SYMBOL_OPTIONS.map((opt) => (
+                {activeSymbolOptions.map((opt) => (
                   <option key={opt.symbol} value={opt.symbol}>
                     {locale === 'en' ? opt.labelEn : opt.label}
                   </option>
@@ -266,22 +359,24 @@ export function AnalyticsDashboard({
             </div>
           )}
 
-          {/* 6 KPI Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/70">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {t.analytics.kpiLatestBuy}
-              </span>
-              <div className="mt-1 font-mono text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
-                {summary.latestBuy > 0 ? formatCurrencyVND(summary.latestBuy) : '—'}
+          {/* KPI Summary Cards */}
+          <div className={`grid grid-cols-2 sm:grid-cols-3 ${isCoffeeMode ? 'lg:grid-cols-5' : 'lg:grid-cols-6'} gap-3`}>
+            {!isCoffeeMode && (
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/70">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {t.analytics.kpiLatestBuy}
+                </span>
+                <div className="mt-1 font-mono text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
+                  {summary.latestBuy > 0 ? formatMetricPrice(summary.latestBuy) : '—'}
+                </div>
               </div>
-            </div>
+            )}
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/70">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {t.analytics.kpiLatestSell}
+                {isCoffeeMode ? t.coffee.colPrice : t.analytics.kpiLatestSell}
               </span>
               <div className="mt-1 font-mono text-base font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
-                {summary.latestSell > 0 ? formatCurrencyVND(summary.latestSell) : '—'}
+                {summary.latestSell > 0 ? formatMetricPrice(summary.latestSell) : '—'}
               </div>
             </div>
             <div className="p-3.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/25">
@@ -289,7 +384,7 @@ export function AnalyticsDashboard({
                 {t.analytics.kpiHighest}
               </span>
               <div className="mt-1 font-mono text-base font-extrabold text-emerald-800 dark:text-emerald-300 tabular-nums">
-                {summary.highestSell > 0 ? formatCurrencyVND(summary.highestSell) : '—'}
+                {summary.highestSell > 0 ? formatMetricPrice(summary.highestSell) : '—'}
               </div>
             </div>
             <div className="p-3.5 rounded-xl bg-rose-50/60 dark:bg-rose-500/10 border border-rose-100 dark:border-rose-500/25">
@@ -297,7 +392,7 @@ export function AnalyticsDashboard({
                 {t.analytics.kpiLowest}
               </span>
               <div className="mt-1 font-mono text-base font-extrabold text-rose-800 dark:text-rose-300 tabular-nums">
-                {summary.lowestSell > 0 ? formatCurrencyVND(summary.lowestSell) : '—'}
+                {summary.lowestSell > 0 ? formatMetricPrice(summary.lowestSell) : '—'}
               </div>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/70">
@@ -305,7 +400,7 @@ export function AnalyticsDashboard({
                 {t.analytics.kpiAverage}
               </span>
               <div className="mt-1 font-mono text-base font-extrabold text-slate-900 dark:text-white tabular-nums">
-                {summary.averageSell > 0 ? formatCurrencyVND(summary.averageSell) : '—'}
+                {summary.averageSell > 0 ? formatMetricPrice(summary.averageSell) : '—'}
               </div>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-900 dark:bg-slate-950 text-white border border-slate-800">
@@ -325,8 +420,7 @@ export function AnalyticsDashboard({
                 {summary.changePercent.toFixed(2)}%
               </div>
               <div className="text-[10px] font-mono text-slate-400">
-                {summary.changeVnd > 0 ? '+' : ''}
-                {summary.changeVnd.toFixed(2)} {t.common.millionShort}
+                {formatMetricDelta(summary.changeVnd)}
               </div>
             </div>
           </div>
@@ -352,7 +446,7 @@ export function AnalyticsDashboard({
                   <Tooltip
                     contentStyle={tooltipStyle}
                     labelFormatter={(label) => formatDateLocalized(String(label), locale)}
-                    formatter={(val) => [`${Number(val).toFixed(2)} ${t.common.millionPerTael}`]}
+                    formatter={(val) => [formatPriceByUnit(Number(val), activeUnit, locale)]}
                   />
                   <Legend
                     verticalAlign="top"
@@ -360,21 +454,23 @@ export function AnalyticsDashboard({
                     wrapperStyle={{ fontSize: 12, color: isDark ? '#CBD5E1' : '#334155' }}
                   />
                   <Line
-                    name={t.priceChart.sellLine}
+                    name={isCoffeeMode ? t.coffee.colPrice : t.priceChart.sellLine}
                     type="monotone"
                     dataKey="sellPrice"
-                    stroke="#F59E0B"
+                    stroke={isCoffeeMode ? '#10B981' : '#F59E0B'}
                     strokeWidth={2.5}
                     dot={{ r: 2.5 }}
                   />
-                  <Line
-                    name={t.priceChart.buyLine}
-                    type="monotone"
-                    dataKey="buyPrice"
-                    stroke="#10B981"
-                    strokeWidth={2.2}
-                    dot={{ r: 2.5 }}
-                  />
+                  {!isCoffeeMode && (
+                    <Line
+                      name={t.priceChart.buyLine}
+                      type="monotone"
+                      dataKey="buyPrice"
+                      stroke="#10B981"
+                      strokeWidth={2.2}
+                      dot={{ r: 2.5 }}
+                    />
+                  )}
                 </LineChart>
               </ResponsiveContainer>
             )}
@@ -412,9 +508,9 @@ export function AnalyticsDashboard({
             </div>
           </div>
 
-          {/* Brand Checkboxes */}
+          {/* Brand / Region Checkboxes */}
           <div className="flex flex-wrap items-center gap-2">
-            {COMPARE_PRESETS.map((preset) => {
+            {activeComparePresets.map((preset) => {
               const active = compareSymbols.includes(preset.symbol);
               return (
                 <button
@@ -481,13 +577,13 @@ export function AnalyticsDashboard({
                         {getSymbolLabel(b.symbol, locale, b.name)}
                       </td>
                       <td className="py-3 px-4 text-right font-semibold text-slate-800 dark:text-slate-200">
-                        {formatCurrencyVND(b.buyPrice)}
+                        {formatMetricPrice(b.buyPrice, b.unit ?? activeUnit)}
                       </td>
                       <td className="py-3 px-4 text-right font-extrabold text-amber-700 dark:text-amber-400">
-                        {formatCurrencyVND(b.sellPrice)}
+                        {formatMetricPrice(b.sellPrice, b.unit ?? activeUnit)}
                       </td>
                       <td className="py-3 px-4 text-right font-bold text-slate-900 dark:text-slate-100">
-                        {b.spread.toFixed(2)} {t.common.millionShort}
+                        {isCoffeeMode ? '—' : `${b.spread.toFixed(2)} ${t.common.millionShort}`}
                       </td>
                       <td
                         className={`py-3 px-4 text-right font-bold ${
@@ -498,8 +594,7 @@ export function AnalyticsDashboard({
                             : 'text-slate-400'
                         }`}
                       >
-                        {b.deltaSell > 0 ? '+' : ''}
-                        {b.deltaSell.toFixed(2)} {t.common.millionShort}
+                        {formatMetricDelta(b.deltaSell, b.unit ?? activeUnit)}
                       </td>
                     </tr>
                   ))
@@ -523,44 +618,61 @@ export function AnalyticsDashboard({
                 <YAxis stroke={tickStroke} fontSize={11} domain={['auto', 'auto']} />
                 <Tooltip
                   contentStyle={tooltipStyle}
-                  formatter={(val) => [`${Number(val).toFixed(2)} ${t.common.millionPerTael}`]}
+                  formatter={(val) => [
+                    formatPriceByUnit(Number(val), comparisonData.unit ?? activeUnit, locale),
+                  ]}
                 />
                 <Legend
                   verticalAlign="top"
                   align="right"
                   wrapperStyle={{ fontSize: 12, color: isDark ? '#CBD5E1' : '#334155' }}
                 />
-                {COMPARE_PRESETS.filter((p) => compareSymbols.includes(p.symbol)).map((preset) => (
-                  <Line
-                    key={preset.symbol}
-                    name={locale === 'en' ? preset.labelEn : preset.label}
-                    type="monotone"
-                    dataKey={preset.symbol}
-                    stroke={preset.color}
-                    strokeWidth={2.2}
-                    dot={false}
-                    connectNulls
-                  />
-                ))}
+                {activeComparePresets
+                  .filter((p) => compareSymbols.includes(p.symbol))
+                  .map((preset) => (
+                    <Line
+                      key={preset.symbol}
+                      name={locale === 'en' ? preset.labelEn : preset.label}
+                      type="monotone"
+                      dataKey={preset.symbol}
+                      stroke={preset.color}
+                      strokeWidth={2.2}
+                      dot={false}
+                      connectNulls
+                    />
+                  ))}
               </LineChart>
             </ResponsiveContainer>
           </div>
         </section>
 
-        {/* SECTION 2.3: GLOBAL VS VIETNAM GOLD PRICE */}
-        <section className="space-y-3">
-          <WorldGoldCard sjcSellPrice={sjcCurrentSell} liveSnapshot={initialWorldGold ?? undefined} />
-          <div className="bg-slate-900 dark:bg-slate-900 border border-slate-800 text-slate-200 rounded-2xl p-5 text-xs leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="font-bold text-amber-400 flex items-center gap-1.5">
-                <Scale className="w-4 h-4" />
-                <span>{t.analytics.formulaTitle}</span>
+        {/* SECTION 2.3: GLOBAL VS VIETNAM CONVERSION */}
+        {isCoffeeMode ? (
+          <section className="space-y-3">
+            <WorldCoffeeCard
+              domesticAvgVndPerKg={
+                activeUnit === 'VND_PER_KG' && summary.latestSell > 0
+                  ? summary.latestSell
+                  : DEFAULT_FALLBACK_COFFEE_VN_AVG
+              }
+              initialSnapshot={initialWorldCoffee}
+            />
+          </section>
+        ) : (
+          <section className="space-y-3">
+            <WorldGoldCard sjcSellPrice={sjcCurrentSell} liveSnapshot={initialWorldGold ?? undefined} />
+            <div className="bg-slate-900 dark:bg-slate-900 border border-slate-800 text-slate-200 rounded-2xl p-5 text-xs leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="font-bold text-amber-400 flex items-center gap-1.5">
+                  <Scale className="w-4 h-4" />
+                  <span>{t.analytics.formulaTitle}</span>
+                </div>
+                <p>{t.analytics.formulaBody}</p>
+                <p className="text-slate-400">{t.analytics.formulaNote}</p>
               </div>
-              <p>{t.analytics.formulaBody}</p>
-              <p className="text-slate-400">{t.analytics.formulaNote}</p>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* SECTION 2.4: MARKET INSIGHTS */}
         <section className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-5 transition-colors">
@@ -616,9 +728,7 @@ export function AnalyticsDashboard({
                   </div>
                   <div className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-0.5">
                     {block.data.changeVnd !== null
-                      ? `${block.data.changeVnd > 0 ? '+' : ''}${block.data.changeVnd.toFixed(2)} ${
-                          t.common.millionPerTael
-                        }`
+                      ? formatMetricDelta(block.data.changeVnd, insightsData.unit ?? activeUnit)
                       : '—'}
                   </div>
                 </div>
@@ -696,7 +806,7 @@ export function AnalyticsDashboard({
                     >
                       <div>
                         <div className="font-mono font-bold text-slate-900 dark:text-white">
-                          {a.date} · {a.sellPrice.toFixed(2)} {t.common.millionShort}
+                          {a.date} · {formatPriceByUnit(a.sellPrice, insightsData.unit ?? activeUnit, locale)}
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400">{a.note}</div>
                       </div>
