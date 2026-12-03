@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { UserSession } from '@goldpulse/types';
+import { AuthProvidersResponse, UserSession } from '@goldpulse/types';
 import { X, Lock, Mail, User, AlertCircle, ArrowRight, Loader2 } from 'lucide-react';
 import { BrandLogo } from './brand-logo';
+import { GoogleBrandIcon } from './google-icon';
 import { usePreferences } from './preferences-provider';
 
 interface AuthModalProps {
@@ -11,23 +12,54 @@ interface AuthModalProps {
   onClose: () => void;
   onSuccess: (user: UserSession) => void;
   initialMode?: 'login' | 'register';
+  initialError?: string | null;
 }
 
-export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }: AuthModalProps) {
+export function AuthModal({
+  isOpen,
+  onClose,
+  onSuccess,
+  initialMode = 'login',
+  initialError = null,
+}: AuthModalProps) {
   const { t } = usePreferences();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
 
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
-      setError(null);
+      setError(initialError || null);
+      setGoogleLoading(false);
     }
-  }, [isOpen, initialMode]);
+  }, [isOpen, initialMode, initialError]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const controller = new AbortController();
+
+    fetch('/api/auth/providers', {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AuthProvidersResponse | null) => {
+        if (data?.success && typeof data.google?.enabled === 'boolean') {
+          setGoogleEnabled(data.google.enabled);
+        }
+      })
+      .catch(() => {
+        // Giữ nguyên trạng thái mặc định nếu không đọc được provider config
+      });
+
+    return () => controller.abort();
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -39,6 +71,26 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const handleGoogleSignIn = () => {
+    setError(null);
+
+    if (googleEnabled === false) {
+      setError(t.authModal.googleErrors.google_not_configured);
+      return;
+    }
+
+    setGoogleLoading(true);
+    const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.delete('authError');
+    currentUrl.searchParams.delete('authSuccess');
+    currentUrl.searchParams.delete('authMode');
+    currentUrl.searchParams.delete('authIntent');
+    const returnTo = `${currentUrl.pathname}${currentUrl.search}` || '/';
+
+    const oauthUrl = `/api/auth/google?mode=${encodeURIComponent(mode)}&returnTo=${encodeURIComponent(returnTo)}`;
+    window.location.assign(oauthUrl);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +125,8 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
     }
   };
 
+  const isBusy = loading || googleLoading;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm"
@@ -104,6 +158,7 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
         <div className="flex border-b border-slate-100 dark:border-slate-800 p-1 bg-slate-100/60 dark:bg-slate-800/80 mx-6 mt-5 rounded-xl">
           <button
             type="button"
+            disabled={isBusy}
             onClick={() => {
               setMode('login');
               setError(null);
@@ -118,6 +173,7 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
           </button>
           <button
             type="button"
+            disabled={isBusy}
             onClick={() => {
               setMode('register');
               setError(null);
@@ -134,14 +190,47 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
 
         {/* Error Notification */}
         {error && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 flex items-center gap-2.5 text-sm text-red-600 dark:text-rose-300">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+          <div className="mx-6 mt-4 p-3 rounded-lg bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 flex items-start gap-2.5 text-sm text-red-600 dark:text-rose-300">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
+        {/* Google OAuth 2.0 / OpenID Connect */}
+        <div className="px-6 pt-5">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={handleGoogleSignIn}
+            data-testid="google-oauth-button"
+            className="w-full py-2.5 px-4 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 active:scale-[0.99] text-slate-800 dark:text-slate-100 font-semibold text-sm rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {googleLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
+                <span>{t.authModal.googleRedirecting}</span>
+              </>
+            ) : (
+              <>
+                <GoogleBrandIcon className="w-5 h-5 shrink-0" />
+                <span>
+                  {mode === 'login' ? t.authModal.googleLoginBtn : t.authModal.googleRegisterBtn}
+                </span>
+              </>
+            )}
+          </button>
+
+          <div className="relative my-4 flex items-center">
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+            <span className="px-3 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              {t.authModal.orContinueWithEmail}
+            </span>
+            <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+          </div>
+        </div>
+
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="px-6 pb-6 space-y-4">
           {mode === 'register' && (
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
@@ -197,7 +286,7 @@ export function AuthModal({ isOpen, onClose, onSuccess, initialMode = 'login' }:
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={isBusy}
             className="w-full mt-2 py-2.5 px-4 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-slate-950 font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? (

@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { RegisterRequest, AuthResponse } from '@goldpulse/types';
-import { hashPassword, createToken, AUTH_COOKIE_NAME, getAuthCookieOptions } from '@/lib/auth';
+import {
+  hashPassword,
+  createToken,
+  AUTH_COOKIE_NAME,
+  getAuthCookieOptions,
+  toUserSession,
+} from '@/lib/auth';
 import { isValidEmail } from '@/lib/validators';
 import { checkRateLimitAsync, buildRateLimitHeaders, getClientIp } from '@/lib/rate-limit';
 
@@ -47,8 +53,12 @@ export async function POST(request: Request) {
     });
 
     if (existing) {
+      const errorMsg =
+        existing.googleId && !existing.passwordHash
+          ? 'Email này đã được liên kết với tài khoản Google. Vui lòng đăng nhập bằng Google.'
+          : 'Email này đã được đăng ký trong hệ thống';
       return NextResponse.json<AuthResponse>(
-        { success: false, error: 'Email này đã được đăng ký trong hệ thống' },
+        { success: false, error: errorMsg },
         { status: 409 }
       );
     }
@@ -60,16 +70,12 @@ export async function POST(request: Request) {
         email: normalizedEmail,
         passwordHash,
         name: name?.trim() || null,
+        authProvider: 'LOCAL',
         role: 'USER',
       },
     });
 
-    const session = {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role as 'USER' | 'ADMIN',
-    };
+    const session = toUserSession(user);
 
     const token = createToken(session);
 

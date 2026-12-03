@@ -35,7 +35,7 @@
    - Kết nối **Google Gemini API** (`gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`) kèm Local Fallback không cần key; truy xuất trực tiếp giá hiện tại, lịch sử 7–30 ngày, kết quả **AI Prediction**, vàng thế giới, tin tức NHNN và cảnh báo người dùng.
    - Hiển thị **biểu đồ mini Recharts nội tuyến** (lịch sử 30 ngày, so sánh thương hiệu, dự báo AI), ghi rõ **nguồn dữ liệu** và **thời điểm cập nhật**, không bao giờ bịa giá hay số liệu.
 6. **Xác Thực, Bảo Mật & Trung Tâm Quản Trị (`/admin` — RBAC)**:
-   - Đăng ký / Đăng nhập / Cập nhật hồ sơ & Đổi mật khẩu (**bcrypt** + **JWT HttpOnly Cookie**), bảo vệ **CSP**, **Same-Origin CSRF**, **Rate Limiting** (hỗ trợ Upstash Redis REST).
+   - Đăng ký / Đăng nhập bằng Email & Mật khẩu (**bcrypt** + **JWT HttpOnly Cookie**) hoặc **Đăng nhập bằng Google (OAuth 2.0 / OpenID Connect + PKCE S256 + xác thực chữ ký RS256 JWKS)**, hỗ trợ liên kết tài khoản Google và cập nhật hồ sơ / mật khẩu trong Cài đặt tài khoản; bảo vệ **CSP**, **Same-Origin CSRF**, **Rate Limiting** (hỗ trợ Upstash Redis REST).
    - Bảng điều khiển `/admin` phân quyền `ADMIN`: KPI toàn hệ thống, phân trang & tìm kiếm `CrawlLog`, `PriceAlert`, `AlertLog`, quản lý vai trò `User`, kích hoạt Crawler & Quét cảnh báo tức thì.
 
 ---
@@ -54,7 +54,7 @@
 | **Tin tức** | `GET /api/news?page=1&limit=6&source=&q=` | Công khai | Danh sách tin tức có phân trang, lọc nguồn và tìm kiếm |
 | **Trợ lý AI** | `POST /api/chat` | Công khai / User | Hỏi đáp dữ liệu thực, trả kèm biểu đồ JSON có cấu trúc, nguồn & timestamp |
 | **Sức khỏe** | `GET /api/health` | Công khai | Kiểm tra trạng thái DB, độ trễ và số client SSE |
-| **Auth** | `POST /api/auth/{register,login,logout}`, `GET /api/auth/me`, `PATCH /api/auth/profile` | Cookie JWT | Quản lý tài khoản, phiên đăng nhập, hồ sơ & đổi mật khẩu |
+| **Auth** | `POST /api/auth/{register,login,logout}`, `GET /api/auth/{me,providers,google,google/callback}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Quản lý tài khoản, Đăng nhập bằng Google (OAuth 2.0 / OIDC + PKCE), phiên đăng nhập, hồ sơ & mật khẩu |
 | **Smart Alerts** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Tạo, chỉnh sửa, bật/tắt, xóa cảnh báo (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, tối đa 20) |
 | **In-App Notify** | `GET`, `PATCH /api/notifications` | User | Lấy danh sách thông báo chưa đọc & đánh dấu đã đọc |
 | **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification và gửi email |
@@ -106,7 +106,7 @@ GoldPulse/
 npm install
 cp .env.example .env
 ```
-Xem chi tiết các biến môi trường trong [.env.example](.env.example) (`DATABASE_URL`, `JWT_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`, `SMTP_*`, `GEMINI_*`, `UPSTASH_REDIS_REST_*`, `SSE_MAX_LIFETIME_MS`, `AI_PREDICTION_SERVICE_URL`).
+Xem chi tiết các biến môi trường trong [.env.example](.env.example) (`DATABASE_URL`, `JWT_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `SMTP_*`, `GEMINI_*`, `UPSTASH_REDIS_REST_*`, `SSE_MAX_LIFETIME_MS`, `AI_PREDICTION_SERVICE_URL`).
 > **Lưu ý Production:** Trong môi trường `NODE_ENV=production`, hệ thống **bắt buộc** phải cấu hình `JWT_SECRET` và `CRON_SECRET`.
 
 ### Bước 2: Khởi tạo Cơ sở Dữ liệu & Seed dữ liệu mẫu
@@ -167,7 +167,7 @@ docker run -p 3000:3000 \
    - Sử dụng `packages/database/prisma/schema.postgresql.prisma` khi generate/migrate.
 2. **Biến môi trường trên Vercel**:
    - Bắt buộc: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL`.
-   - Tùy chọn: `SMTP_*`, `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SSE_MAX_LIFETIME_MS`.
+   - Tùy chọn: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `SMTP_*`, `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SSE_MAX_LIFETIME_MS`.
 3. Vercel tự động gọi `/api/cron/crawl` và `/api/cron/crawl-news` theo lịch trong `vercel.json`.
 
 ---

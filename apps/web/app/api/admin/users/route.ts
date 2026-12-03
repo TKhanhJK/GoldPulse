@@ -69,6 +69,8 @@ export async function GET(request: Request) {
       email: u.email,
       name: u.name,
       role: u.role,
+      authProvider:
+        u.authProvider === 'GOOGLE' || u.authProvider === 'BOTH' ? u.authProvider : 'LOCAL',
       alertsCount: u._count.alerts,
       createdAt: u.createdAt.toISOString(),
     }));

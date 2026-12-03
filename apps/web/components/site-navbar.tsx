@@ -20,6 +20,7 @@ import {
 import { NotificationBell } from './notification-bell';
 import { BrandLogo } from './brand-logo';
 import { AppearanceControls } from './appearance-controls';
+import { resolveGoogleOAuthErrorMessage } from './google-icon';
 import { usePreferences } from './preferences-provider';
 
 const AuthModal = dynamic(
@@ -50,7 +51,11 @@ export function SiteNavbar({
   const [user, setUser] = useState<UserSession | null>(externalUser ?? null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authInitialErrorCode, setAuthInitialErrorCode] = useState<string | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accountInitialErrorCode, setAccountInitialErrorCode] = useState<string | null>(null);
+  const [accountInitialSuccess, setAccountInitialSuccess] = useState<boolean>(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const navItems = [
     { href: '/', label: t.nav.overview, icon: LayoutDashboard, accent: 'default' as const },
@@ -66,6 +71,46 @@ export function SiteNavbar({
       setUser(externalUser);
     }
   }, [externalUser]);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [user?.avatarUrl]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const authErrorParam = url.searchParams.get('authError');
+    const authSuccessParam = url.searchParams.get('authSuccess');
+    const authModeParam = url.searchParams.get('authMode');
+    const authIntentParam = url.searchParams.get('authIntent');
+
+    if (!authErrorParam && !authSuccessParam) return;
+
+    url.searchParams.delete('authError');
+    url.searchParams.delete('authSuccess');
+    url.searchParams.delete('authMode');
+    url.searchParams.delete('authIntent');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+
+    if (authSuccessParam === 'google_linked') {
+      setAccountInitialErrorCode(null);
+      setAccountInitialSuccess(true);
+      setAccountModalOpen(true);
+      return;
+    }
+
+    if (authErrorParam) {
+      if (authIntentParam === 'link' || authErrorParam === 'google_already_linked') {
+        setAccountInitialSuccess(false);
+        setAccountInitialErrorCode(authErrorParam);
+        setAccountModalOpen(true);
+      } else {
+        setAuthMode(authModeParam === 'register' ? 'register' : 'login');
+        setAuthInitialErrorCode(authErrorParam);
+        setAuthModalOpen(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -177,9 +222,20 @@ export function SiteNavbar({
                     </span>
                     <span className="text-[10px] text-slate-400 font-mono">{user.email}</span>
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center font-bold text-xs shrink-0">
-                    {(user.name?.[0] || user.email[0]).toUpperCase()}
-                  </div>
+                  {user.avatarUrl && !avatarFailed ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.name || user.email}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarFailed(true)}
+                      className="w-8 h-8 rounded-full object-cover ring-2 ring-amber-400/50 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center font-bold text-xs shrink-0">
+                      {(user.name?.[0] || user.email[0]).toUpperCase()}
+                    </div>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -195,6 +251,7 @@ export function SiteNavbar({
                 <button
                   type="button"
                   onClick={() => {
+                    setAuthInitialErrorCode(null);
                     setAuthMode('login');
                     setAuthModalOpen(true);
                   }}
@@ -206,6 +263,7 @@ export function SiteNavbar({
                 <button
                   type="button"
                   onClick={() => {
+                    setAuthInitialErrorCode(null);
                     setAuthMode('register');
                     setAuthModalOpen(true);
                   }}
@@ -252,10 +310,15 @@ export function SiteNavbar({
         <AuthModal
           isOpen={authModalOpen}
           initialMode={authMode}
-          onClose={() => setAuthModalOpen(false)}
+          initialError={resolveGoogleOAuthErrorMessage(authInitialErrorCode, t)}
+          onClose={() => {
+            setAuthModalOpen(false);
+            setAuthInitialErrorCode(null);
+          }}
           onSuccess={(newUser) => {
             setUser(newUser);
             onUserChange?.(newUser);
+            setAuthInitialErrorCode(null);
           }}
         />
       )}
@@ -263,8 +326,14 @@ export function SiteNavbar({
       {accountModalOpen && user && (
         <AccountSettingsModal
           isOpen={accountModalOpen}
-          onClose={() => setAccountModalOpen(false)}
+          onClose={() => {
+            setAccountModalOpen(false);
+            setAccountInitialErrorCode(null);
+            setAccountInitialSuccess(false);
+          }}
           user={user}
+          initialError={resolveGoogleOAuthErrorMessage(accountInitialErrorCode, t)}
+          initialSuccess={accountInitialSuccess ? t.accountModal.googleLinkedSuccess : null}
           onUpdated={(updated) => {
             setUser(updated);
             onUserChange?.(updated);

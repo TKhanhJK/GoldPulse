@@ -222,6 +222,24 @@ export interface Translations {
     registerSubmit: string;
     footerNote: string;
     fallbackError: string;
+    googleLoginBtn: string;
+    googleRegisterBtn: string;
+    googleRedirecting: string;
+    orContinueWithEmail: string;
+    googleOidcBadge: string;
+    googleErrors: {
+      google_not_configured: string;
+      oauth_cancelled: string;
+      oauth_state_invalid: string;
+      oauth_provider_error: string;
+      oauth_exchange_failed: string;
+      oauth_token_invalid: string;
+      oauth_email_unverified: string;
+      oauth_account_conflict: string;
+      google_already_linked: string;
+      oauth_link_requires_login: string;
+      oauth_server_error: string;
+    };
   };
   accountModal: {
     title: string;
@@ -229,16 +247,27 @@ export interface Translations {
     displayNameLabel: string;
     displayNamePlaceholder: string;
     changePasswordTitle: string;
+    setPasswordTitle: string;
+    setPasswordHint: string;
     currentPasswordPlaceholder: string;
     newPasswordPlaceholder: string;
     confirmPasswordPlaceholder: string;
     saveChanges: string;
     errMissingPassword: string;
+    errMissingNewPassword: string;
     errShortPassword: string;
     errMismatchPassword: string;
     errUpdateFailed: string;
     successProfileAndPassword: string;
+    successPasswordSet: string;
     successProfileOnly: string;
+    googleSectionTitle: string;
+    googleConnectedBadge: string;
+    googleConnectedDesc: string;
+    googleNotConnectedDesc: string;
+    googleConnectBtn: string;
+    googleConnecting: string;
+    googleLinkedSuccess: string;
   };
   priceAlertModal: {
     title: string;
@@ -948,6 +977,29 @@ export const viTranslations: Translations = {
     registerSubmit: 'Đăng ký nhận cảnh báo',
     footerNote: 'Bằng việc đăng ký, bạn có thể thiết lập cảnh báo giá biến động tức thời qua email.',
     fallbackError: 'Thao tác không thành công. Vui lòng thử lại.',
+    googleLoginBtn: 'Tiếp tục với Google',
+    googleRegisterBtn: 'Đăng ký bằng Google',
+    googleRedirecting: 'Đang chuyển hướng tới Google...',
+    orContinueWithEmail: 'hoặc tiếp tục bằng email',
+    googleOidcBadge: 'OAuth 2.0 / OIDC',
+    googleErrors: {
+      google_not_configured:
+        'Đăng nhập bằng Google chưa được cấu hình trên máy chủ (cần thiết lập GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET trong .env).',
+      oauth_cancelled: 'Bạn đã hủy quá trình xác thực bằng tài khoản Google.',
+      oauth_state_invalid: 'Phiên xác thực Google không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.',
+      oauth_provider_error: 'Google trả về lỗi trong quá trình xác thực. Vui lòng thử lại sau.',
+      oauth_exchange_failed:
+        'Không thể trao đổi mã xác thực với Google. Vui lòng kiểm tra lại cấu hình OAuth hoặc thử lại.',
+      oauth_token_invalid: 'Không thể xác minh chữ ký danh tính (ID Token) từ Google.',
+      oauth_email_unverified:
+        'Email trên tài khoản Google của bạn chưa được xác minh nên không thể đăng nhập.',
+      oauth_account_conflict: 'Email này đã được liên kết với một tài khoản Google khác.',
+      google_already_linked:
+        'Tài khoản Google này đã được liên kết với một tài khoản GoldPulse khác.',
+      oauth_link_requires_login:
+        'Vui lòng đăng nhập vào tài khoản GoldPulse trước khi thực hiện liên kết Google.',
+      oauth_server_error: 'Đã xảy ra lỗi hệ thống khi xác thực Google. Vui lòng thử lại.',
+    },
   },
   accountModal: {
     title: 'Cài Đặt Tài Khoản',
@@ -955,16 +1007,28 @@ export const viTranslations: Translations = {
     displayNameLabel: 'Họ và tên hiển thị',
     displayNamePlaceholder: 'Nguyễn Văn A',
     changePasswordTitle: 'Đổi mật khẩu (tùy chọn)',
+    setPasswordTitle: 'Thiết lập mật khẩu đăng nhập (tùy chọn)',
+    setPasswordHint:
+      'Tài khoản này được tạo qua Google. Bạn có thể tạo mật khẩu để đăng nhập thêm bằng email.',
     currentPasswordPlaceholder: 'Mật khẩu hiện tại',
     newPasswordPlaceholder: 'Mật khẩu mới (tối thiểu 6 ký tự)',
     confirmPasswordPlaceholder: 'Nhập lại mật khẩu mới',
     saveChanges: 'Lưu thay đổi',
     errMissingPassword: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.',
+    errMissingNewPassword: 'Vui lòng nhập mật khẩu mới muốn thiết lập.',
     errShortPassword: 'Mật khẩu mới phải có tối thiểu 6 ký tự.',
     errMismatchPassword: 'Xác nhận mật khẩu mới không khớp.',
     errUpdateFailed: 'Không thể cập nhật thông tin tài khoản.',
     successProfileAndPassword: 'Đã cập nhật hồ sơ và mật khẩu thành công!',
+    successPasswordSet: 'Đã cập nhật hồ sơ và thiết lập mật khẩu thành công!',
     successProfileOnly: 'Đã cập nhật tên hiển thị thành công!',
+    googleSectionTitle: 'Liên kết Google (OAuth 2.0 / OIDC)',
+    googleConnectedBadge: 'Đã liên kết Google',
+    googleConnectedDesc: 'Tài khoản của bạn đã sẵn sàng đăng nhập nhanh một chạm bằng Google.',
+    googleNotConnectedDesc: 'Liên kết tài khoản Google để đăng nhập nhanh hơn và bảo mật hơn.',
+    googleConnectBtn: 'Liên kết tài khoản Google',
+    googleConnecting: 'Đang kết nối Google...',
+    googleLinkedSuccess: 'Đã liên kết tài khoản Google thành công!',
   },
   priceAlertModal: {
     title: 'Cảnh Báo Biến Động Giá Vàng',
@@ -1720,6 +1784,28 @@ export const enTranslations: Translations = {
     registerSubmit: 'Sign Up for Alerts',
     footerNote: 'By signing up, you can configure instant email & in-app gold price alerts.',
     fallbackError: 'Action failed. Please try again.',
+    googleLoginBtn: 'Continue with Google',
+    googleRegisterBtn: 'Sign up with Google',
+    googleRedirecting: 'Redirecting to Google...',
+    orContinueWithEmail: 'or continue with email',
+    googleOidcBadge: 'OAuth 2.0 / OIDC',
+    googleErrors: {
+      google_not_configured:
+        'Google Sign-In is not configured on the server yet (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env).',
+      oauth_cancelled: 'You cancelled the Google sign-in process.',
+      oauth_state_invalid: 'Google authentication session is invalid or expired. Please try again.',
+      oauth_provider_error: 'Google returned an authentication error. Please try again later.',
+      oauth_exchange_failed:
+        'Unable to exchange authorization code with Google. Please verify OAuth settings or try again.',
+      oauth_token_invalid: 'Unable to verify Google identity token (ID Token) signature.',
+      oauth_email_unverified:
+        'Your Google account email is not verified and cannot be used to sign in.',
+      oauth_account_conflict: 'This email is already linked to a different Google account.',
+      google_already_linked: 'This Google account is already linked to another GoldPulse account.',
+      oauth_link_requires_login:
+        'Please sign in to your GoldPulse account before linking Google.',
+      oauth_server_error: 'A server error occurred during Google authentication. Please try again.',
+    },
   },
   accountModal: {
     title: 'Account Settings',
@@ -1727,16 +1813,28 @@ export const enTranslations: Translations = {
     displayNameLabel: 'Display Name',
     displayNamePlaceholder: 'John Nguyen',
     changePasswordTitle: 'Change Password (Optional)',
+    setPasswordTitle: 'Set Local Password (Optional)',
+    setPasswordHint:
+      'You signed up with Google. You can optionally create a password to also sign in with email.',
     currentPasswordPlaceholder: 'Current password',
     newPasswordPlaceholder: 'New password (min 6 characters)',
     confirmPasswordPlaceholder: 'Confirm new password',
     saveChanges: 'Save Changes',
     errMissingPassword: 'Please enter both your current password and new password.',
+    errMissingNewPassword: 'Please enter the new password you want to set.',
     errShortPassword: 'New password must be at least 6 characters long.',
     errMismatchPassword: 'Password confirmation does not match.',
     errUpdateFailed: 'Unable to update account settings.',
     successProfileAndPassword: 'Profile and password updated successfully!',
+    successPasswordSet: 'Profile updated and local password set successfully!',
     successProfileOnly: 'Display name updated successfully!',
+    googleSectionTitle: 'Google Connection (OAuth 2.0 / OIDC)',
+    googleConnectedBadge: 'Google Connected',
+    googleConnectedDesc: 'Your account is ready for one-click Sign in with Google.',
+    googleNotConnectedDesc: 'Link your Google account for faster and safer sign-in.',
+    googleConnectBtn: 'Connect Google Account',
+    googleConnecting: 'Connecting to Google...',
+    googleLinkedSuccess: 'Google account linked successfully!',
   },
   priceAlertModal: {
     title: 'Gold Price Movement Alerts',

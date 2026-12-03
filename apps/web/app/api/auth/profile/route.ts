@@ -7,6 +7,7 @@ import {
   getAuthCookieOptions,
   getUserFromRequest,
   hashPassword,
+  toUserSession,
   verifyPassword,
 } from '@/lib/auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
@@ -51,7 +52,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const updateData: { name?: string | null; passwordHash?: string } = {};
+    const updateData: { name?: string | null; passwordHash?: string; authProvider?: string } = {};
 
     if (wantsNameChange) {
       const trimmedName = body.name!.trim();
@@ -65,40 +66,64 @@ export async function PATCH(request: Request) {
     }
 
     if (wantsPasswordChange) {
-      if (!body.currentPassword || !body.newPassword) {
-        return NextResponse.json<AuthResponse>(
-          { success: false, error: 'Vui lòng cung cấp đầy đủ mật khẩu hiện tại và mật khẩu mới' },
-          { status: 400 }
-        );
+      const hasExistingPassword = Boolean(dbUser.passwordHash);
+
+      if (hasExistingPassword) {
+        if (!body.currentPassword || !body.newPassword) {
+          return NextResponse.json<AuthResponse>(
+            { success: false, error: 'Vui lòng cung cấp đầy đủ mật khẩu hiện tại và mật khẩu mới' },
+            { status: 400 }
+          );
+        }
+        if (body.newPassword.length < 6) {
+          return NextResponse.json<AuthResponse>(
+            { success: false, error: 'Mật khẩu mới phải có độ dài tối thiểu 6 ký tự' },
+            { status: 400 }
+          );
+        }
+        const isCurrentValid = await verifyPassword(body.currentPassword, dbUser.passwordHash!);
+        if (!isCurrentValid) {
+          return NextResponse.json<AuthResponse>(
+            { success: false, error: 'Mật khẩu hiện tại không chính xác' },
+            { status: 400 }
+          );
+        }
+      } else {
+        // Tài khoản tạo qua Google chưa có mật khẩu cục bộ -> cho phép thiết lập mật khẩu lần đầu
+        if (!body.newPassword) {
+          return NextResponse.json<AuthResponse>(
+            { success: false, error: 'Vui lòng nhập mật khẩu mới muốn thiết lập' },
+            { status: 400 }
+          );
+        }
+        if (body.newPassword.length < 6) {
+          return NextResponse.json<AuthResponse>(
+            { success: false, error: 'Mật khẩu mới phải có độ dài tối thiểu 6 ký tự' },
+            { status: 400 }
+          );
+        }
       }
-      if (body.newPassword.length < 6) {
-        return NextResponse.json<AuthResponse>(
-          { success: false, error: 'Mật khẩu mới phải có độ dài tối thiểu 6 ký tự' },
-          { status: 400 }
-        );
-      }
-      const isCurrentValid = await verifyPassword(body.currentPassword, dbUser.passwordHash);
-      if (!isCurrentValid) {
-        return NextResponse.json<AuthResponse>(
-          { success: false, error: 'Mật khẩu hiện tại không chính xác' },
-          { status: 400 }
-        );
-      }
+
       updateData.passwordHash = await hashPassword(body.newPassword);
+      updateData.authProvider = dbUser.googleId ? 'BOTH' : 'LOCAL';
     }
 
     const updated = await prisma.user.update({
       where: { id: dbUser.id },
       data: updateData,
-      select: { id: true, email: true, name: true, role: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        avatarUrl: true,
+        googleId: true,
+        passwordHash: true,
+        authProvider: true,
+      },
     });
 
-    const nextSession = {
-      id: updated.id,
-      email: updated.email,
-      name: updated.name,
-      role: updated.role as 'USER' | 'ADMIN',
-    };
+    const nextSession = toUserSession(updated);
 
     const response = NextResponse.json<AuthResponse>({
       success: true,

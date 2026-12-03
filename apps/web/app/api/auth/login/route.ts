@@ -1,7 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { LoginRequest, AuthResponse } from '@goldpulse/types';
-import { verifyPassword, createToken, AUTH_COOKIE_NAME, getAuthCookieOptions } from '@/lib/auth';
+import {
+  verifyPassword,
+  createToken,
+  AUTH_COOKIE_NAME,
+  getAuthCookieOptions,
+  toUserSession,
+} from '@/lib/auth';
 import { checkRateLimitAsync, buildRateLimitHeaders, getClientIp } from '@/lib/rate-limit';
 
 const LOGIN_RATE_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 }; // 10 lượt / 15 phút
@@ -44,7 +50,18 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Kiểm tra mật khẩu
+    // 2. Kiểm tra mật khẩu (xử lý riêng tài khoản đăng ký bằng Google chưa đặt mật khẩu cục bộ)
+    if (!user.passwordHash) {
+      return NextResponse.json<AuthResponse>(
+        {
+          success: false,
+          error:
+            'Tài khoản này được tạo bằng Google. Vui lòng bấm "Tiếp tục với Google" để đăng nhập.',
+        },
+        { status: 401 }
+      );
+    }
+
     const isPasswordValid = await verifyPassword(password, user.passwordHash);
     if (!isPasswordValid) {
       return NextResponse.json<AuthResponse>(
@@ -53,12 +70,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const session = {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role as 'USER' | 'ADMIN',
-    };
+    const session = toUserSession(user);
 
     const token = createToken(session);
 

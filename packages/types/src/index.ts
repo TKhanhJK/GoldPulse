@@ -164,11 +164,24 @@ export interface PriceForecastResponse {
 }
 
 // 7. User Authentication & Profile DTOs
+export type AuthProviderType = 'LOCAL' | 'GOOGLE' | 'BOTH';
+
 export interface UserSession {
   id: string;
   email: string;
   name?: string | null;
   role: 'USER' | 'ADMIN';
+  avatarUrl?: string | null;
+  authProvider?: AuthProviderType;
+  hasPassword?: boolean;
+  googleLinked?: boolean;
+}
+
+export interface AuthProvidersResponse {
+  success: boolean;
+  google: {
+    enabled: boolean;
+  };
 }
 
 export interface RegisterRequest {
@@ -264,6 +277,7 @@ export interface AdminUserItem {
   email: string;
   name: string | null;
   role: string;
+  authProvider?: AuthProviderType;
   alertsCount: number;
   createdAt: string;
 }

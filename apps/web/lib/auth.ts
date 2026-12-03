@@ -1,11 +1,48 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { UserSession } from '@goldpulse/types';
+import { AuthProviderType, UserSession } from '@goldpulse/types';
 import { prisma } from '@goldpulse/database';
 
 const DEV_FALLBACK_JWT_SECRET = 'goldpulse_dev_only_jwt_secret_not_for_production';
 const TOKEN_EXPIRY = '7d';
 export const AUTH_COOKIE_NAME = 'gp_token';
+
+interface DbUserSessionFields {
+  id: string;
+  email: string;
+  name: string | null;
+  role: string;
+  avatarUrl?: string | null;
+  googleId?: string | null;
+  passwordHash?: string | null;
+  authProvider?: string | null;
+}
+
+/**
+ * Chuẩn hóa bản ghi User từ Prisma sang UserSession DTO an toàn (không bao giờ lộ passwordHash hay googleId)
+ */
+export function toUserSession(user: DbUserSessionFields): UserSession {
+  const hasPassword = Boolean(user.passwordHash);
+  const googleLinked = Boolean(user.googleId);
+  let authProvider: AuthProviderType = 'LOCAL';
+
+  if (user.authProvider === 'BOTH' || (hasPassword && googleLinked)) {
+    authProvider = 'BOTH';
+  } else if (user.authProvider === 'GOOGLE' || (googleLinked && !hasPassword)) {
+    authProvider = 'GOOGLE';
+  }
+
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name ?? null,
+    role: (user.role as 'USER' | 'ADMIN') || 'USER',
+    avatarUrl: user.avatarUrl ?? null,
+    authProvider,
+    hasPassword,
+    googleLinked,
+  };
+}
 
 /**
  * Lấy JWT_SECRET từ biến môi trường.
@@ -123,16 +160,20 @@ export async function getUserFromRequest(request: Request): Promise<UserSession 
   // Xác thực lại với database để đảm bảo user vẫn tồn tại
   const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { id: true, email: true, name: true, role: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      avatarUrl: true,
+      googleId: true,
+      passwordHash: true,
+      authProvider: true,
+    },
   });
 
   if (!user) return null;
 
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.name,
-    role: (user.role as 'USER' | 'ADMIN') || 'USER',
-  };
+  return toUserSession(user);
 }
 

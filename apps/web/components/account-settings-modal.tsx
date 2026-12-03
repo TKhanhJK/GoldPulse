@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { UserSession } from '@goldpulse/types';
-import { X, User, Lock, CheckCircle2, AlertCircle, Loader2, Save } from 'lucide-react';
+import { AuthProvidersResponse, UserSession } from '@goldpulse/types';
+import { X, User, Lock, CheckCircle2, AlertCircle, Loader2, Save, Link2 } from 'lucide-react';
+import { GoogleBrandIcon } from './google-icon';
 import { usePreferences } from './preferences-provider';
 
 interface AccountSettingsModalProps {
@@ -10,6 +11,8 @@ interface AccountSettingsModalProps {
   onClose: () => void;
   user: UserSession;
   onUpdated: (user: UserSession) => void;
+  initialError?: string | null;
+  initialSuccess?: string | null;
 }
 
 export function AccountSettingsModal({
@@ -17,6 +20,8 @@ export function AccountSettingsModal({
   onClose,
   user,
   onUpdated,
+  initialError = null,
+  initialSuccess = null,
 }: AccountSettingsModalProps) {
   const { t } = usePreferences();
   const [name, setName] = useState(user.name || '');
@@ -24,8 +29,14 @@ export function AccountSettingsModal({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [error, setError] = useState<string | null>(initialError);
+  const [successMsg, setSuccessMsg] = useState<string | null>(initialSuccess);
+
+  const isPasswordlessGoogleUser = user.hasPassword === false;
+  const isGoogleLinked = Boolean(user.googleLinked || user.authProvider === 'GOOGLE' || user.authProvider === 'BOTH');
 
   useEffect(() => {
     if (isOpen) {
@@ -33,10 +44,33 @@ export function AccountSettingsModal({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setError(null);
-      setSuccessMsg(null);
+      setAvatarFailed(false);
+      setLinkingGoogle(false);
+      setError(initialError || null);
+      setSuccessMsg(initialSuccess || null);
     }
-  }, [isOpen, user]);
+  }, [isOpen, user, initialError, initialSuccess]);
+
+  useEffect(() => {
+    if (!isOpen || isGoogleLinked) return;
+    const controller = new AbortController();
+
+    fetch('/api/auth/providers', {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AuthProvidersResponse | null) => {
+        if (data?.success && typeof data.google?.enabled === 'boolean') {
+          setGoogleEnabled(data.google.enabled);
+        }
+      })
+      .catch(() => {
+        // Bỏ qua nếu không tải được trạng thái provider
+      });
+
+    return () => controller.abort();
+  }, [isOpen, isGoogleLinked]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -49,6 +83,26 @@ export function AccountSettingsModal({
 
   if (!isOpen) return null;
 
+  const handleLinkGoogle = () => {
+    setError(null);
+    setSuccessMsg(null);
+
+    if (googleEnabled === false) {
+      setError(t.authModal.googleErrors.google_not_configured);
+      return;
+    }
+
+    setLinkingGoogle(true);
+    const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.delete('authError');
+    currentUrl.searchParams.delete('authSuccess');
+    currentUrl.searchParams.delete('authMode');
+    currentUrl.searchParams.delete('authIntent');
+    const returnTo = `${currentUrl.pathname}${currentUrl.search}` || '/';
+
+    window.location.assign(`/api/auth/google?intent=link&returnTo=${encodeURIComponent(returnTo)}`);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -56,10 +110,16 @@ export function AccountSettingsModal({
 
     const wantsPasswordChange = Boolean(currentPassword || newPassword || confirmPassword);
     if (wantsPasswordChange) {
-      if (!currentPassword || !newPassword) {
+      if (isPasswordlessGoogleUser) {
+        if (!newPassword) {
+          setError(t.accountModal.errMissingNewPassword);
+          return;
+        }
+      } else if (!currentPassword || !newPassword) {
         setError(t.accountModal.errMissingPassword);
         return;
       }
+
       if (newPassword.length < 6) {
         setError(t.accountModal.errShortPassword);
         return;
@@ -74,7 +134,9 @@ export function AccountSettingsModal({
     try {
       const payload: Record<string, string> = { name };
       if (wantsPasswordChange) {
-        payload.currentPassword = currentPassword;
+        if (!isPasswordlessGoogleUser) {
+          payload.currentPassword = currentPassword;
+        }
         payload.newPassword = newPassword;
       }
 
@@ -95,7 +157,9 @@ export function AccountSettingsModal({
       setConfirmPassword('');
       setSuccessMsg(
         wantsPasswordChange
-          ? t.accountModal.successProfileAndPassword
+          ? isPasswordlessGoogleUser
+            ? t.accountModal.successPasswordSet
+            : t.accountModal.successProfileAndPassword
           : t.accountModal.successProfileOnly
       );
     } catch (err: unknown) {
@@ -116,9 +180,20 @@ export function AccountSettingsModal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center font-bold text-xs">
-              {(user.name?.[0] || user.email[0]).toUpperCase()}
-            </div>
+            {user.avatarUrl && !avatarFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={user.avatarUrl}
+                alt={user.name || user.email}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+                className="w-8 h-8 rounded-full object-cover ring-2 ring-amber-400/50 shrink-0"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center font-bold text-xs shrink-0">
+                {(user.name?.[0] || user.email[0]).toUpperCase()}
+              </div>
+            )}
             <div>
               <h3 className="font-semibold text-slate-900 dark:text-white text-base">
                 {t.accountModal.title}
@@ -138,15 +213,15 @@ export function AccountSettingsModal({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 rounded-lg bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 flex items-center gap-2 text-xs text-red-700 dark:text-rose-300">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-rose-500/15 border border-red-200 dark:border-rose-500/30 flex items-start gap-2 text-xs text-red-700 dark:text-rose-300">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-start gap-2 text-xs text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{successMsg}</span>
             </div>
           )}
@@ -168,19 +243,81 @@ export function AccountSettingsModal({
             </div>
           </div>
 
+          {/* Liên kết tài khoản Google (OAuth 2.0 / OpenID Connect) */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+            <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>{t.accountModal.googleSectionTitle}</span>
+            </div>
+
+            {isGoogleLinked ? (
+              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/25 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center shrink-0">
+                  <GoogleBrandIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      {t.accountModal.googleConnectedBadge}
+                    </span>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                    {t.accountModal.googleConnectedDesc}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {t.accountModal.googleNotConnectedDesc}
+                </p>
+                <button
+                  type="button"
+                  disabled={linkingGoogle || saving}
+                  onClick={handleLinkGoogle}
+                  className="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {linkingGoogle ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                      <span>{t.accountModal.googleConnecting}</span>
+                    </>
+                  ) : (
+                    <>
+                      <GoogleBrandIcon className="w-4 h-4 shrink-0" />
+                      <span>{t.accountModal.googleConnectBtn}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
             <div className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>{t.accountModal.changePasswordTitle}</span>
+              <span>
+                {isPasswordlessGoogleUser
+                  ? t.accountModal.setPasswordTitle
+                  : t.accountModal.changePasswordTitle}
+              </span>
             </div>
 
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder={t.accountModal.currentPasswordPlaceholder}
-              className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-            />
+            {isPasswordlessGoogleUser ? (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {t.accountModal.setPasswordHint}
+              </p>
+            ) : (
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder={t.accountModal.currentPasswordPlaceholder}
+                className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+              />
+            )}
+
             <input
               type="password"
               value={newPassword}
@@ -207,7 +344,7 @@ export function AccountSettingsModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || linkingGoogle}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 transition-colors disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}

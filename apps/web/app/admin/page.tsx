@@ -38,6 +38,7 @@ import {
 import { AuthModal } from '@/components/auth-modal';
 import { BrandLogo } from '@/components/brand-logo';
 import { AppearanceControls } from '@/components/appearance-controls';
+import { resolveGoogleOAuthErrorMessage } from '@/components/google-icon';
 import { usePreferences } from '@/components/preferences-provider';
 import { formatDateLocalized, formatDateOnlyLocalized } from '@/lib/formatters';
 
@@ -55,6 +56,21 @@ export default function AdminDashboardPage() {
   const [user, setUser] = useState<UserSession | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const authErrorParam = url.searchParams.get('authError');
+    if (authErrorParam) {
+      url.searchParams.delete('authError');
+      url.searchParams.delete('authMode');
+      url.searchParams.delete('authSuccess');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      setAuthErrorCode(authErrorParam);
+      setIsAuthModalOpen(true);
+    }
+  }, []);
 
   const [stats, setStats] = useState<AdminSystemStats | null>(null);
   const [crawls, setCrawls] = useState<CrawlLogItem[]>([]);
@@ -399,9 +415,14 @@ export default function AdminDashboardPage() {
         <AuthModal
           isOpen={isAuthModalOpen}
           initialMode="login"
-          onClose={() => setIsAuthModalOpen(false)}
+          initialError={resolveGoogleOAuthErrorMessage(authErrorCode, t)}
+          onClose={() => {
+            setIsAuthModalOpen(false);
+            setAuthErrorCode(null);
+          }}
           onSuccess={(u) => {
             setUser(u);
+            setAuthErrorCode(null);
           }}
         />
       </div>
