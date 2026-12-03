@@ -297,6 +297,9 @@ export interface Translations {
     telegramTestBtn: string;
     telegramTesting: string;
     telegramTestFailed: string;
+    telegramOpenBotBtn: string;
+    telegramBotLiveBadge: string;
+    telegramBotSimBadge: string;
     dailyDigestLabel: string;
     dailyDigestDesc: string;
   };
@@ -1119,6 +1122,9 @@ export const viTranslations: Translations = {
     telegramTestBtn: 'Gửi thử',
     telegramTesting: 'Đang gửi...',
     telegramTestFailed: 'Không thể gửi tin nhắn thử tới Telegram.',
+    telegramOpenBotBtn: 'Mở Bot @{bot} (/start)',
+    telegramBotLiveBadge: 'Bot đang hoạt động',
+    telegramBotSimBadge: 'Chế độ mô phỏng',
     dailyDigestLabel: 'Bản tin thị trường hàng ngày (08:30 & 17:00)',
     dailyDigestDesc: 'Nhận tóm tắt giá Vàng SJC, XAU/USD và Cà phê Tây Nguyên đầu & cuối ngày.',
   },
@@ -1986,6 +1992,9 @@ export const enTranslations: Translations = {
     telegramTestBtn: 'Send Test',
     telegramTesting: 'Sending...',
     telegramTestFailed: 'Unable to send Telegram test message.',
+    telegramOpenBotBtn: 'Open @{bot} (/start)',
+    telegramBotLiveBadge: 'Bot Live',
+    telegramBotSimBadge: 'Simulator Mode',
     dailyDigestLabel: 'Daily Market Digest (08:30 & 17:00 ICT)',
     dailyDigestDesc: 'Receive morning & evening summaries of SJC Gold, XAU/USD, and Vietnam Coffee.',
   },

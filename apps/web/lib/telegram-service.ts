@@ -2,6 +2,7 @@ import { AlertCondition, AssetType, PriceUnit } from '@goldpulse/types';
 import { getShortUnitLabel } from './formatters';
 
 const TELEGRAM_CHAT_ID_REGEX = /^-?\d{5,20}$/;
+const TELEGRAM_USERNAME_REGEX = /^[A-Za-z0-9_]{3,64}$/;
 
 export interface TelegramDispatchResult {
   success: boolean;
@@ -46,7 +47,8 @@ export function isTelegramBotConfigured(): boolean {
 export function getTelegramBotUsername(): string | null {
   const raw = process.env.TELEGRAM_BOT_USERNAME?.trim();
   if (!raw) return null;
-  return raw.replace(/^@/, '');
+  const cleaned = raw.replace(/^@/, '').trim();
+  return TELEGRAM_USERNAME_REGEX.test(cleaned) ? cleaned : null;
 }
 
 /**
@@ -228,11 +230,22 @@ export async function sendTelegramMessage(params: {
     } | null;
 
     if (!res.ok || !json?.ok) {
+      const rawDesc = json?.description || '';
+      const botName = getTelegramBotUsername();
+      const botHint = botName ? `@${botName}` : 'bot GoldPulse';
+      let friendlyError = rawDesc || `Telegram API lỗi HTTP ${res.status}`;
+
+      if (/bot can't initiate conversation|chat not found|user is deactivated/i.test(rawDesc)) {
+        friendlyError = `Không thể nhắn tin tới Chat ID này (${rawDesc}). Hãy mở ${botHint} trên Telegram và nhấn /start trước, rồi kiểm tra lại Chat ID.`;
+      } else if (/bot was blocked by the user/i.test(rawDesc)) {
+        friendlyError = `Bạn đã chặn ${botHint} trên Telegram. Vui lòng bỏ chặn (Unblock) và nhấn /start lại.`;
+      }
+
       return {
         success: false,
         chatId: cleanChatId,
         simulated: false,
-        error: json?.description || `Telegram API lỗi HTTP ${res.status}`,
+        error: friendlyError,
       };
     }
 

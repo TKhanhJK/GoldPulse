@@ -1,9 +1,12 @@
+import fs from 'fs';
+import path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { prisma } from '@goldpulse/database';
 import { createToken, hashPassword } from '../lib/auth';
 import {
   escapeTelegramHtml,
   formatPriceAlertTelegramMessage,
+  getTelegramBotUsername,
   isValidTelegramChatId,
   sendTelegramMessage,
 } from '../lib/telegram-service';
@@ -82,6 +85,31 @@ describe('Telegram Bot Alerts, Multi-Channel Dispatch & Daily Market Digest Test
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain(
       'https://api.telegram.org/bot123456:MOCK_TELEGRAM_TOKEN/sendMessage'
     );
+
+    // Chuẩn hóa và kiểm tra hợp lệ TELEGRAM_BOT_USERNAME
+    process.env.TELEGRAM_BOT_USERNAME = '@GoldTGKbot';
+    expect(getTelegramBotUsername()).toBe('GoldTGKbot');
+    process.env.TELEGRAM_BOT_USERNAME = 'bad username!!';
+    expect(getTelegramBotUsername()).toBeNull();
+
+    // Thông báo hướng dẫn rõ ràng nếu người dùng chưa bấm /start với bot
+    process.env.TELEGRAM_BOT_USERNAME = 'GoldTGKbot';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            ok: false,
+            description: "Forbidden: bot can't initiate conversation with a user",
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    );
+    const blockedRes = await sendTelegramMessage({ chatId: '987654321', text: 'Need start' });
+    expect(blockedRes.success).toBe(false);
+    expect(blockedRes.error).toContain('@GoldTGKbot');
+    expect(blockedRes.error).toContain('/start');
   });
 
   it('2. Cập nhật Telegram Chat ID + Daily Digest qua PATCH /api/auth/profile và kiểm tra POST /api/notifications/telegram/test', async () => {
@@ -129,10 +157,26 @@ describe('Telegram Bot Alerts, Multi-Channel Dispatch & Daily Market Digest Test
     expect(savedJson.user.telegramEnabled).toBe(true);
     expect(savedJson.user.dailyDigestEnabled).toBe(true);
 
-    // GET trạng thái Telegram Bot
+    // GET trạng thái Telegram Bot (Simulator vs Live + botUsername)
     const statusRes = await getTelegramStatus();
     expect(statusRes.status).toBe(200);
-    expect((await statusRes.json()).botConfigured).toBe(false);
+    expect(await statusRes.json()).toEqual({
+      success: true,
+      botConfigured: false,
+      botUsername: null,
+    });
+
+    process.env.TELEGRAM_BOT_TOKEN = '999:MOCK_TOKEN';
+    process.env.TELEGRAM_BOT_USERNAME = 'GoldTGKbot';
+    const liveStatusRes = await getTelegramStatus();
+    expect(liveStatusRes.status).toBe(200);
+    expect(await liveStatusRes.json()).toEqual({
+      success: true,
+      botConfigured: true,
+      botUsername: 'GoldTGKbot',
+    });
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    delete process.env.TELEGRAM_BOT_USERNAME;
 
     // POST test kết nối Telegram (401 nếu chưa đăng nhập, 200 khi đã đăng nhập)
     const unauthTest = await postTelegramTest(
@@ -280,5 +324,13 @@ describe('Telegram Bot Alerts, Multi-Channel Dispatch & Daily Market Digest Test
     });
     expect(notifs.length).toBeGreaterThanOrEqual(1);
     expect(notifs[0].title).toContain('08:30');
+  });
+
+  it('5. AccountSettingsModal hiển thị liên kết mở trực tiếp Telegram Bot từ /api/notifications/telegram/test', () => {
+    const modalPath = path.resolve(__dirname, '../components/account-settings-modal.tsx');
+    const content = fs.readFileSync(modalPath, 'utf8');
+    expect(content).toContain('/api/notifications/telegram/test');
+    expect(content).toContain('https://t.me/');
+    expect(content).toContain('telegramBotInfo');
   });
 });
