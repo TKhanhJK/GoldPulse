@@ -9,6 +9,7 @@ import {
   BarChart3,
   Brain,
   Bell,
+  Coffee,
   LayoutDashboard,
   Shield,
   LogIn,
@@ -45,6 +46,7 @@ export function SiteNavbar({ rightSlot, onUserChange }: SiteNavbarProps) {
 
   const navItems = [
     { href: '/', label: t.nav.overview, icon: LayoutDashboard },
+    { href: '/coffee', label: t.nav.coffee, icon: Coffee },
     { href: '/analytics', label: t.nav.analytics, icon: BarChart3 },
     { href: '/prediction', label: t.nav.aiPrediction, icon: Brain },
     { href: '/alerts', label: t.nav.alerts, icon: Bell },

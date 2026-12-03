@@ -198,6 +198,33 @@ export async function fetchWorldGoldSnapshot(
 }
 
 /**
+ * Lấy tỷ giá USD/VND dùng chung cho các phân hệ quy đổi quốc tế (tái sử dụng cache từ WorldGold nếu còn hạn)
+ */
+export async function fetchUsdVndRate(options?: {
+  fetcher?: JsonFetcher;
+  now?: number;
+}): Promise<{ rate: number; isLive: boolean }> {
+  const now = options?.now ?? Date.now();
+  if (cachedQuote && now - cachedQuote.fetchedAt < CACHE_TTL_MS && cachedQuote.usdVndRate > 10000) {
+    return { rate: cachedQuote.usdVndRate, isLive: cachedQuote.isLive };
+  }
+
+  const fetcher = options?.fetcher ?? defaultJsonFetcher;
+  try {
+    const fxData = await fetcher('https://open.er-api.com/v6/latest/USD', 4000);
+    const rates = fxData.rates as Record<string, unknown> | undefined;
+    const parsedVnd = rates && typeof rates.VND === 'number' ? rates.VND : Number(rates?.VND);
+    if (Number.isFinite(parsedVnd) && parsedVnd > 10000) {
+      return { rate: Math.round(parsedVnd), isLive: true };
+    }
+  } catch {
+    // Fallback an toàn về tỷ giá tham chiếu
+  }
+
+  return { rate: DEFAULT_REFERENCE_USD_VND, isLive: false };
+}
+
+/**
  * Xóa cache tỷ giá quốc tế (phục vụ kiểm thử tự động)
  */
 export function clearWorldGoldCache(): void {

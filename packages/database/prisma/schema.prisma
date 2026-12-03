@@ -21,17 +21,36 @@ model GoldPrice {
   @@index([createdAt])
 }
 
-// 2. Trung tâm Tin tức & Chính sách Vàng
+// 1.5. Dữ liệu Giá cà phê theo từng thời điểm (Nội địa Tây Nguyên & Sàn Quốc tế)
+model CoffeePrice {
+  id         String   @id @default(uuid())
+  symbol     String   // COFFEE_VN_AVG, COFFEE_DAK_LAK, COFFEE_LAM_DONG, COFFEE_GIA_LAI, COFFEE_DAK_NONG, COFFEE_ROBUSTA_LONDON, COFFEE_ARABICA_NY
+  name       String   // Tên hiển thị (VD: "Cà phê Đắk Lắk (nhân xô)", "Robusta London (ICE)")
+  region     String   // Khu vực / Sàn (Tây Nguyên, Đắk Lắk, London ICE, New York ICE...)
+  coffeeType String   // ROBUSTA | ARABICA | DOMESTIC_AVG
+  price      Float    // Giá niêm yết theo đơn vị `unit`
+  unit       String   @default("VND_PER_KG") // VND_PER_KG | USD_PER_TON | USC_PER_LB
+  currency   String   @default("VND")        // VND | USD | USC
+  source     String   // GIACAPHE | TINTAYNGUYEN | YAHOO_FINANCE
+  createdAt  DateTime @default(now())
+
+  @@index([symbol, createdAt])
+  @@index([createdAt])
+}
+
+// 2. Trung tâm Tin tức & Chính sách (Vàng & Cà phê)
 model News {
   id          String   @id @default(uuid())
   title       String   // Tiêu đề tin tức
   summary     String   // Tóm tắt nội dung chính sách
-  source      String   // Cơ quan ban hành / Nguồn báo (NHNN, Báo Đầu Tư...)
+  source      String   // Cơ quan ban hành / Nguồn báo (NHNN, Báo Đầu Tư, Vicofa...)
   url         String   @unique // Liên kết bài viết gốc (chống trùng lặp ở tầng DB)
+  category    String   @default("GOLD") // GOLD | COFFEE
   publishedAt DateTime // Ngày công bố chính sách
   createdAt   DateTime @default(now())
 
   @@index([publishedAt])
+  @@index([category, publishedAt])
 }
 
 // 3. Nhật ký Vận hành Crawler (Audit & Monitoring)
@@ -56,13 +75,15 @@ model User {
   notifications Notification[]
 }
 
-// 5. Cấu hình Cảnh báo Giá (Price Alert Rules)
+// 5. Cấu hình Cảnh báo Giá (Price Alert Rules — Vàng & Cà phê)
 model PriceAlert {
   id               String     @id @default(uuid())
   userId           String
   user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  symbol           String     // SJC_1L, DOJI_HN, PNJ_24K, BTMC_SJC...
-  targetPrice      Float      // Mức giá ngưỡng kích hoạt (triệu VNĐ/lượng)
+  symbol           String     // SJC_1L, DOJI_HN, PNJ_24K, COFFEE_VN_AVG, COFFEE_DAK_LAK...
+  assetType        String     @default("GOLD") // GOLD | COFFEE
+  unit             String     @default("MILLION_VND_PER_TAEL") // MILLION_VND_PER_TAEL | VND_PER_KG | USD_PER_TON | USC_PER_LB
+  targetPrice      Float      // Mức giá ngưỡng kích hoạt theo đơn vị `unit`
   condition        String     // ABOVE | BELOW | PERCENT_UP | PERCENT_DOWN
   percentThreshold Float?     // Ngưỡng biến động % cho PERCENT_UP / PERCENT_DOWN
   baselinePrice    Float?     // Giá mốc tham chiếu khi tạo / kích hoạt gần nhất cho điều kiện %
@@ -73,6 +94,7 @@ model PriceAlert {
   logs             AlertLog[]
 
   @@index([symbol, isActive])
+  @@index([assetType, isActive])
   @@index([userId])
 }
 

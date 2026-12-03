@@ -6,6 +6,7 @@ describe('Database Layer Verification', () => {
   beforeAll(async () => {
     // Dọn dẹp bản ghi test nếu có
     await prisma.goldPrice.deleteMany({ where: { symbol: 'TEST_GOLD' } });
+    await prisma.coffeePrice.deleteMany({ where: { symbol: 'TEST_COFFEE' } });
     await prisma.news.deleteMany({ where: { source: 'TEST_SOURCE' } });
     await prisma.crawlLog.deleteMany({ where: { source: 'TEST_CRAWLER' } });
   });
@@ -13,6 +14,7 @@ describe('Database Layer Verification', () => {
   afterAll(async () => {
     // Dọn dẹp sau khi test
     await prisma.goldPrice.deleteMany({ where: { symbol: 'TEST_GOLD' } });
+    await prisma.coffeePrice.deleteMany({ where: { symbol: 'TEST_COFFEE' } });
     await prisma.news.deleteMany({ where: { source: 'TEST_SOURCE' } });
     await prisma.crawlLog.deleteMany({ where: { source: 'TEST_CRAWLER' } });
     await prisma.$disconnect();
@@ -40,6 +42,51 @@ describe('Database Layer Verification', () => {
     });
     expect(found).not.toBeNull();
     expect(found?.name).toBe('Vàng Kiểm Thử');
+  });
+
+  it('nên tạo và truy vấn bản ghi CoffeePrice kèm đơn vị và vùng miền thành công', async () => {
+    const created = await prisma.coffeePrice.create({
+      data: {
+        symbol: 'TEST_COFFEE',
+        name: 'Cà phê Đắk Lắk Kiểm Thử',
+        region: 'Đắk Lắk',
+        coffeeType: 'ROBUSTA',
+        price: 124500,
+        unit: 'VND_PER_KG',
+        currency: 'VND',
+        source: 'COFFEE_GIACAPHE',
+      },
+    });
+
+    expect(created.id).toBeDefined();
+    expect(created.symbol).toBe('TEST_COFFEE');
+    expect(created.price).toBe(124500);
+    expect(created.unit).toBe('VND_PER_KG');
+
+    const found = await prisma.coffeePrice.findFirst({
+      where: { symbol: 'TEST_COFFEE' },
+    });
+    expect(found).not.toBeNull();
+    expect(found?.region).toBe('Đắk Lắk');
+  });
+
+  it('nên hỗ trợ lưu và lọc News theo category GOLD và COFFEE', async () => {
+    const coffeeNews = await prisma.news.create({
+      data: {
+        title: 'Tin cà phê kiểm thử Tây Nguyên',
+        summary: 'Tóm tắt tin cà phê kiểm thử',
+        source: 'TEST_SOURCE',
+        url: `https://test.example.com/coffee-${Date.now()}`,
+        category: 'COFFEE',
+        publishedAt: new Date(),
+      },
+    });
+
+    expect(coffeeNews.category).toBe('COFFEE');
+    const coffeeCount = await prisma.news.count({
+      where: { source: 'TEST_SOURCE', category: 'COFFEE' },
+    });
+    expect(coffeeCount).toBeGreaterThanOrEqual(1);
   });
 
   it('nên tạo và truy vấn bản ghi News phân trang thành công', async () => {

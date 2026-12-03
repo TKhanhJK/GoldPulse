@@ -18,6 +18,7 @@ export async function GET(request: Request) {
       successfulCrawls,
       totalNews,
       totalPriceRecords,
+      totalCoffeePriceRecords,
       totalAlertLogs,
     ] = await Promise.all([
       prisma.user.count(),
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
       prisma.crawlLog.count({ where: { status: 'SUCCESS' } }),
       prisma.news.count(),
       prisma.goldPrice.count(),
+      prisma.coffeePrice.count(),
       prisma.alertLog.count(),
     ]);
 
@@ -38,6 +40,7 @@ export async function GET(request: Request) {
       successfulCrawls,
       totalNews,
       totalPriceRecords,
+      totalCoffeePriceRecords,
       totalAlertLogs,
     };
 

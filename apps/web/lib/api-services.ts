@@ -204,6 +204,7 @@ export async function getPriceHistoryData(
 export interface NewsFilterOptions {
   source?: string;
   query?: string;
+  category?: 'GOLD' | 'COFFEE' | 'ALL';
 }
 
 /**
@@ -220,8 +221,12 @@ export async function getNewsData(
 
   const sourceFilter = filters?.source?.trim();
   const queryFilter = filters?.query?.trim();
+  const categoryFilter = filters?.category?.trim().toUpperCase();
 
   const where: Record<string, unknown> = {};
+  if (categoryFilter === 'GOLD' || categoryFilter === 'COFFEE') {
+    where.category = categoryFilter;
+  }
   if (sourceFilter && sourceFilter.toUpperCase() !== 'ALL') {
     where.source = sourceFilter;
   }
@@ -231,6 +236,11 @@ export async function getNewsData(
       { summary: { contains: queryFilter } },
       { source: { contains: queryFilter } },
     ];
+  }
+
+  const distinctSourcesWhere: Record<string, unknown> = {};
+  if (categoryFilter === 'GOLD' || categoryFilter === 'COFFEE') {
+    distinctSourcesWhere.category = categoryFilter;
   }
 
   const [totalItems, items, distinctSources] = await Promise.all([
@@ -244,6 +254,7 @@ export async function getNewsData(
       },
     }),
     prisma.news.findMany({
+      where: distinctSourcesWhere,
       select: { source: true },
       distinct: ['source'],
       orderBy: { source: 'asc' },
@@ -265,6 +276,7 @@ export async function getNewsData(
       summary: n.summary,
       source: n.source,
       url: n.url,
+      category: (n.category === 'COFFEE' ? 'COFFEE' : 'GOLD') as 'GOLD' | 'COFFEE',
       publishedAt: n.publishedAt.toISOString(),
       createdAt: n.createdAt.toISOString(),
     })),

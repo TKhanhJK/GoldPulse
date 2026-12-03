@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export default async function HomePage() {
   const [latestResponse, initialNews] = await Promise.all([
     getLatestPricesData(),
-    getNewsData(1, 6),
+    getNewsData(1, 6, { category: 'GOLD' }),
   ]);
 
   return (

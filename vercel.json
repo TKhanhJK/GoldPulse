@@ -5,6 +5,10 @@
       "schedule": "0 * * * *"
     },
     {
+      "path": "/api/cron/crawl-coffee",
+      "schedule": "15 * * * *"
+    },
+    {
       "path": "/api/cron/crawl-news",
       "schedule": "0 */2 * * *"
     }

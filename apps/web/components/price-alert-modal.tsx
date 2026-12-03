@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { UserSession, GoldPriceItem } from '@goldpulse/types';
+import { UserSession, GoldPriceItem, CoffeePriceItem } from '@goldpulse/types';
 import { getSymbolLabel } from '@/lib/market-constants';
 import { formatDateOnlyLocalized } from '@/lib/formatters';
 import { usePreferences } from './preferences-provider';
@@ -43,6 +43,7 @@ interface PriceAlertModalProps {
   user: UserSession | null;
   onRequestLogin: () => void;
   latestPrices: GoldPriceItem[];
+  latestCoffeePrices?: CoffeePriceItem[];
   defaultSymbol?: string;
 }
 

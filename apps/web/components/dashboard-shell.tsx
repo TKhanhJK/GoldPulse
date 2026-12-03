@@ -16,7 +16,7 @@ import { usePreferences } from './preferences-provider';
 import { formatDateLocalized } from '@/lib/formatters';
 import { DEFAULT_FALLBACK_SJC_SELL } from '@/lib/market-constants';
 import { useRealtimeMarket } from '@/lib/use-realtime-market';
-import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield, Pause, Play, Radio } from 'lucide-react';
+import { Sparkles, RefreshCw, Bell, User as UserIcon, LogOut, LogIn, Shield, Pause, Play, Radio, Coffee } from 'lucide-react';
 
 const PriceChart = dynamic(
   () => import('./price-chart').then((mod) => mod.PriceChart),
@@ -172,6 +172,13 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
             <a href="#stats" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
               {t.nav.overview}
             </a>
+            <Link
+              href="/coffee"
+              className="hover:text-emerald-600 dark:hover:text-emerald-400 text-emerald-700 dark:text-emerald-400 font-bold inline-flex items-center gap-1 transition-colors"
+            >
+              <Coffee className="w-3.5 h-3.5" />
+              <span>{t.nav.coffee}</span>
+            </Link>
             <Link href="/analytics" className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors">
               {t.nav.deepAnalytics}
             </Link>
@@ -292,6 +299,13 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
           >
             {t.nav.overview}
           </a>
+          <Link
+            href="/coffee"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30"
+          >
+            <Coffee className="w-3 h-3" />
+            <span>{t.nav.coffee}</span>
+          </Link>
           <Link
             href="/analytics"
             className="px-2.5 py-1 rounded-full bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 border border-slate-900 dark:border-amber-500"
@@ -440,7 +454,7 @@ export function DashboardShell({ prices, initialNews, updatedAt }: DashboardShel
 
         {/* 7. Trung Tâm Tin Tức & Chính Sách Vàng (News Hub) */}
         <section id="news">
-          <NewsHub initialNews={initialNews} />
+          <NewsHub initialNews={initialNews} category="GOLD" />
         </section>
       </main>
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/admin-auth';
 import { verifySameOriginRequest } from '@/lib/csrf';
-import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
+import { CoffeeCrawlerService, CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
 import { checkAndTriggerPriceAlerts } from '@/lib/alert-engine';
 import { notifyMarketPricesUpdated } from '@/lib/realtime-service';
 
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const type = searchParams.get('type') || 'prices'; // 'prices' | 'news'
+    const type = searchParams.get('type') || 'prices'; // 'prices' | 'coffee' | 'news'
 
     if (type === 'news') {
       const newsCrawler = new NewsCrawlerService();
@@ -25,6 +25,27 @@ export async function POST(request: Request) {
         success: true,
         type: 'news',
         result,
+      });
+    }
+
+    if (type === 'coffee') {
+      const coffeeCrawler = new CoffeeCrawlerService();
+      const result = await coffeeCrawler.crawlAll();
+
+      let alertCheck = null;
+      if (result.totalSaved > 0) {
+        try {
+          alertCheck = await checkAndTriggerPriceAlerts();
+        } catch (err) {
+          console.error('[ADMIN TRIGGER COFFEE ALERT CHECK ERROR]', err);
+        }
+      }
+
+      return NextResponse.json({
+        success: true,
+        type: 'coffee',
+        result,
+        alertCheck,
       });
     }
 

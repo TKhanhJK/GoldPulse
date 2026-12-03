@@ -13,6 +13,7 @@ async function main() {
   await prisma.priceAlert.deleteMany({});
   await prisma.user.deleteMany({});
   await prisma.goldPrice.deleteMany({});
+  await prisma.coffeePrice.deleteMany({});
   await prisma.news.deleteMany({});
   await prisma.crawlLog.deleteMany({});
 
@@ -60,7 +61,57 @@ async function main() {
       summary: 'Nhu cầu vàng tích sản tại khu vực Đông Nam Á và Việt Nam tiếp tục duy trì mức cao kỷ lục trong bối cảnh các ngân hàng trung ương thế giới tăng cường dự trữ ngoại hối.',
       source: 'World Gold Council',
       url: 'https://gold.org',
+      category: 'GOLD',
       publishedAt: new Date('2026-09-02T16:20:00Z'),
+    },
+    // Tin tức thị trường Cà phê
+    {
+      title: 'Giá cà phê Tây Nguyên duy trì vùng cao lịch sử khi nguồn cung vụ mới thắt chặt',
+      summary: 'Các đại lý thu mua tại Đắk Lắk, Đắk Nông và Gia Lai ghi nhận mức giá nhân xô Robusta ổn định quanh 124.000–125.000 đồng/kg nhờ lực đẩy từ sàn London và tồn kho đạt chuẩn ở mức thấp.',
+      source: 'Hiệp hội Cà phê - Ca cao Việt Nam (Vicofa)',
+      url: 'https://vicofa.org.vn/tin-tuc/gia-ca-phe-tay-nguyen-vu-moi',
+      category: 'COFFEE',
+      publishedAt: new Date('2026-09-21T07:30:00Z'),
+    },
+    {
+      title: 'Robusta London giữ vững mốc trên 4.800 USD/tấn trước lo ngại thời tiết Brazil',
+      summary: 'Tình trạng khô hạn kéo dài tại các bang trồng cà phê trọng điểm của Brazil khiến giới đầu cơ trên sàn ICE Europe tăng vị thế mua ròng kỳ hạn Robusta và Arabica.',
+      source: 'CafeF Hàng hóa',
+      url: 'https://cafef.vn/hang-hoa/robusta-london-giu-vung-moc-cao',
+      category: 'COFFEE',
+      publishedAt: new Date('2026-09-19T09:15:00Z'),
+    },
+    {
+      title: 'Kim ngạch xuất khẩu cà phê Việt Nam hướng tới kỷ lục mới nhờ giá xuất khẩu tăng mạnh',
+      summary: 'Dù sản lượng xuất khẩu giảm nhẹ theo chu kỳ mùa vụ, giá xuất khẩu bình quân tăng hơn 45% giúp ngành cà phê Việt Nam thiết lập cột mốc doanh thu ấn tượng.',
+      source: 'VnEconomy Nông sản',
+      url: 'https://vneconomy.vn/xuat-khau-ca-phe-viet-nam-ky-luc',
+      category: 'COFFEE',
+      publishedAt: new Date('2026-09-16T11:00:00Z'),
+    },
+    {
+      title: 'Doanh nghiệp cà phê Tây Nguyên đẩy mạnh truy xuất nguồn gốc đáp ứng quy định EUDR châu Âu',
+      summary: 'Các vùng trồng trọng điểm tại Đắk Lắk và Lâm Đồng hoàn thiện bản đồ số vùng nguyên liệu nhằm đảm bảo cà phê xuất khẩu sang EU không liên quan phá rừng.',
+      source: 'Báo Nông Nghiệp Việt Nam',
+      url: 'https://nongnghiep.vn/ca-phe-tay-nguyen-eudr',
+      category: 'COFFEE',
+      publishedAt: new Date('2026-09-13T08:45:00Z'),
+    },
+    {
+      title: 'Sàn Arabica New York biến động mạnh theo tỷ giá USD và tồn kho ICE',
+      summary: 'Đồng Real Brazil suy yếu so với USD tạo áp lực bán kỹ thuật ngắn hạn trên sàn New York, trong khi nhu cầu rang xay mùa thu tại châu Âu hỗ trợ lực cầu.',
+      source: 'Giacaphe.com',
+      url: 'https://giacaphe.com/arabica-new-york-bien-dong-ton-kho',
+      category: 'COFFEE',
+      publishedAt: new Date('2026-09-10T14:20:00Z'),
+    },
+    {
+      title: 'Dự báo sản lượng cà phê niên vụ mới tại Tây Nguyên phục hồi nhờ mưa đầu mùa thuận lợi',
+      summary: 'Các chuyên gia nông nghiệp nhận định lượng mưa phân bổ đều hơn giúp cây cà phê nuôi quả tốt, hứa hẹn chất lượng nhân đồng đều cho vụ thu hoạch cuối năm.',
+      source: 'Tin Tây Nguyên',
+      url: 'https://tintaynguyen.com/du-bao-san-luong-ca-phe-nien-vu-moi',
+      category: 'COFFEE',
+      publishedAt: new Date('2026-09-05T10:00:00Z'),
     },
   ];
 
@@ -140,6 +191,159 @@ async function main() {
   await prisma.goldPrice.createMany({ data: pricesToCreate });
   console.log(`-> Đã seed ${pricesToCreate.length} bản ghi lịch sử giá vàng 30 ngày.`);
 
+  // 3.5. Seed Dữ liệu Giá cà phê 30 ngày qua (Nội địa Tây Nguyên & Sàn Quốc tế London/New York)
+  const coffeeSymbols = [
+    {
+      symbol: 'COFFEE_VN_AVG',
+      name: 'Cà phê Tây Nguyên (Trung bình)',
+      region: 'Tây Nguyên',
+      coffeeType: 'DOMESTIC_AVG',
+      unit: 'VND_PER_KG',
+      currency: 'VND',
+      source: 'COFFEE_GIACAPHE',
+      basePrice: 123500,
+      amplitude: 2800,
+      stepTrend: 95,
+      roundTo: 100,
+    },
+    {
+      symbol: 'COFFEE_DAK_LAK',
+      name: 'Cà phê Đắk Lắk (Robusta nhân xô)',
+      region: 'Đắk Lắk',
+      coffeeType: 'ROBUSTA',
+      unit: 'VND_PER_KG',
+      currency: 'VND',
+      source: 'COFFEE_GIACAPHE',
+      basePrice: 124000,
+      amplitude: 2900,
+      stepTrend: 95,
+      roundTo: 100,
+    },
+    {
+      symbol: 'COFFEE_DAK_NONG',
+      name: 'Cà phê Đắk Nông (Robusta nhân xô)',
+      region: 'Đắk Nông',
+      coffeeType: 'ROBUSTA',
+      unit: 'VND_PER_KG',
+      currency: 'VND',
+      source: 'COFFEE_GIACAPHE',
+      basePrice: 124100,
+      amplitude: 2900,
+      stepTrend: 95,
+      roundTo: 100,
+    },
+    {
+      symbol: 'COFFEE_GIA_LAI',
+      name: 'Cà phê Gia Lai (Robusta nhân xô)',
+      region: 'Gia Lai',
+      coffeeType: 'ROBUSTA',
+      unit: 'VND_PER_KG',
+      currency: 'VND',
+      source: 'COFFEE_GIACAPHE',
+      basePrice: 123400,
+      amplitude: 2700,
+      stepTrend: 90,
+      roundTo: 100,
+    },
+    {
+      symbol: 'COFFEE_LAM_DONG',
+      name: 'Cà phê Lâm Đồng (Di Linh, Bảo Lộc)',
+      region: 'Lâm Đồng',
+      coffeeType: 'ROBUSTA',
+      unit: 'VND_PER_KG',
+      currency: 'VND',
+      source: 'COFFEE_GIACAPHE',
+      basePrice: 122500,
+      amplitude: 2600,
+      stepTrend: 90,
+      roundTo: 100,
+    },
+    {
+      symbol: 'COFFEE_ROBUSTA_LONDON',
+      name: 'Robusta London (ICE Europe)',
+      region: 'London ICE',
+      coffeeType: 'ROBUSTA',
+      unit: 'USD_PER_TON',
+      currency: 'USD',
+      source: 'COFFEE_WORLD',
+      basePrice: 4780,
+      amplitude: 160,
+      stepTrend: 4.5,
+      roundTo: 1,
+    },
+    {
+      symbol: 'COFFEE_ARABICA_NY',
+      name: 'Arabica New York (ICE US)',
+      region: 'New York ICE',
+      coffeeType: 'ARABICA',
+      unit: 'USC_PER_LB',
+      currency: 'USC',
+      source: 'COFFEE_WORLD',
+      basePrice: 288,
+      amplitude: 11,
+      stepTrend: 0.35,
+      roundTo: 0.05,
+    },
+  ];
+
+  const coffeePricesToCreate = [];
+  for (let daysAgo = 30; daysAgo >= 0; daysAgo--) {
+    const date = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+    const wave = Math.sin((30 - daysAgo) / 4.2);
+
+    for (const item of coffeeSymbols) {
+      const noise = (Math.random() - 0.5) * item.amplitude * 0.14;
+      const raw = item.basePrice + wave * item.amplitude + (30 - daysAgo) * item.stepTrend + noise;
+      const price = Math.round(raw / item.roundTo) * item.roundTo;
+      coffeePricesToCreate.push({
+        symbol: item.symbol,
+        name: item.name,
+        region: item.region,
+        coffeeType: item.coffeeType,
+        price: Number(price.toFixed(2)),
+        unit: item.unit,
+        currency: item.currency,
+        source: item.source,
+        createdAt: date,
+      });
+    }
+  }
+
+  // Thêm 2 phiên gần nhất hôm nay để có delta rõ ràng
+  for (const item of coffeeSymbols) {
+    const prevPrice = Math.round((item.basePrice + item.stepTrend * 28) / item.roundTo) * item.roundTo;
+    const currDelta = item.unit === 'VND_PER_KG' ? 800 : item.unit === 'USD_PER_TON' ? 42 : 3.2;
+    const currPrice = Math.round((prevPrice + currDelta) / item.roundTo) * item.roundTo;
+
+    coffeePricesToCreate.push(
+      {
+        symbol: item.symbol,
+        name: item.name,
+        region: item.region,
+        coffeeType: item.coffeeType,
+        price: Number(prevPrice.toFixed(2)),
+        unit: item.unit,
+        currency: item.currency,
+        source: item.source,
+        createdAt: earlierToday,
+      },
+      {
+        symbol: item.symbol,
+        name: item.name,
+        region: item.region,
+        coffeeType: item.coffeeType,
+        price: Number(currPrice.toFixed(2)),
+        unit: item.unit,
+        currency: item.currency,
+        source: item.source,
+        createdAt: latestNow,
+      }
+    );
+  }
+
+  await prisma.coffeePrice.createMany({ data: coffeePricesToCreate });
+  console.log(`-> Đã seed ${coffeePricesToCreate.length} bản ghi lịch sử giá cà phê 30 ngày.`);
+
   // 4. Seed Audit log crawl mẫu
   await prisma.crawlLog.createMany({
     data: [
@@ -167,9 +371,21 @@ async function main() {
         itemsCount: 4,
         createdAt: new Date(now.getTime() - 120 * 60 * 1000),
       },
+      {
+        source: 'COFFEE_GIACAPHE',
+        status: 'SUCCESS',
+        itemsCount: 5,
+        createdAt: new Date(now.getTime() - 20 * 60 * 1000),
+      },
+      {
+        source: 'COFFEE_WORLD',
+        status: 'SUCCESS',
+        itemsCount: 2,
+        createdAt: new Date(now.getTime() - 20 * 60 * 1000),
+      },
     ],
   });
-  console.log('-> Đã seed 4 nhật ký CrawlLog mẫu.');
+  console.log('-> Đã seed 6 nhật ký CrawlLog mẫu.');
 
   // 5. Seed Tài khoản Quản trị viên (ADMIN) và Người dùng tiêu biểu (chỉ dùng cho môi trường dev)
   const defaultSeedPasswordHash =

@@ -32,6 +32,7 @@ export interface Translations {
   };
   nav: {
     overview: string;
+    coffee: string;
     analytics: string;
     deepAnalytics: string;
     aiPrediction: string;
@@ -550,7 +551,11 @@ export interface Translations {
     errorModalPrefix: string;
     msgCrawlSuccessPrefix: string;
     msgCrawlPricesUnit: string;
+    msgCrawlCoffeeUnit: string;
     msgCrawlNewsUnit: string;
+    crawlCoffeeBadge: string;
+    crawlCoffeeTitle: string;
+    crawlCoffeeDesc: string;
     msgCrawlFailed: string;
     msgCrawlConnErr: string;
     msgAlertCheckFailed: string;
@@ -578,6 +583,65 @@ export interface Translations {
     title: string;
     desc: string;
     backHome: string;
+  };
+  coffee: {
+    pageBadge: string;
+    pageTitle: string;
+    pageSubtitle: string;
+    latestSession: string;
+    refresh: string;
+    refreshing: string;
+    setAlertBtn: string;
+    aiPredictionCta: string;
+    analyticsCta: string;
+    kpiVnAvg: string;
+    kpiRobusta: string;
+    kpiArabica: string;
+    kpiDiff: string;
+    kpiDiffSub: string;
+    vsPrevious: string;
+    worldTitle: string;
+    worldLive: string;
+    worldReference: string;
+    worldSimulating: string;
+    worldFormulaNote: string;
+    simulateBtn: string;
+    hideSimulatorBtn: string;
+    resetDefault: string;
+    robustaConverted: string;
+    arabicaConverted: string;
+    domesticVsLondon: string;
+    usdVndRate: string;
+    robustaInputLabel: string;
+    arabicaInputLabel: string;
+    fxInputLabel: string;
+    chartTitle: string;
+    chartSubtitle: string;
+    chartError: string;
+    chartEmpty: string;
+    tableTitle: string;
+    tableSubtitle: string;
+    searchPlaceholder: string;
+    filterAll: string;
+    filterDomestic: string;
+    filterInternational: string;
+    sortDefault: string;
+    sortPriceDesc: string;
+    sortPriceAsc: string;
+    sortDeltaDesc: string;
+    exportCsv: string;
+    colProduct: string;
+    colRegion: string;
+    colType: string;
+    colPrice: string;
+    colChange: string;
+    colUpdated: string;
+    colAction: string;
+    emptyFilter: string;
+    newsTitle: string;
+    newsSubtitle: string;
+    marketSwitchGold: string;
+    marketSwitchCoffee: string;
   };
 }
 
@@ -613,6 +677,7 @@ export const viTranslations: Translations = {
   },
   nav: {
     overview: 'Tổng Quan',
+    coffee: 'Cà Phê',
     analytics: 'Phân Tích',
     deepAnalytics: 'Phân Tích Sâu',
     aiPrediction: 'Dự Báo AI',
@@ -1167,7 +1232,11 @@ export const viTranslations: Translations = {
     errorModalPrefix: 'Chi tiết lỗi Crawl —',
     msgCrawlSuccessPrefix: 'Đã thu thập thành công',
     msgCrawlPricesUnit: 'mục giá vàng!',
+    msgCrawlCoffeeUnit: 'mục giá cà phê!',
     msgCrawlNewsUnit: 'mục tin tức!',
+    crawlCoffeeBadge: 'Cà Phê',
+    crawlCoffeeTitle: 'Crawl Giá Cà Phê',
+    crawlCoffeeDesc: 'Thu thập giá Tây Nguyên (Giacaphe/TinTayNguyen) & sàn London/NY',
     msgCrawlFailed: 'Thu thập thất bại. Vui lòng thử lại.',
     msgCrawlConnErr: 'Lỗi kết nối khi kích hoạt crawler.',
     msgAlertCheckFailed: 'Quét cảnh báo thất bại.',
@@ -1195,6 +1264,67 @@ export const viTranslations: Translations = {
     title: 'Không tìm thấy trang yêu cầu',
     desc: 'Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển. Quay lại bảng giá vàng trực tiếp của GoldPulse.',
     backHome: 'Quay về Trang chủ',
+  },
+  coffee: {
+    pageBadge: 'Thị Trường Cà Phê Việt Nam & Quốc Tế',
+    pageTitle: 'Giá Cà Phê Tây Nguyên & Sàn London / New York',
+    pageSubtitle:
+      'Theo dõi giá cà phê nhân xô Robusta tại Đắk Lắk, Đắk Nông, Gia Lai, Lâm Đồng song song kỳ hạn ICE London, New York quy đổi VNĐ/kg và dự báo xu hướng AI.',
+    latestSession: 'Phiên cập nhật gần nhất',
+    refresh: 'Làm mới',
+    refreshing: 'Đang tải...',
+    setAlertBtn: 'Cảnh báo cà phê',
+    aiPredictionCta: 'Dự báo AI Cà phê',
+    analyticsCta: 'Phân tích chuyên sâu',
+    kpiVnAvg: 'Trung Bình Tây Nguyên',
+    kpiRobusta: 'Robusta London (ICE)',
+    kpiArabica: 'Arabica New York (ICE)',
+    kpiDiff: 'Chênh Lệch Nội – Ngoại',
+    kpiDiffSub: 'Tây Nguyên so với Robusta London quy đổi',
+    vsPrevious: 'so với phiên trước',
+    worldTitle: 'Quy Đổi Sàn Cà Phê Quốc Tế (ICE) ↔ Tây Nguyên',
+    worldLive: 'Trực tuyến',
+    worldReference: 'Tham chiếu DB/Ngoại tuyến',
+    worldSimulating: 'Đang mô phỏng',
+    worldFormulaNote:
+      'Robusta VNĐ/kg = (USD/tấn × USD/VND) ÷ 1.000 · Arabica VNĐ/kg = (USc/lb ÷ 100) × 2.20462 × USD/VND',
+    simulateBtn: 'Mô phỏng tỷ giá',
+    hideSimulatorBtn: 'Ẩn mô phỏng',
+    resetDefault: 'Đặt lại mặc định',
+    robustaConverted: 'Robusta London quy đổi',
+    arabicaConverted: 'Arabica New York quy đổi',
+    domesticVsLondon: 'Tây Nguyên vs London',
+    usdVndRate: 'Tỷ giá USD/VND',
+    robustaInputLabel: 'Robusta London (USD/tấn)',
+    arabicaInputLabel: 'Arabica NY (USc/lb)',
+    fxInputLabel: 'Tỷ giá USD/VND',
+    chartTitle: 'Biểu Đồ Biến Động Giá Cà Phê',
+    chartSubtitle: 'Chọn tỉnh Tây Nguyên hoặc sàn giao dịch quốc tế để theo dõi chuỗi lịch sử',
+    chartError: 'Không thể tải lịch sử giá cà phê',
+    chartEmpty: 'Chưa có dữ liệu lịch sử cho mã cà phê này',
+    tableTitle: 'Bảng Giá Cà Phê Chi Tiết',
+    tableSubtitle: 'Tổng hợp giá thu mua nhân xô Tây Nguyên và kỳ hạn Robusta / Arabica quốc tế',
+    searchPlaceholder: 'Tìm tỉnh, sàn, loại cà phê...',
+    filterAll: 'Tất cả',
+    filterDomestic: 'Tây Nguyên',
+    filterInternational: 'Quốc tế (ICE)',
+    sortDefault: 'Sắp xếp: Mặc định',
+    sortPriceDesc: 'Giá cao → thấp',
+    sortPriceAsc: 'Giá thấp → cao',
+    sortDeltaDesc: 'Tăng mạnh nhất',
+    exportCsv: 'Xuất CSV',
+    colProduct: 'Sản Phẩm / Khu Vực',
+    colRegion: 'Vùng / Sàn',
+    colType: 'Chủng Loại',
+    colPrice: 'Mức Giá',
+    colChange: 'Biến Động',
+    colUpdated: 'Cập Nhật',
+    colAction: 'Cảnh Báo',
+    emptyFilter: 'Không tìm thấy mã cà phê phù hợp với bộ lọc hiện tại.',
+    newsTitle: 'Tin Tức & Diễn Biến Thị Trường Cà Phê',
+    newsSubtitle: 'Cập nhật mùa vụ Tây Nguyên, thời tiết Brazil, tồn kho sàn ICE và xuất khẩu cà phê Việt Nam',
+    marketSwitchGold: 'Thị trường Vàng',
+    marketSwitchCoffee: 'Thị trường Cà phê',
   },
 };
 
@@ -1230,6 +1360,7 @@ export const enTranslations: Translations = {
   },
   nav: {
     overview: 'Overview',
+    coffee: 'Coffee',
     analytics: 'Analytics',
     deepAnalytics: 'Deep Analytics',
     aiPrediction: 'AI Forecast',
@@ -1784,7 +1915,11 @@ export const enTranslations: Translations = {
     errorModalPrefix: 'Crawl Error Details —',
     msgCrawlSuccessPrefix: 'Successfully collected',
     msgCrawlPricesUnit: 'gold price items!',
+    msgCrawlCoffeeUnit: 'coffee price items!',
     msgCrawlNewsUnit: 'news articles!',
+    crawlCoffeeBadge: 'Coffee',
+    crawlCoffeeTitle: 'Crawl Coffee Prices',
+    crawlCoffeeDesc: 'Collect Central Highlands prices & London/NY coffee futures',
     msgCrawlFailed: 'Crawl failed. Please try again.',
     msgCrawlConnErr: 'Connection error while triggering crawler.',
     msgAlertCheckFailed: 'Alert scan failed.',
@@ -1812,6 +1947,67 @@ export const enTranslations: Translations = {
     title: 'Page Not Found',
     desc: 'The page you requested does not exist or has been moved. Return to the GoldPulse live gold market dashboard.',
     backHome: 'Back to Home',
+  },
+  coffee: {
+    pageBadge: 'Vietnam & Global Coffee Market',
+    pageTitle: 'Central Highlands & ICE London / New York Coffee Prices',
+    pageSubtitle:
+      'Track Robusta green bean farmgate prices across Dak Lak, Dak Nong, Gia Lai, and Lam Dong alongside ICE London/NY futures converted to VND/kg and AI forecasts.',
+    latestSession: 'Latest market update',
+    refresh: 'Refresh',
+    refreshing: 'Refreshing...',
+    setAlertBtn: 'Coffee Alert',
+    aiPredictionCta: 'Coffee AI Prediction',
+    analyticsCta: 'Deep Analytics',
+    kpiVnAvg: 'Central Highlands Avg',
+    kpiRobusta: 'Robusta London (ICE)',
+    kpiArabica: 'Arabica New York (ICE)',
+    kpiDiff: 'Domestic – World Basis',
+    kpiDiffSub: 'Central Highlands vs converted London Robusta',
+    vsPrevious: 'vs previous session',
+    worldTitle: 'Global Coffee Futures (ICE) ↔ Vietnam Conversion',
+    worldLive: 'Live',
+    worldReference: 'DB / Offline Reference',
+    worldSimulating: 'Simulating',
+    worldFormulaNote:
+      'Robusta VND/kg = (USD/MT × USD/VND) ÷ 1,000 · Arabica VND/kg = (USc/lb ÷ 100) × 2.20462 × USD/VND',
+    simulateBtn: 'Simulate FX',
+    hideSimulatorBtn: 'Hide simulator',
+    resetDefault: 'Reset default',
+    robustaConverted: 'Converted London Robusta',
+    arabicaConverted: 'Converted NY Arabica',
+    domesticVsLondon: 'Vietnam vs London Basis',
+    usdVndRate: 'USD/VND Rate',
+    robustaInputLabel: 'Robusta London (USD/MT)',
+    arabicaInputLabel: 'Arabica NY (USc/lb)',
+    fxInputLabel: 'USD/VND FX Rate',
+    chartTitle: 'Coffee Price Trend Chart',
+    chartSubtitle: 'Select a Central Highlands province or global futures exchange to inspect historical trends',
+    chartError: 'Unable to load coffee price history',
+    chartEmpty: 'No historical coffee price points available for this symbol',
+    tableTitle: 'Detailed Coffee Market Prices',
+    tableSubtitle: 'Central Highlands Robusta farmgate quotes and global ICE Robusta / Arabica futures',
+    searchPlaceholder: 'Search province, exchange, bean type...',
+    filterAll: 'All',
+    filterDomestic: 'Central Highlands',
+    filterInternational: 'Global (ICE)',
+    sortDefault: 'Sort: Default',
+    sortPriceDesc: 'Price high → low',
+    sortPriceAsc: 'Price low → high',
+    sortDeltaDesc: 'Biggest gainers',
+    exportCsv: 'Export CSV',
+    colProduct: 'Product / Region',
+    colRegion: 'Region / Exchange',
+    colType: 'Type',
+    colPrice: 'Price',
+    colChange: 'Change',
+    colUpdated: 'Updated',
+    colAction: 'Alert',
+    emptyFilter: 'No coffee symbols match the current filter.',
+    newsTitle: 'Coffee Market News & Supply Intelligence',
+    newsSubtitle: 'Track Central Highlands harvest, Brazil weather, ICE certified stocks, and Vietnam coffee exports',
+    marketSwitchGold: 'Gold Market',
+    marketSwitchCoffee: 'Coffee Market',
   },
 };
 

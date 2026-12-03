@@ -17,9 +17,12 @@ import {
 
 interface NewsHubProps {
   initialNews?: NewsPaginationResponse;
+  category?: 'GOLD' | 'COFFEE' | 'ALL';
+  title?: string;
+  subtitle?: string;
 }
 
-export function NewsHub({ initialNews }: NewsHubProps) {
+export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps) {
   const { t, locale } = usePreferences();
   const [newsData, setNewsData] = useState<NewsPaginationResponse | undefined>(initialNews);
   const [currentPage, setCurrentPage] = useState<number>(initialNews?.pagination.page || 1);
@@ -69,6 +72,9 @@ export function NewsHub({ initialNews }: NewsHubProps) {
           page: String(currentPage),
           limit: '6',
         });
+        if (category && category !== 'ALL') {
+          params.set('category', category);
+        }
         if (selectedSource !== 'ALL') {
           params.set('source', selectedSource);
         }
@@ -93,7 +99,7 @@ export function NewsHub({ initialNews }: NewsHubProps) {
     return () => {
       isMounted = false;
     };
-  }, [currentPage, selectedSource, debouncedQuery, initialNews?.pagination.page]);
+  }, [currentPage, selectedSource, debouncedQuery, category, initialNews?.pagination.page]);
 
   const items = newsData?.data || [];
   const availableSources = newsData?.sources || [];
@@ -111,10 +117,10 @@ export function NewsHub({ initialNews }: NewsHubProps) {
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight flex items-center">
             <Newspaper className="w-5 h-5 text-amber-500 mr-2.5" />
-            {t.newsHub.title}
+            {title || t.newsHub.title}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {t.newsHub.subtitle}
+            {subtitle || t.newsHub.subtitle}
           </p>
         </div>
 

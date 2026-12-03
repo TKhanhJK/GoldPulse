@@ -25,6 +25,7 @@ import {
   Loader2,
   FileText,
   TrendingUp,
+  Coffee,
   LogIn,
   LogOut,
   Search,
@@ -162,7 +163,7 @@ export default function AdminDashboardPage() {
     }
   }, [user, loadAdminData]);
 
-  const handleTriggerCrawl = async (type: 'prices' | 'news') => {
+  const handleTriggerCrawl = async (type: 'prices' | 'coffee' | 'news') => {
     setCrawlerRunning(type);
     setActionMessage(null);
     try {
@@ -171,7 +172,11 @@ export default function AdminDashboardPage() {
       if (res.ok && data.success) {
         const count = data.result?.totalSaved ?? 0;
         const targetUnit =
-          type === 'prices' ? t.admin.msgCrawlPricesUnit : t.admin.msgCrawlNewsUnit;
+          type === 'prices'
+            ? t.admin.msgCrawlPricesUnit
+            : type === 'coffee'
+            ? t.admin.msgCrawlCoffeeUnit
+            : t.admin.msgCrawlNewsUnit;
         setActionMessage({
           type: 'success',
           text: `${t.admin.msgCrawlSuccessPrefix} ${count} ${targetUnit}`,
@@ -573,7 +578,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-5">
             <button
               type="button"
               onClick={() => handleTriggerCrawl('prices')}
@@ -595,6 +600,30 @@ export default function AdminDashboardPage() {
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                 {t.admin.crawlPricesDesc}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTriggerCrawl('coffee')}
+              disabled={crawlerRunning !== null}
+              className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/10 hover:bg-emerald-100/60 dark:hover:bg-emerald-500/20 active:scale-[0.99] text-left transition-all group disabled:opacity-50"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wide">
+                  {t.admin.crawlCoffeeBadge}
+                </span>
+                {crawlerRunning === 'coffee' ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Coffee className="w-4 h-4 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+                )}
+              </div>
+              <div className="font-bold text-slate-900 dark:text-white text-sm">
+                {t.admin.crawlCoffeeTitle}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {t.admin.crawlCoffeeDesc}
               </p>
             </button>
 

@@ -32,8 +32,17 @@ export async function GET(request: NextRequest) {
 
     const source = searchParams.get('source')?.trim() || undefined;
     const query = searchParams.get('q')?.trim() || undefined;
+    const rawCategory = searchParams.get('category')?.trim().toUpperCase();
+    const category =
+      rawCategory === 'GOLD' || rawCategory === 'COFFEE' || rawCategory === 'ALL'
+        ? rawCategory
+        : undefined;
 
-    const data = await getNewsData(pageParsed.value, limitParsed.value, { source, query });
+    const data = await getNewsData(pageParsed.value, limitParsed.value, {
+      source,
+      query,
+      category,
+    });
     return NextResponse.json(data, {
       headers: {
         'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',

@@ -5,6 +5,13 @@ export * from './adapters/pnj.adapter';
 export * from './adapters/btmc.adapter';
 export * from './crawler.service';
 
+// Coffee Crawler Exports
+export * from './adapters/coffee-base';
+export * from './adapters/giacaphe.adapter';
+export * from './adapters/tintaynguyen-coffee.adapter';
+export * from './adapters/world-coffee.adapter';
+export * from './coffee-crawler.service';
+
 // News Crawler Exports
 export * from './adapters/news-base';
 export * from './adapters/sbv-news.adapter';

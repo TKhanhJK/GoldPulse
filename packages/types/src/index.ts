@@ -1,3 +1,17 @@
+// 0. Common Multi-Asset Enums (Gold & Coffee)
+export type AssetType = 'GOLD' | 'COFFEE';
+
+export type PriceUnit =
+  | 'MILLION_VND_PER_TAEL'
+  | 'USD_PER_OZ'
+  | 'VND_PER_KG'
+  | 'USD_PER_TON'
+  | 'USC_PER_LB';
+
+export type NewsCategory = 'GOLD' | 'COFFEE';
+
+export type CoffeeType = 'ROBUSTA' | 'ARABICA' | 'DOMESTIC_AVG';
+
 // 1. Crawler & Adapter Interfaces (Gold Price)
 export interface ScrapedGoldPrice {
   symbol: string;
@@ -18,6 +32,7 @@ export interface ScrapedNewsItem {
   summary: string;
   source: string;
   url: string;
+  category?: NewsCategory;
   publishedAt: Date | string;
 }
 
@@ -92,6 +107,7 @@ export interface NewsItem {
   summary: string;
   source: string;
   url: string;
+  category?: NewsCategory;
   publishedAt: string | Date;
   createdAt?: string | Date;
 }
@@ -180,6 +196,8 @@ export interface PriceAlertItem {
   id: string;
   userId: string;
   symbol: string;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   targetPrice: number;
   condition: AlertCondition;
   percentThreshold?: number | null;
@@ -192,6 +210,8 @@ export interface PriceAlertItem {
 
 export interface CreateAlertRequest {
   symbol: string;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   targetPrice?: number;
   condition: AlertCondition;
   percentThreshold?: number;
@@ -235,6 +255,7 @@ export interface AdminSystemStats {
   successfulCrawls: number;
   totalNews: number;
   totalPriceRecords: number;
+  totalCoffeePriceRecords?: number;
   totalAlertLogs: number;
 }
 
@@ -402,6 +423,8 @@ export interface HistorySummaryStats {
 export interface AnalyticsHistoryResponse {
   success: boolean;
   symbol: string;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   range: HistoryRange;
   summary: HistorySummaryStats;
   data: PriceHistoryPoint[];
@@ -412,6 +435,7 @@ export interface BrandComparisonEntry {
   symbol: string;
   name: string;
   source: string;
+  unit?: PriceUnit;
   buyPrice: number;
   sellPrice: number;
   spread: number;
@@ -427,6 +451,8 @@ export interface BrandComparisonSeriesPoint {
 
 export interface BrandComparisonResponse {
   success: boolean;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   range: HistoryRange;
   symbols: string[];
   brands: BrandComparisonEntry[];
@@ -455,6 +481,8 @@ export interface PeriodPerformance {
 export interface MarketInsightsResponse {
   success: boolean;
   symbol: string;
+  assetType?: AssetType;
+  unit?: PriceUnit;
   trendDirection: 'UP' | 'DOWN' | 'SIDEWAYS';
   performance: {
     daily: PeriodPerformance;
@@ -494,11 +522,19 @@ export interface PredictionExplanation {
   generatedBy: 'quantitative-engine' | 'gemini' | 'external-ml';
 }
 
+export type PredictionUnitLabel =
+  | 'triệu VNĐ/lượng'
+  | 'USD/oz'
+  | 'VNĐ/kg'
+  | 'USD/tấn'
+  | 'USc/lb';
+
 export interface AiPredictionResponse {
   success: boolean;
   symbol: string;
+  assetType?: AssetType;
   displayName: string;
-  unit: 'triệu VNĐ/lượng' | 'USD/oz';
+  unit: PredictionUnitLabel;
   horizonDays: PredictionHorizonDays;
   modelName: string;
   isDemoData: boolean;
@@ -515,6 +551,71 @@ export interface AiPredictionResponse {
   explanation: PredictionExplanation;
   historicalPoints: PriceHistoryPoint[];
   forecastPoints: ForecastPoint[];
+  updatedAt: string;
+}
+
+// 15. Coffee Market Crawler & API DTOs
+export interface ScrapedCoffeePrice {
+  symbol: string;
+  name: string;
+  region: string;
+  coffeeType: CoffeeType;
+  price: number;
+  unit: 'VND_PER_KG' | 'USD_PER_TON' | 'USC_PER_LB';
+  currency: 'VND' | 'USD' | 'USC';
+  source: string;
+}
+
+export interface ICoffeePriceAdapter {
+  readonly source: string;
+  fetchPrices(): Promise<ScrapedCoffeePrice[]>;
+}
+
+export interface CoffeePriceItem {
+  id?: string;
+  symbol: string;
+  name: string;
+  region: string;
+  coffeeType: CoffeeType;
+  price: number;
+  delta: number;
+  deltaPercent: number;
+  unit: 'VND_PER_KG' | 'USD_PER_TON' | 'USC_PER_LB';
+  currency: 'VND' | 'USD' | 'USC';
+  source: string;
+  updatedAt: string | Date;
+}
+
+export interface LatestCoffeePricesResponse {
+  success: boolean;
+  updatedAt: string;
+  data: CoffeePriceItem[];
+}
+
+export interface CoffeeHistoryPoint {
+  timestamp: string;
+  price: number;
+}
+
+export interface CoffeeHistoryResponse {
+  success: boolean;
+  symbol: string;
+  unit: 'VND_PER_KG' | 'USD_PER_TON' | 'USC_PER_LB';
+  range: HistoryRange;
+  data: CoffeeHistoryPoint[];
+}
+
+export interface WorldCoffeeConversion {
+  robustaUsdPerTon: number;       // USD / tấn (ICE London)
+  arabicaUscPerLb: number;        // US cent / lb (ICE New York)
+  usdVndRate: number;             // VNĐ / USD
+  robustaVndPerKg: number;        // Quy đổi Robusta London sang VNĐ / kg
+  arabicaVndPerKg: number;        // Quy đổi Arabica NY sang VNĐ / kg
+  domesticAvgVndPerKg: number;    // Giá cà phê trung bình Tây Nguyên (VNĐ / kg)
+  premiumVnd: number;             // Chênh lệch Tây Nguyên - Robusta London quy đổi (VNĐ / kg)
+  premiumPercent: number;         // Phần trăm chênh lệch (%)
+  isLive: boolean;                // true nếu lấy thành công từ nguồn quốc tế trực tuyến
+  source: string;
   updatedAt: string;
 }
 
