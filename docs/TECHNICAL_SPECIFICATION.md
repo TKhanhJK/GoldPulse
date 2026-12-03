@@ -473,7 +473,35 @@ Dự án thiết lập hệ thống kiểm thử tự động bằng **Vitest** 
 
 ## 10. Phương án Triển khai & Vận hành Đám mây (Cloud & DevOps)
 
-### 10.1. Cấu hình Vercel Serverless & Cron Jobs (`vercel.json`)
+### 10.1. Đặc thù Kiến trúc Ảnh hưởng đến Lựa chọn Hạ tầng
+
+Trước khi chọn nền tảng deploy, cần nắm 5 đặc điểm runtime thực tế trong mã nguồn GoldPulse:
+
+1. **Monorepo hợp nhất không cần backend riêng:** Toàn bộ giao diện, REST API, thuật toán dự báo định lượng (`apps/web/lib/prediction/` dùng Damped Holt + Walk-Forward Backtest bằng TypeScript) và bộ crawler (`packages/crawler` dùng `axios` + `cheerio` thuần HTTP, không cần Chromium/Puppeteer) đều chạy trong ứng dụng Next.js 15 (`apps/web`). Biến `AI_PREDICTION_SERVICE_URL` trong `.env.example` hiện chỉ là cấu hình dự phòng chưa gọi tới Python microservice.
+2. **Không ghi tệp lên ổ đĩa lúc vận hành:** Các route API không lưu tệp upload cục bộ; trạng thái bền vững nằm hoàn toàn trong cơ sở dữ liệu (trừ trường hợp dùng SQLite `dev.db` khi phát triển cục bộ).
+3. **Crawler truy cập trực tiếp nguồn dữ liệu Việt Nam:** Các adapter trong `packages/crawler/src/adapters/` gọi HTTP/HTTPS tới `sjc.com.vn`, `giavang.doji.vn`, `giavang.pnj.com.vn`, `api.btmc.vn` (HTTP), `sbv.gov.vn`, `cafef.vn`, `giacaphe.com`, `tintaynguyen.com`, `nongnghiep.vn` cùng các API quốc tế (`query1.finance.yahoo.com`, `api.gold-api.com`, `open.er-api.com`).
+4. **SSE Realtime kết hợp In-Memory Event Bus & DB Poll:** `GET /api/prices/stream` (`apps/web/lib/realtime-service.ts`) quản lý kết nối bằng `globalThis.__goldpulseMarketListeners`, kết hợp kiểm tra snapshot DB mỗi `15_000` ms, gửi heartbeat mỗi `20_000` ms và tự đóng phiên sau `SSE_MAX_LIFETIME_MS` (mặc định `55_000` ms) để trình duyệt tự nối lại hoặc chuyển sang polling `30_000` ms (`apps/web/lib/use-realtime-market.ts`).
+5. **Tác vụ có thời lượng thực thi dài & Yêu cầu HTTPS Production:** AI Chat (`apps/web/lib/chat-service.ts`) đặt `GEMINI_TIMEOUT_MS = 25_000` với chuỗi fallback tối đa 3 model; các cron crawler chạy HTTP retry (`timeoutMs: 8000`, `maxRetries: 2`) nối tiếp `checkAndTriggerPriceAlerts` và gửi Email/Telegram. Đồng thời cookie `gp_token` (`apps/web/lib/auth.ts`) và `gp_google_oauth` (`apps/web/lib/google-oauth.ts`) đặt `secure: true` khi `NODE_ENV === 'production'`, nên bản production **bắt buộc chạy qua HTTPS**.
+
+### 10.2. So sánh Phương án Triển khai & Khuyến nghị
+
+| Tiêu chí | Phương án A: Docker trên VPS (VN/Singapore) *(Khuyên dùng cho Production)* | Phương án B: PaaS Container (Railway / Fly.io / Render) | Phương án C: Vercel Serverless + Supabase *(Phù hợp Demo / MVP)* |
+|---|---|---|---|
+| **Độ ổn định Crawler VN** | Cao nhất khi đặt tại VN/Singapore (ít bị WAF chặn hoặc timeout từ IP Âu/Mỹ) | Tốt nếu chọn region Singapore (Railway / Fly.io) | Trung bình–Khá nếu đặt region `sin1`; vẫn có rủi ro IP cloud bị nguồn VN giới hạn |
+| **SSE Realtime (`realtime-service.ts`)** | Chạy 1 tiến trình `node apps/web/server.js`, `notifyMarketPricesUpdated()` đẩy tức thời tới mọi client | Tốt nếu giữ container chạy 24/7 (tránh gói free tự sleep) | Chạy theo cơ chế ngắt `55s` + reconnect; mỗi instance giữ listener riêng nên phụ thuộc vòng poll DB `15s` |
+| **Cron Jobs (5 lịch định kỳ)** | Tự do đặt `crontab` / scheduler nội bộ không giới hạn tần suất | Dùng scheduler của nền tảng hoặc cron container riêng | Gói Vercel Hobby giới hạn tần suất/số lượng cron; cần tách cron sang dịch vụ ngoài hoặc nâng Pro |
+| **Timeout AI Chat & Daily Digest** | Không bị cắt bởi giới hạn ngắn của serverless | Không bị cắt bởi giới hạn serverless | Cần cấu hình `maxDuration` phù hợp gói Vercel (các route hiện chưa export `maxDuration`) |
+| **Cơ sở dữ liệu & Cache** | Managed PostgreSQL (Supabase/Neon) hoặc Postgres container; Redis tùy chọn | Managed PostgreSQL + Redis tùy chọn | Bắt buộc PostgreSQL (Supabase/Neon) + khuyến nghị Upstash Redis REST cho đa instance |
+| **Công sức vận hành** | Cần tự cấu hình Reverse Proxy (Nginx/Caddy) + SSL & bảo trì VPS | Thấp, dùng trực tiếp `Dockerfile` và HTTPS có sẵn | Thấp nhất cho Frontend/API, nhưng cần chỉnh build Prisma & cron ngoài nếu dùng Hobby |
+
+- **Khuyến nghị tổng thể:**
+  - Chọn **Phương án A (VPS VN/Singapore + Docker)** hoặc **Phương án B (Railway/Fly.io region Singapore chạy `Dockerfile` + Managed PostgreSQL)** nếu mục tiêu là vận hành ổn định, crawl nguồn Việt Nam đều đặn theo giờ, SSE mượt và không lo giới hạn timeout/cron.
+  - Chọn **Phương án C (Vercel + Supabase PostgreSQL + Upstash Redis + Cron ngoài)** nếu ưu tiên triển khai nhanh, chi phí khởi điểm thấp cho mục đích demo hoặc MVP, với điều kiện xử lý đúng các lưu ý ở mục 10.3.
+
+### 10.3. Cấu hình Serverless, Cron Jobs (`vercel.json`) & Lưu ý Vercel
+
+Cấu hình `vercel.json` hiện tại định nghĩa **5 Cron Jobs** (giờ UTC; múi giờ Việt Nam là UTC+7):
+
 ```json
 {
   "crons": [
@@ -482,33 +510,88 @@ Dự án thiết lập hệ thống kiểm thử tự động bằng **Vitest** 
       "schedule": "0 * * * *"
     },
     {
+      "path": "/api/cron/crawl-coffee",
+      "schedule": "15 * * * *"
+    },
+    {
       "path": "/api/cron/crawl-news",
-      "schedule": "30 * * * *"
+      "schedule": "0 */2 * * *"
+    },
+    {
+      "path": "/api/cron/daily-digest?session=MORNING",
+      "schedule": "30 1 * * *"
+    },
+    {
+      "path": "/api/cron/daily-digest?session=EVENING",
+      "schedule": "0 10 * * *"
     }
   ]
 }
 ```
-- Tự động gọi endpoint cào giá vàng vào đầu mỗi giờ (`xx:00`).
-- Tự động gọi endpoint cào tin tức chính sách vào giữa mỗi giờ (`xx:30`).
 
-### 10.2. Đóng gói Container Đa tầng (`Dockerfile`)
-- Tận dụng kỹ thuật **Multi-stage build**:
-  - Giai đoạn 1 (`builder`): Cài đặt dependencies, sinh Prisma Client và biên dịch Next.js production bundle.
-  - Giai đoạn 2 (`runner`): Sử dụng image Alpine tối giản, chỉ sao chép các tệp tĩnh và `.next/standalone`, giúp kích thước container siêu nhẹ (<150MB) và khởi động nhanh trên Render, Railway, AWS ECS hoặc VPS cá nhân.
+- `/api/cron/crawl` (`0 * * * *`): Cào giá vàng (SJC, DOJI, PNJ, BTMC), quét cảnh báo `GOLD` và phát tán cập nhật SSE.
+- `/api/cron/crawl-coffee` (`15 * * * *`): Cào giá cà phê nội địa & sàn quốc tế, quét cảnh báo `COFFEE`.
+- `/api/cron/crawl-news` (`0 */2 * * *`): Cào tin tức chính sách Vàng & Cà phê kèm khử trùng lặp URL.
+- `/api/cron/daily-digest?session=MORNING` (`30 1 * * *` UTC = 08:30 giờ VN) & `EVENING` (`0 10 * * *` UTC = 17:00 giờ VN): Gửi bản tin thị trường qua Email/Telegram.
 
-### 10.3. Hướng dẫn Thiết lập Biến Môi trường (`.env.example`)
-```env
-# Database Configuration
-DATABASE_URL="file:./prisma/dev.db" # Hoặc postgresql://... khi dùng Supabase
-DIRECT_URL="postgresql://..."       # Dùng cho Prisma migration trực tiếp
+**4 lưu ý bắt buộc khi triển khai lên Vercel:**
+1. **Lịch Cron trên Vercel Hobby:** Gói miễn phí (Hobby) giới hạn số lượng và tần suất cron (không cho phép chạy hàng giờ như cấu hình trên). Nếu dùng Vercel Hobby, cần lược bỏ cron dày đặc trong `vercel.json` và dùng **GitHub Actions (`schedule`)** hoặc **cron-job.org** gọi HTTP `GET`/`POST` tới các endpoint `/api/cron/*` kèm header `Authorization: Bearer <CRON_SECRET>`.
+2. **Generate đúng Prisma Schema PostgreSQL:** Lệnh mặc định `npm run generate` trong `packages/database/package.json` đọc `prisma/schema.prisma` (`sqlite`). Trên Vercel Build Command, bắt buộc chạy tường minh:
+   ```bash
+   npx --workspace=packages/database prisma generate --schema=prisma/schema.postgresql.prisma && npm run build
+   ```
+3. **Chọn Function Region & Theo dõi Timeout:** Cấu hình Function Region tại **Singapore (`sin1`)** gần DB Supabase (`ap-southeast-1`) và các nguồn crawl Việt Nam; đồng thời cân nhắc bổ sung `export const maxDuration` cho `/api/chat` và `/api/cron/*` tùy theo giới hạn gói Vercel.
+4. **Bật Upstash Redis REST:** Khai báo `UPSTASH_REDIS_REST_URL` và `UPSTASH_REDIS_REST_TOKEN` để đồng bộ Rate Limiting (`apps/web/lib/rate-limit.ts`) và cache giá thế giới (`world-gold-service.ts`, `world-coffee-service.ts`) giữa các serverless instances.
 
-# Security & Secrets
-CRON_SECRET="your-super-secret-cron-token-here"
-JWT_SECRET="your-256-bit-secret-jwt-key-here"
+### 10.4. Đóng gói Container Đa tầng (`Dockerfile`) & Chạy trên VPS / PaaS
 
-# SMTP Email Notification (Tùy chọn, để trống sẽ dùng Simulator)
-SMTP_HOST="smtp.example.com"
-SMTP_PORT="587"
-SMTP_USER="notification@goldpulse.vn"
-SMTP_PASS="your-smtp-password"
+`Dockerfile` sử dụng kiến trúc **Multi-stage build** trên nền `node:20-alpine3.21` (4 stage: `base` → `deps` → `builder` → `runner`), kích hoạt `DOCKER_BUILD=1` để `apps/web/next.config.ts` xuất bản `output: 'standalone'`, chạy dưới user không đặc quyền `nextjs` tại cổng `3000` (`node apps/web/server.js`).
+
+```bash
+# 1. Build image cho môi trường Production dùng PostgreSQL
+docker build \
+  --build-arg PRISMA_SCHEMA=schema.postgresql.prisma \
+  -t goldpulse:latest .
+
+# 2. Đồng bộ schema lên PostgreSQL trước khi khởi chạy (từ thư mục repo hoặc CI)
+DATABASE_URL="postgresql://..." DIRECT_URL="postgresql://..." \
+  npx --workspace=packages/database prisma db push --schema=prisma/schema.postgresql.prisma
+
+# 3. Khởi chạy container
+docker run -d --name goldpulse -p 3000:3000 --restart unless-stopped \
+  -e DATABASE_URL="postgresql://..." \
+  -e DIRECT_URL="postgresql://..." \
+  -e JWT_SECRET="your_strong_random_jwt_secret_min_32_chars" \
+  -e CRON_SECRET="your_strong_random_cron_secret_min_32_chars" \
+  -e NEXT_PUBLIC_APP_URL="https://your-domain.com" \
+  goldpulse:latest
 ```
+
+Trên VPS, cấu hình `crontab` gọi trực tiếp vào `http://127.0.0.1:3000/api/cron/...` theo đúng lịch mong muốn:
+
+```cron
+0 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/crawl >/dev/null
+15 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/crawl-coffee >/dev/null
+0 */2 * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/crawl-news >/dev/null
+30 1 * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" "http://127.0.0.1:3000/api/cron/daily-digest?session=MORNING" >/dev/null
+0 10 * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" "http://127.0.0.1:3000/api/cron/daily-digest?session=EVENING" >/dev/null
+```
+
+### 10.5. Danh mục Biến Môi trường (`.env.example`)
+
+| Nhóm | Biến môi trường | Bắt buộc Production | Ghi chú |
+|---|---|:---:|---|
+| **Database** | `DATABASE_URL`, `DIRECT_URL` | ✅ | Dùng `schema.postgresql.prisma`; trên Supabase dùng pooler cổng `6543` (`?pgbouncer=true`) cho `DATABASE_URL` và cổng `5432` cho `DIRECT_URL` |
+| **Bảo mật & App URL** | `JWT_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_APP_URL` | ✅ | Thiếu `JWT_SECRET` hoặc `CRON_SECRET` khi `NODE_ENV=production` sẽ throw lỗi; `NEXT_PUBLIC_APP_URL` phải dùng `https://...` |
+| **Google OAuth** | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Tùy chọn | Authorized redirect URI: `https://<domain>/api/auth/google/callback` |
+| **Email SMTP** | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Tùy chọn | Để trống sẽ chạy Fintech Email Simulator |
+| **Telegram Bot** | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | Tùy chọn | Để trống sẽ chạy Telegram Simulator |
+| **AI Chat (Gemini)** | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_BALANCED_MODEL`, `GEMINI_FALLBACK_MODELS` | Tùy chọn | Mặc định chuỗi `gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`; thiếu key tự động chạy phân tích nội bộ |
+| **Redis & SSE** | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SSE_MAX_LIFETIME_MS` | Khuyến nghị (Serverless) | Đồng bộ rate limit & cache đa instance; `SSE_MAX_LIFETIME_MS` mặc định `55000` |
+| **ML mở rộng** | `AI_PREDICTION_SERVICE_URL` | Dự phòng | Biến tùy chọn dự phòng cho Python ML microservice ngoài |
+
+### 10.6. Checklist Go-Live & Giám sát Vận hành
+
+1. **Xác minh HTTPS & Cookies:** Đảm bảo Reverse Proxy/CDN kết thúc SSL chuẩn và truyền `X-Forwarded-Proto: https` / `X-Forwarded-Host` để đăng nhập JWT và Google OAuth PKCE hoạt động bình thường.
+2. **Kiểm tra Health Check:** Gắn endpoint `GET /api/health` (`apps/web/app/api/health/route.ts`) vào hệ thống giám sát uptime hoặc container healthcheck (trả HTTP `200`, `status: 'ok'`, `database: 'up'`, `latencyMs`, `activeSseSubscribers`).
+3. **Chạy thử Crawler & Cron sau deploy:** Gọi kiểm tra `/api/cron/crawl`, `/api/cron/crawl-coffee`, `/api/cron/crawl-news` bằng `CRON_SECRET` và kiểm tra nhật ký trong `/admin` (`CrawlLog`) để chắc chắn IP máy chủ không bị các trang nguồn Việt Nam chặn.

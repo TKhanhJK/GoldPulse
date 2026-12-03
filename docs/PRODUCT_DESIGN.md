@@ -131,11 +131,12 @@ Nhà đầu tư và người mua tích sản thường đối mặt với 4 vấ
   - **User & Alert Management**: Quản lý danh sách người dùng, xem xét các quy tắc cảnh báo giá toàn hệ thống.
 
 ### 4.8. Phân hệ 8: Đóng gói Triển khai & Khả năng Vận hành Đám mây
-- **Vercel Serverless & Cron**: Cấu hình file `vercel.json` kích hoạt tự động các cron job mỗi giờ mà không tốn chi phí máy chủ.
+- **Docker hóa (`Dockerfile`) cho VPS / PaaS (Khuyên dùng cho Production)**: Cung cấp `Dockerfile` đa tầng (Multi-stage build, Next.js `standalone`) sẵn sàng chạy trên VPS đặt tại Việt Nam/Singapore hoặc PaaS container (Railway, Fly.io, Render). Hướng này đảm bảo crawler các nguồn Việt Nam ổn định, giữ tiến trình Node.js liên tục cho Event Bus SSE (`realtime-service.ts`), chủ động lịch cron 5 tác vụ và không bị giới hạn timeout ngắn.
+- **Vercel Serverless & Cron (`vercel.json` + Supabase + Upstash Redis)**: Phù hợp triển khai nhanh cho Demo/MVP. Cần lưu ý generate Prisma Client theo `schema.postgresql.prisma`, cấu hình Upstash Redis REST cho đồng bộ đa instance, đặt region gần Việt Nam (`sin1`), và thay lịch cron hàng giờ bằng scheduler ngoài (GitHub Actions / cron-job.org) nếu sử dụng gói Vercel Hobby.
 - **Lưu trữ Đa nền tảng**:
-  - Hỗ trợ **SQLite với cơ chế giải quyết đường dẫn động (Dynamic Path Resolution)**: Tự động phát hiện môi trường local (Windows/OneDrive) hoặc Linux Container để duy trì database liền mạch.
-  - Hỗ trợ **Supabase PostgreSQL** cho môi trường Production quy mô lớn qua Prisma connection pooling.
-- **Docker hóa**: Cung cấp `Dockerfile` đa tầng (Multi-stage build) sẵn sàng chạy trên mọi nền tảng container (Docker Compose, VPS, Render, Fly.io).
+  - Hỗ trợ **SQLite với cơ chế giải quyết đường dẫn động (`resolveDatabaseUrl`)**: Tự động phát hiện môi trường local (Windows/OneDrive) hoặc Linux Container khi phát triển cục bộ.
+  - Hỗ trợ **PostgreSQL (`schema.postgresql.prisma`)** cho môi trường Production qua `DATABASE_URL` (pooler) và `DIRECT_URL`.
+- **Giám sát & An toàn vận hành**: Cung cấp endpoint `GET /api/health` kiểm tra kết nối DB/SSE và bắt buộc vận hành qua HTTPS ở Production để bảo vệ cookie phiên (`gp_token`) và Google OAuth (`gp_google_oauth`). Chi tiết kiến trúc triển khai xem tại mục 10 của [TECHNICAL_SPECIFICATION.md](./TECHNICAL_SPECIFICATION.md).
 
 ---
 
