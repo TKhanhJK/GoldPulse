@@ -17,6 +17,7 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
+  RefreshCw,
 } from 'lucide-react';
 
 interface NewsHubProps {
@@ -35,7 +36,61 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   const hasSkippedInitialFetchRef = useRef(Boolean(initialNews));
+
+  const handleRefreshLatestNews = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setRefreshNotice(null);
+    try {
+      const res = await fetch('/api/news/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: category || 'ALL' }),
+      });
+      const json = (await res.json()) as {
+        success?: boolean;
+        totalSaved?: number;
+        cached?: boolean;
+        news?: NewsPaginationResponse;
+        error?: string;
+      };
+      if (res.ok && json.success && json.news) {
+        setNewsData(json.news);
+        setCurrentPage(1);
+        setSelectedSource('ALL');
+        setSelectedSentiment('ALL');
+        setSearchQuery('');
+        setDebouncedQuery('');
+        if ((json.totalSaved ?? 0) > 0) {
+          setRefreshNotice(
+            locale === 'en'
+              ? `Updated ${json.totalSaved} new articles.`
+              : `Đã cập nhật thêm ${json.totalSaved} tin mới nhất.`
+          );
+        } else {
+          setRefreshNotice(
+            locale === 'en'
+              ? 'News feed is up to date.'
+              : 'Danh sách tin tức đã là mới nhất.'
+          );
+        }
+      } else {
+        setRefreshNotice(
+          json.error ||
+            (locale === 'en' ? 'Unable to refresh news right now.' : 'Không thể làm mới tin lúc này.')
+        );
+      }
+    } catch {
+      setRefreshNotice(
+        locale === 'en' ? 'Network error while refreshing news.' : 'Lỗi kết nối khi cập nhật tin tức.'
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const classifyNewsCategoryLabel = (source: string): string => {
     const lower = source.toLowerCase();
@@ -174,6 +229,25 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
             </div>
           )}
 
+          {/* Nút cập nhật tin mới nhất */}
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void handleRefreshLatestNews()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            <span>
+              {refreshing
+                ? locale === 'en'
+                  ? 'Updating...'
+                  : 'Đang cập nhật...'
+                : locale === 'en'
+                  ? 'Fetch Latest'
+                  : 'Cập nhật tin mới'}
+            </span>
+          </button>
+
           {/* Badge Tổng quan */}
           <div className="inline-flex items-center text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700">
             <Bookmark className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 mr-1.5" />
@@ -187,6 +261,12 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
           </div>
         </div>
       </div>
+
+      {refreshNotice && (
+        <div className="mt-3 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+          {refreshNotice}
+        </div>
+      )}
 
       {/* AI Market Sentiment Bar + Filter */}
       {sentimentSummary && sentimentSummary.totalAnalyzed > 0 && (

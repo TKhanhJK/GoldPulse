@@ -291,6 +291,21 @@ export async function attributeAnomaliesWithNews(
 const BRIEFING_CACHE = new Map<string, { text: string; createdAt: number }>();
 const BRIEFING_CACHE_TTL_MS = 3 * 60 * 60 * 1000; // 3 giờ
 
+const NEWS_REFRESH_COOLDOWN_MS = 60_000;
+let lastLiveNewsRefreshMs = 0;
+
+export function resetNewsRefreshCooldown(): void {
+  lastLiveNewsRefreshMs = 0;
+}
+
+export function tryAcquireNewsRefreshSlot(now = Date.now()): boolean {
+  if (now - lastLiveNewsRefreshMs >= NEWS_REFRESH_COOLDOWN_MS) {
+    lastLiveNewsRefreshMs = now;
+    return true;
+  }
+  return false;
+}
+
 export function clearDailyAiBriefingCache(): void {
   BRIEFING_CACHE.clear();
 }

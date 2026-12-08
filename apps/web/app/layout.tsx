@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { GlobalChatboxMount } from '@/components/global-chatbox-mount';
 import { PreferencesProvider } from '@/components/preferences-provider';
@@ -14,10 +14,11 @@ const inter = Inter({
   variable: '--font-inter',
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin', 'vietnamese'],
+  weight: ['500', '600', '700', '800'],
   display: 'swap',
-  variable: '--font-jetbrains',
+  variable: '--font-numeric',
 });
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
@@ -92,7 +93,7 @@ export default function RootLayout({
     <html
       lang="vi"
       suppressHydrationWarning
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${plusJakartaSans.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: getInitPreferencesScript() }} />

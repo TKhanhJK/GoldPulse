@@ -41,6 +41,8 @@ import {
   ChevronDown,
   ChevronUp,
   ImagePlus,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -132,7 +134,15 @@ function formatChartTooltipVal(val: number, unit: string): string {
   return `${val.toFixed(2)} ${unit}`;
 }
 
-function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolean }) {
+function ChatMiniChart({
+  chart,
+  isDark,
+  expanded = false,
+}: {
+  chart: ChatChartData;
+  isDark: boolean;
+  expanded?: boolean;
+}) {
   if (!chart.data || chart.data.length < 2) return null;
 
   const isPercentChart = chart.unit === '%' || chart.type === 'cross_asset_comparison';
@@ -201,7 +211,7 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
         <span className="text-[10px] text-slate-400 shrink-0">{chart.unit}</span>
       </div>
 
-      <div className="h-40 w-full">
+      <div className={`${expanded ? 'h-56' : 'h-40'} w-full`}>
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === 'brand_comparison' ? (
             <BarChart data={chart.data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
@@ -569,6 +579,7 @@ export function AiChatbox({
 }: AiChatboxProps) {
   const { t, locale, isDark } = usePreferences();
   const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -646,12 +657,16 @@ export function AiChatbox({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsOpen(false);
+        if (isExpanded) {
+          setIsExpanded(false);
+        } else {
+          setIsOpen(false);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, isExpanded]);
 
   const sendMessage = useCallback(
     async (rawText: string) => {
@@ -986,13 +1001,33 @@ export function AiChatbox({
   const isCoffeeTheme = scope === 'COFFEE';
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {/* Cửa sổ Chat Drawer */}
-      {isOpen && (
-        <section
-          aria-label={t.chatbox.ariaSection}
-          className="mb-3 w-[calc(100vw-2rem)] sm:w-[420px] h-[590px] max-h-[82vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
-        >
+    <>
+      {/* Lớp nền mờ khi phóng to Chatbox */}
+      {isOpen && isExpanded && (
+        <div
+          aria-hidden="true"
+          onClick={() => setIsExpanded(false)}
+          className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px] transition-opacity"
+        />
+      )}
+
+      <div
+        className={
+          isOpen && isExpanded
+            ? 'fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 pointer-events-none'
+            : 'fixed bottom-5 right-5 z-50 flex flex-col items-end'
+        }
+      >
+        {/* Cửa sổ Chat Drawer / Expanded Modal */}
+        {isOpen && (
+          <section
+            aria-label={t.chatbox.ariaSection}
+            className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden pointer-events-auto transition-all duration-200 ${
+              isExpanded
+                ? 'w-[min(94vw,860px)] h-[min(86vh,780px)]'
+                : 'mb-3 w-[calc(100vw-2rem)] sm:w-[420px] h-[590px] max-h-[82vh]'
+            }`}
+          >
           {/* Header */}
           <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 pt-3.5 pb-2.5 shrink-0 border-b border-slate-800">
             <div className="flex items-center justify-between gap-2">
@@ -1066,7 +1101,39 @@ export function AiChatbox({
                 )}
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={() => setIsExpanded((prev) => !prev)}
+                  className="p-1.5 rounded-lg text-slate-300 hover:text-amber-300 hover:bg-slate-800 transition-colors"
+                  title={
+                    isExpanded
+                      ? locale === 'en'
+                        ? 'Minimize window'
+                        : 'Thu nhỏ cửa sổ chat'
+                      : locale === 'en'
+                        ? 'Expand window'
+                        : 'Phóng to cửa sổ chat'
+                  }
+                  aria-label={
+                    isExpanded
+                      ? locale === 'en'
+                        ? 'Minimize chat window'
+                        : 'Thu nhỏ cửa sổ chat'
+                      : locale === 'en'
+                        ? 'Expand chat window'
+                        : 'Phóng to cửa sổ chat'
+                  }
+                >
+                  {isExpanded ? (
+                    <Minimize2 className="w-4 h-4" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExpanded(false);
+                    setIsOpen(false);
+                  }}
                   className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
                   title={t.chatbox.closeTitle}
                   aria-label={t.chatbox.closeAria}
@@ -1276,7 +1343,7 @@ export function AiChatbox({
 
                   {/* Biểu đồ mini trực quan */}
                   {msg.role === 'assistant' && msg.chart && msg.chart.data.length >= 2 && (
-                    <ChatMiniChart chart={msg.chart} isDark={isDark} />
+                    <ChatMiniChart chart={msg.chart} isDark={isDark} expanded={isExpanded} />
                   )}
 
                   {/* Trích dẫn nguồn tin tức */}
@@ -1445,27 +1512,30 @@ export function AiChatbox({
       )}
 
       {/* Nút Floating mở/đóng Chatbox */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-expanded={isOpen}
-        aria-label={isOpen ? t.chatbox.closeAria : t.chatbox.openAria}
-        className="group inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white border border-slate-700/80 dark:border-amber-500/40 shadow-xl hover:shadow-2xl transition-all"
-      >
-        <span
-          className={`relative flex items-center justify-center w-7 h-7 rounded-full text-slate-950 ${
-            isCoffeeTheme ? 'bg-emerald-500' : 'bg-amber-500'
-          }`}
+      {!isExpanded && (
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-expanded={isOpen}
+          aria-label={isOpen ? t.chatbox.closeAria : t.chatbox.openAria}
+          className="group inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white border border-slate-700/80 dark:border-amber-500/40 shadow-xl hover:shadow-2xl transition-all"
         >
-          {isOpen ? <X className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
-          {!isOpen && (
-            <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 dark:ring-slate-800 animate-pulse" />
-          )}
-        </span>
-        <span className="text-xs font-bold tracking-tight pr-1">
-          {isOpen ? t.chatbox.collapseBtn : t.chatbox.openBtn}
-        </span>
-      </button>
+          <span
+            className={`relative flex items-center justify-center w-7 h-7 rounded-full text-slate-950 ${
+              isCoffeeTheme ? 'bg-emerald-500' : 'bg-amber-500'
+            }`}
+          >
+            {isOpen ? <X className="w-4 h-4" /> : <MessageSquare className="w-4 h-4" />}
+            {!isOpen && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-slate-900 dark:ring-slate-800 animate-pulse" />
+            )}
+          </span>
+          <span className="text-xs font-bold tracking-tight pr-1">
+            {isOpen ? t.chatbox.collapseBtn : t.chatbox.openBtn}
+          </span>
+        </button>
+      )}
     </div>
+    </>
   );
 }

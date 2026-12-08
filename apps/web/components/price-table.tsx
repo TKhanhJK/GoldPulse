@@ -5,9 +5,11 @@ import { GoldPriceItem, PriceChangeDirection } from '@goldpulse/types';
 import { formatCurrencyVND, formatDelta, formatDateLocalized } from '@/lib/formatters';
 import { getSymbolLabel } from '@/lib/market-constants';
 import { usePreferences } from './preferences-provider';
-import { TrendingUp, TrendingDown, Minus, Clock, ShieldCheck, Bell, Search, ArrowUpDown, Download } from 'lucide-react';
+import { GoldBrandLogo } from './gold-brand-logo';
+import { TrendingUp, TrendingDown, Minus, Clock, Bell, Search, ArrowUpDown, Download } from 'lucide-react';
 
 type PriceSortKey = 'default' | 'sell_asc' | 'sell_desc' | 'spread_asc' | 'delta_desc';
+type GoldDisplayUnit = 'TAEL' | 'CHI';
 
 interface PriceTableProps {
   prices: GoldPriceItem[];
@@ -20,6 +22,25 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
   const [selectedSource, setSelectedSource] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<PriceSortKey>('default');
+  const [displayUnit, setDisplayUnit] = useState<GoldDisplayUnit>('TAEL');
+
+  const unitDivisor = displayUnit === 'CHI' ? 10 : 1;
+  const primaryUnitSuffix =
+    displayUnit === 'CHI'
+      ? locale === 'en'
+        ? 'M/chi'
+        : 'tr/chỉ'
+      : locale === 'en'
+        ? 'M/tael'
+        : 'tr/lượng';
+  const secondaryUnitPrefix =
+    displayUnit === 'CHI'
+      ? locale === 'en'
+        ? '1 tael:'
+        : '1 lượng:'
+      : locale === 'en'
+        ? '1 chi:'
+        : '1 chỉ:';
 
   const sources = ['ALL', 'SJC', 'DOJI', 'PNJ', 'BTMC'];
 
@@ -142,19 +163,50 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
             </select>
           </div>
 
+          {/* Chuyển đổi nhanh đơn vị Lượng / Chỉ */}
+          <div
+            role="group"
+            aria-label={locale === 'en' ? 'Gold price unit' : 'Đơn vị hiển thị giá vàng'}
+            className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => setDisplayUnit('TAEL')}
+              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                displayUnit === 'TAEL'
+                  ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {locale === 'en' ? '1 Tael' : '1 Lượng'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayUnit('CHI')}
+              className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                displayUnit === 'CHI'
+                  ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {locale === 'en' ? '1 Chi' : '1 Chỉ'}
+            </button>
+          </div>
+
           <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs">
             {sources.map((src) => (
               <button
                 key={src}
                 type="button"
                 onClick={() => setSelectedSource(src)}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-all ${
                   selectedSource === src
                     ? 'bg-amber-500 text-white dark:text-slate-950 shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {src === 'ALL' ? t.priceTable.allSources : src}
+                {src !== 'ALL' && <GoldBrandLogo brand={src} size="xs" />}
+                <span>{src === 'ALL' ? t.priceTable.allSources : src}</span>
               </button>
             ))}
           </div>
@@ -220,20 +272,34 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
                   >
                     {/* Loại vàng */}
                     <td className="py-3.5 px-4 font-sans font-semibold text-slate-900 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">
-                      {displayName}
+                      <div className="flex items-center gap-2.5">
+                        <GoldBrandLogo brand={item.source} size="sm" />
+                        <span>{displayName}</span>
+                      </div>
                     </td>
 
                     {/* Đơn vị cung cấp */}
                     <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-sans font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
-                        <ShieldCheck className="w-3 h-3 mr-1 text-amber-600 dark:text-amber-400" />
-                        {item.source}
+                      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-sans font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                        <GoldBrandLogo brand={item.source} size="xs" />
+                        <span>{item.source}</span>
                       </span>
                     </td>
 
-                    {/* Giá Mua */}
-                    <td className="py-3.5 px-4 text-right font-bold text-slate-800 dark:text-slate-200">
-                      {formatCurrencyVND(item.buyPrice)}
+                    {/* Giá Mua (+ dòng phụ 1 chỉ / 1 lượng) */}
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="font-bold text-slate-800 dark:text-slate-200">
+                        {(item.buyPrice / unitDivisor).toFixed(2)}{' '}
+                        <span className="text-[10px] font-medium text-slate-400">{primaryUnitSuffix}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
+                        {secondaryUnitPrefix}{' '}
+                        <span className="font-semibold text-slate-500 dark:text-slate-400">
+                          {displayUnit === 'CHI'
+                            ? formatCurrencyVND(item.buyPrice)
+                            : `${(item.buyPrice / 10).toFixed(2)} ${t.common.millionShort}`}
+                        </span>
+                      </div>
                     </td>
 
                     {/* Biến Động Mua */}
@@ -250,13 +316,24 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
                         {isBuyUp && <TrendingUp className="w-3 h-3 mr-0.5" />}
                         {isBuyDown && <TrendingDown className="w-3 h-3 mr-0.5" />}
                         {!isBuyUp && !isBuyDown && <Minus className="w-3 h-3 mr-0.5" />}
-                        {formatDelta(item.deltaBuy)} {t.common.millionShort}
+                        {formatDelta(item.deltaBuy / unitDivisor)} {t.common.millionShort}
                       </span>
                     </td>
 
-                    {/* Giá Bán */}
-                    <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 dark:text-white">
-                      {formatCurrencyVND(item.sellPrice)}
+                    {/* Giá Bán (+ dòng phụ 1 chỉ / 1 lượng) */}
+                    <td className="py-3.5 px-4 text-right">
+                      <div className="font-extrabold text-slate-900 dark:text-white">
+                        {(item.sellPrice / unitDivisor).toFixed(2)}{' '}
+                        <span className="text-[10px] font-medium text-slate-400">{primaryUnitSuffix}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-0.5">
+                        {secondaryUnitPrefix}{' '}
+                        <span className="font-semibold text-amber-700 dark:text-amber-400">
+                          {displayUnit === 'CHI'
+                            ? formatCurrencyVND(item.sellPrice)
+                            : `${(item.sellPrice / 10).toFixed(2)} ${t.common.millionShort}`}
+                        </span>
+                      </div>
                     </td>
 
                     {/* Biến Động Bán */}
@@ -273,13 +350,18 @@ export function PriceTable({ prices, changedSymbols, onOpenAlert }: PriceTablePr
                         {isSellUp && <TrendingUp className="w-3 h-3 mr-0.5" />}
                         {isSellDown && <TrendingDown className="w-3 h-3 mr-0.5" />}
                         {!isSellUp && !isSellDown && <Minus className="w-3 h-3 mr-0.5" />}
-                        {formatDelta(item.deltaSell)} {t.common.millionShort}
+                        {formatDelta(item.deltaSell / unitDivisor)} {t.common.millionShort}
                       </span>
                     </td>
 
                     {/* Chênh Lệch Spread */}
                     <td className="py-3.5 px-4 text-right font-bold text-amber-700 dark:text-amber-400">
-                      {formatCurrencyVND(item.spread)}
+                      <div>{(item.spread / unitDivisor).toFixed(2)} {t.common.millionShort}</div>
+                      {displayUnit === 'TAEL' && (
+                        <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500 mt-0.5">
+                          {(item.spread / 10).toFixed(2)} /chỉ
+                        </div>
+                      )}
                     </td>
 
                     {/* Cập Nhật */}

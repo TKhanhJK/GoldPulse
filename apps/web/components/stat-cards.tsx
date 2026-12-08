@@ -4,19 +4,25 @@ import React from 'react';
 import { GoldPriceItem } from '@goldpulse/types';
 import { formatCurrencyVND, formatDelta } from '@/lib/formatters';
 import { usePreferences } from './preferences-provider';
-import { ArrowUpRight, ArrowDownRight, Scale, Activity, Coins } from 'lucide-react';
+import { GoldBrandLogo } from './gold-brand-logo';
+import { ArrowUpRight, ArrowDownRight, Scale, Activity } from 'lucide-react';
 
 interface StatCardsProps {
   prices: GoldPriceItem[];
 }
 
 export function StatCards({ prices }: StatCardsProps) {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
 
   // Lấy dữ liệu SJC miếng làm đại diện chuẩn của thị trường
   const sjc = prices.find((p) => p.symbol === 'SJC_1L') || prices[0];
 
   if (!sjc) return null;
+
+  const oneChiLabel = locale === 'en' ? '1 chi' : '1 chỉ';
+  const buyPerChi = (sjc.buyPrice / 10).toFixed(2);
+  const sellPerChi = (sjc.sellPrice / 10).toFixed(2);
+  const spreadPerChi = (sjc.spread / 10).toFixed(2);
 
   const isBuyUp = sjc.deltaBuy > 0;
   const isBuyDown = sjc.deltaBuy < 0;
@@ -54,13 +60,17 @@ export function StatCards({ prices }: StatCardsProps) {
           <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
             {t.statCards.sjcBuy}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center text-amber-600 dark:text-amber-400">
-            <Coins className="w-4 h-4" />
-          </div>
+          <GoldBrandLogo brand={sjc.source} size="md" />
         </div>
         <div className="mt-3">
           <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white tracking-tight">
             {formatCurrencyVND(sjc.buyPrice)}
+          </div>
+          <div className="mt-1 text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+            {oneChiLabel}:{' '}
+            <span className="text-slate-800 dark:text-slate-200 font-bold">
+              {buyPerChi} {t.common.millionShort}
+            </span>
           </div>
           <div className="mt-2 flex items-center text-xs">
             <span
@@ -87,13 +97,17 @@ export function StatCards({ prices }: StatCardsProps) {
           <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">
             {t.statCards.sjcSell}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center text-amber-600 dark:text-amber-400">
-            <Coins className="w-4 h-4" />
-          </div>
+          <GoldBrandLogo brand={sjc.source} size="md" />
         </div>
         <div className="mt-3">
           <div className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white tracking-tight">
             {formatCurrencyVND(sjc.sellPrice)}
+          </div>
+          <div className="mt-1 text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+            {oneChiLabel}:{' '}
+            <span className="text-amber-700 dark:text-amber-400 font-bold">
+              {sellPerChi} {t.common.millionShort}
+            </span>
           </div>
           <div className="mt-2 flex items-center text-xs">
             <span
@@ -127,6 +141,12 @@ export function StatCards({ prices }: StatCardsProps) {
         <div className="mt-3">
           <div className="text-2xl font-extrabold font-mono text-amber-700 dark:text-amber-400 tracking-tight">
             {formatCurrencyVND(sjc.spread)}
+          </div>
+          <div className="mt-1 text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+            {oneChiLabel}:{' '}
+            <span className="text-amber-700 dark:text-amber-400 font-bold">
+              {spreadPerChi} {t.common.millionShort}
+            </span>
           </div>
           <div className="mt-2 flex items-center text-xs text-slate-500 dark:text-slate-400">
             <span>{t.statCards.spreadDesc}</span>

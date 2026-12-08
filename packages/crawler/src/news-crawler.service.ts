@@ -3,6 +3,7 @@ import { INewsAdapter, NewsCrawlResult, CrawlLogItem } from '@goldpulse/types';
 import { SbvNewsAdapter } from './adapters/sbv-news.adapter';
 import { CafefNewsAdapter } from './adapters/cafef-news.adapter';
 import { CoffeeNewsAdapter } from './adapters/coffee-news.adapter';
+import { RssNewsAdapter } from './adapters/rss-news.adapter';
 import { analyzeNewsArticleWithAi } from './news-sentiment';
 
 export class NewsCrawlerService {
@@ -13,7 +14,12 @@ export class NewsCrawlerService {
     this.adapters =
       adapters && adapters.length > 0
         ? adapters
-        : [new SbvNewsAdapter(), new CafefNewsAdapter(), new CoffeeNewsAdapter()];
+        : [
+            new RssNewsAdapter(),
+            new SbvNewsAdapter(),
+            new CafefNewsAdapter(),
+            new CoffeeNewsAdapter(),
+          ];
     this.db = dbClient || defaultPrisma;
   }
 
