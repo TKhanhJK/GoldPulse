@@ -1049,17 +1049,30 @@ export function AiChatbox({
                   <div className="flex items-center gap-1.5">
                     <h2 className="text-sm font-bold tracking-tight truncate">{t.chatbox.title}</h2>
                     <span
-                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full border shrink-0 max-w-[130px] truncate ${
-                        isCoffeeTheme
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
-                          : 'bg-amber-500/20 text-amber-300 border-amber-400/30'
+                      title={
+                        activeMode === 'local-fallback'
+                          ? locale === 'en'
+                            ? 'Running in Local Fallback mode (configure GEMINI_API_KEY in .env to enable Gemini LLM)'
+                            : 'Đang chạy chế độ Local (thêm GEMINI_API_KEY vào .env để bật Gemini LLM)'
+                          : undefined
+                      }
+                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full border shrink-0 max-w-[140px] truncate ${
+                        activeMode === 'local-fallback'
+                          ? 'bg-slate-700/70 text-slate-200 border-slate-600'
+                          : isCoffeeTheme
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30'
+                            : 'bg-amber-500/20 text-amber-300 border-amber-400/30'
                       }`}
                     >
                       <Sparkles className="w-2.5 h-2.5 shrink-0" />
                       <span className="truncate">
                         {activeMode === 'gemini' && activeModel
                           ? activeModel
-                          : t.chatbox.liveDataBadge}
+                          : activeMode === 'local-fallback'
+                            ? locale === 'en'
+                              ? 'Local Mode'
+                              : 'Chế độ Local'
+                            : t.chatbox.liveDataBadge}
                       </span>
                     </span>
                     {isCloudSynced && (
@@ -1319,7 +1332,13 @@ export function AiChatbox({
 
                   {/* Thẻ chỉ số nổi bật (Metrics) */}
                   {msg.role === 'assistant' && msg.metrics && msg.metrics.length > 0 && (
-                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 w-full max-w-[94%]">
+                    <div
+                      className={`mt-2 grid gap-1.5 w-full ${
+                        isExpanded
+                          ? 'grid-cols-1 sm:grid-cols-3 max-w-[96%]'
+                          : 'grid-cols-1 sm:grid-cols-2 max-w-[94%]'
+                      }`}
+                    >
                       {msg.metrics.map((metric, idx) => (
                         <div
                           key={`${msg.id}_metric_${idx}`}

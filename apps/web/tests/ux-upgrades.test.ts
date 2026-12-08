@@ -6,6 +6,13 @@ import { NextRequest } from 'next/server';
 import { clearRateLimitStore } from '../lib/rate-limit';
 import { resetNewsRefreshCooldown } from '../lib/news-intelligence';
 import { POST as postNewsRefresh } from '../app/api/news/refresh/route';
+import { serializeMarketContextForPrompt, type ChatMarketContext } from '../lib/chat-context';
+import {
+  buildStalenessNotice,
+  detectFactCheckClaim,
+  detectGoldUnitPreference,
+  generateChatReply,
+} from '../lib/chat-service';
 
 describe('UX & Content Upgrades — Numeric Font, Brand Logos, 1-Chi Price, Expandable Chatbox & RSS News', () => {
   beforeEach(() => {
@@ -158,5 +165,64 @@ describe('UX & Content Upgrades — Numeric Font, Brand Logos, 1-Chi Price, Expa
     const secondJson = await secondRes.json();
     expect(secondJson.cached).toBe(true);
     expect(crawlSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('6. Chatbox kiểm chứng "đúng hay sai" theo đơn vị 1 chỉ, hiển thị đủ SJC miếng + nhẫn 9999 và cảnh báo dữ liệu cũ', async () => {
+    const msg =
+      'Hôm nay (08/12/2026), giá 1 chỉ vàng miếng SJC và vàng nhẫn 9999 phổ biến quanh mức 13,28 – 13,80 triệu đồng/chỉ, tùy thương hiệu và loại vàng đúng hay sai';
+
+    expect(detectGoldUnitPreference(msg)).toBe('CHI');
+    expect(detectFactCheckClaim(msg)).toEqual({ min: 13.28, max: 13.8, unit: 'CHI' });
+    expect(buildStalenessNotice(msg, '2026-12-03T10:59:00.000Z')).toContain('03/12/2026');
+
+    const ctx: ChatMarketContext = {
+      targetSymbol: 'SJC_NHAN',
+      scope: 'GOLD',
+      updatedAt: '2026-12-03T10:59:00.000Z',
+      prices: [
+        {
+          id: 'g1',
+          symbol: 'SJC_1L',
+          name: 'Vàng miếng SJC 1L - 10L',
+          source: 'SJC',
+          buyPrice: 91.5,
+          sellPrice: 93.5,
+          deltaBuy: 0.5,
+          deltaSell: 0.5,
+          spread: 2.0,
+          updatedAt: '2026-12-03T10:59:00.000Z',
+        },
+        {
+          id: 'g2',
+          symbol: 'SJC_NHAN',
+          name: 'Vàng nhẫn SJC 99,99%',
+          source: 'SJC',
+          buyPrice: 90.8,
+          sellPrice: 92.2,
+          deltaBuy: 0.4,
+          deltaSell: 0.4,
+          spread: 1.4,
+          updatedAt: '2026-12-03T10:59:00.000Z',
+        },
+      ],
+      worldGold: null,
+      forecast: null,
+      news: [],
+      userAlerts: [],
+      user: null,
+    };
+
+    const promptCtx = serializeMarketContextForPrompt(ctx);
+    expect(promptCtx).toContain('1 chỉ: Mua 9.15 — Bán 9.35 tr/chỉ');
+
+    const res = await generateChatReply({ message: msg, context: ctx }, { apiKey: '' });
+    expect(res.success).toBe(true);
+    expect(res.reply).toContain('CHƯA KHỚP / SAI');
+    expect(res.reply).toContain('SJC_1L');
+    expect(res.reply).toContain('SJC_NHAN');
+    expect(res.reply).toContain('9.35 tr/chỉ');
+    expect(res.reply).toContain('9.22 tr/chỉ');
+    expect(res.reply).toContain('03/12/2026');
+    expect(res.metrics?.[0]?.value).toContain('tr/chỉ');
   });
 });

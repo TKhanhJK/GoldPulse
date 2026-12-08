@@ -394,14 +394,25 @@ export async function buildChatMarketContext(options: {
 export function serializeMarketContextForPrompt(ctx: ChatMarketContext): string {
   const sections: string[] = [];
 
+  const updatedDate = new Date(ctx.updatedAt);
+  const ageHours = Number.isNaN(updatedDate.getTime())
+    ? 0
+    : Math.max(0, Math.round((Date.now() - updatedDate.getTime()) / (60 * 60 * 1000)));
+  const freshnessNote =
+    ageHours >= 24
+      ? ` | CẢNH BÁO DỮ LIỆU CŨ: Bản ghi mới nhất trong DB đã cách hiện tại ~${Math.round(ageHours / 24)} ngày (hôm nay là ${new Date().toISOString().slice(0, 10)})`
+      : '';
+
   sections.push(
-    `Thời điểm dữ liệu GoldPulse: ${ctx.updatedAt}${ctx.scope ? ` | Phạm vi thị trường đang chọn: ${ctx.scope}` : ''}`
+    `Thời điểm dữ liệu GoldPulse: ${ctx.updatedAt}${ctx.scope ? ` | Phạm vi thị trường đang chọn: ${ctx.scope}` : ''}${freshnessNote}`
   );
 
   if (ctx.prices.length > 0) {
     const priceLines = ctx.prices.map((p) => {
       const deltaSign = p.deltaSell > 0 ? '+' : '';
-      return `- ${p.name} (${p.symbol} | ${p.source}): Mua ${p.buyPrice.toFixed(2)} | Bán ${p.sellPrice.toFixed(2)} triệu VNĐ/lượng | Spread ${p.spread.toFixed(2)} tr | Biến động bán ${deltaSign}${p.deltaSell.toFixed(2)} tr`;
+      const buyPerChi = (p.buyPrice / 10).toFixed(2);
+      const sellPerChi = (p.sellPrice / 10).toFixed(2);
+      return `- ${p.name} (${p.symbol} | ${p.source}): Mua ${p.buyPrice.toFixed(2)} | Bán ${p.sellPrice.toFixed(2)} triệu VNĐ/lượng (1 chỉ: Mua ${buyPerChi} — Bán ${sellPerChi} tr/chỉ) | Spread ${p.spread.toFixed(2)} tr | Biến động bán ${deltaSign}${p.deltaSell.toFixed(2)} tr`;
     });
     sections.push(`1. GIÁ VÀNG TRONG NƯỚC MỚI NHẤT:\n${priceLines.join('\n')}`);
   } else {
