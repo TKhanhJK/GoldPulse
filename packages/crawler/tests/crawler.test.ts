@@ -283,5 +283,50 @@ describe('Crawler Engine & Adapter Pattern Tests', () => {
       vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { DataList: { Data: [] } } });
       await expect(btmc.fetchPrices()).rejects.toThrow('[BTMC]');
     });
+
+    it('Bóc tách đúng nguồn giá thực tế công khai mới (PNJ edge-api JSON & bảng 4 cột SJC/DOJI/BTMC)', () => {
+      const pnj = new PnjAdapter();
+      const pnjParsed = pnj.parseJson({
+        data: [
+          { masp: 'SJC', tensp: 'Vàng miếng SJC 999.9', giamua: 13250, giaban: 13650 },
+          { masp: 'N24K', tensp: 'Nhẫn Trơn PNJ 999.9', giamua: 12900, giaban: 13360 },
+          { masp: '24K', tensp: 'Vàng nữ trang 999.9', giamua: 12800, giaban: 13300 },
+        ],
+      });
+      expect(pnjParsed).toHaveLength(2);
+      expect(pnjParsed[0]).toMatchObject({ symbol: 'PNJ_24K', buyPrice: 129, sellPrice: 133.6 });
+      expect(pnjParsed[1]).toMatchObject({ symbol: 'PNJ_TRANGSUC', buyPrice: 128, sellPrice: 133 });
+
+      const sjc = new SjcAdapter();
+      const sjcHtml = `<table>
+        <tr><td>Hồ Chí Minh</td><td>Vàng SJC 1L, 10L, 1KG</td><td>132.500</td><td>136.500</td></tr>
+        <tr><td>Vàng nhẫn SJC 99,99% 1 chỉ, 2 chỉ, 5 chỉ</td><td>132.300</td><td>136.300</td></tr>
+      </table>`;
+      const sjcParsed = sjc.parseHtml(sjcHtml);
+      expect(sjcParsed).toHaveLength(2);
+      expect(sjcParsed[0]).toMatchObject({ symbol: 'SJC_1L', buyPrice: 132.5, sellPrice: 136.5 });
+      expect(sjcParsed[1]).toMatchObject({ symbol: 'SJC_NHAN', buyPrice: 132.3, sellPrice: 136.3 });
+
+      const doji = new DojiAdapter();
+      const dojiHtml = `<table>
+        <tr><td>Hà Nội</td><td>Bạc DOJI 99.9 - 1 Lượng</td><td>16.960</td><td>17.660</td></tr>
+        <tr><td>SJC Lẻ</td><td>132.500</td><td>136.500</td></tr>
+        <tr><td>Nhẫn tròn 999 Hưng Thịnh Vượng</td><td>132.500</td><td>136.500</td></tr>
+      </table>`;
+      const dojiParsed = doji.parseHtml(dojiHtml);
+      expect(dojiParsed).toHaveLength(2);
+      expect(dojiParsed[0]).toMatchObject({ symbol: 'DOJI_HN', buyPrice: 132.5, sellPrice: 136.5 });
+      expect(dojiParsed[1]).toMatchObject({ symbol: 'DOJI_NHAN', buyPrice: 132.5, sellPrice: 136.5 });
+
+      const btmc = new BtmcAdapter();
+      const btmcHtml = `<table>
+        <tr><td>VRTL</td><td>Nhẫn tròn trơn 999.9 (24k)</td><td>132.500</td><td>136.500</td></tr>
+        <tr><td>Vàng SJC</td><td>Vàng miếng 999.9 (24k)</td><td>132.500</td><td>136.500</td></tr>
+      </table>`;
+      const btmcParsed = btmc.parseHtml(btmcHtml);
+      expect(btmcParsed).toHaveLength(2);
+      expect(btmcParsed[0]).toMatchObject({ symbol: 'BTMC_NHAN', buyPrice: 132.5, sellPrice: 136.5 });
+      expect(btmcParsed[1]).toMatchObject({ symbol: 'BTMC_SJC', buyPrice: 132.5, sellPrice: 136.5 });
+    });
   });
 });

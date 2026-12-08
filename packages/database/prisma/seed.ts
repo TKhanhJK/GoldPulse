@@ -120,15 +120,17 @@ async function main() {
   await prisma.news.createMany({ data: newsList });
   console.log(`-> Đã seed ${newsList.length} tin tức & chính sách thị trường.`);
 
-  // 3. Seed Dữ liệu Giá vàng 30 ngày qua (SJC, DOJI, PNJ)
+  // 3. Seed Dữ liệu Giá vàng 30 ngày qua (SJC, DOJI, PNJ, BTMC) sát mặt bằng thị trường thực tế
   const symbols = [
-    { symbol: 'SJC_1L', name: 'Vàng miếng SJC 1L - 10L', source: 'SJC', baseBuy: 87.5, baseSell: 89.5 },
-    { symbol: 'SJC_NHAN', name: 'Vàng nhẫn SJC 99,99% (1 chỉ, 2 chỉ)', source: 'SJC', baseBuy: 86.8, baseSell: 88.2 },
-    { symbol: 'DOJI_HN', name: 'DOJI Hà Nội (Vàng miếng)', source: 'DOJI', baseBuy: 87.5, baseSell: 89.5 },
-    { symbol: 'DOJI_HCM', name: 'DOJI TP.HCM (Vàng miếng)', source: 'DOJI', baseBuy: 87.5, baseSell: 89.5 },
-    { symbol: 'DOJI_NHAN', name: 'Nhẫn Tròn 9999 Hưng Thịnh Vượng', source: 'DOJI', baseBuy: 86.9, baseSell: 88.3 },
-    { symbol: 'PNJ_24K', name: 'Vàng PNJ 24K', source: 'PNJ', baseBuy: 86.7, baseSell: 88.1 },
-    { symbol: 'PNJ_TRANGSUC', name: 'Vàng nữ trang 999.9 PNJ', source: 'PNJ', baseBuy: 86.5, baseSell: 87.9 },
+    { symbol: 'SJC_1L', name: 'Vàng miếng SJC 1L - 10L', source: 'SJC', baseBuy: 129.8, baseSell: 133.8 },
+    { symbol: 'SJC_NHAN', name: 'Vàng nhẫn SJC 99,99% (1 chỉ, 2 chỉ)', source: 'SJC', baseBuy: 129.6, baseSell: 133.6 },
+    { symbol: 'DOJI_HN', name: 'DOJI Hà Nội (Vàng miếng)', source: 'DOJI', baseBuy: 129.8, baseSell: 133.8 },
+    { symbol: 'DOJI_HCM', name: 'DOJI TP.HCM (Vàng miếng)', source: 'DOJI', baseBuy: 129.8, baseSell: 133.8 },
+    { symbol: 'DOJI_NHAN', name: 'Nhẫn Tròn 9999 Hưng Thịnh Vượng', source: 'DOJI', baseBuy: 129.8, baseSell: 133.8 },
+    { symbol: 'PNJ_24K', name: 'Vàng PNJ 24K', source: 'PNJ', baseBuy: 126.4, baseSell: 131.0 },
+    { symbol: 'PNJ_TRANGSUC', name: 'Vàng nữ trang 999.9 PNJ', source: 'PNJ', baseBuy: 125.4, baseSell: 130.4 },
+    { symbol: 'BTMC_SJC', name: 'Vàng miếng SJC tại BTMC', source: 'BTMC', baseBuy: 129.8, baseSell: 133.8 },
+    { symbol: 'BTMC_NHAN', name: 'Nhẫn tròn trơn Vàng Rồng Thăng Long (BTMC)', source: 'BTMC', baseBuy: 129.8, baseSell: 133.8 },
   ];
 
   const now = new Date();
@@ -137,14 +139,14 @@ async function main() {
   // Tạo dữ liệu cho 30 ngày trước đến ngày hôm nay
   for (let daysAgo = 30; daysAgo >= 0; daysAgo--) {
     const date = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
-    // Độ lệch theo ngày (-1.5 đến +2.0)
-    const trendFactor = Math.sin((30 - daysAgo) / 4) * 1.8 + ((30 - daysAgo) * 0.08);
+    // Độ lệch theo ngày (-1.5 đến +2.7) tiệm cận mặt bằng thực tế (~132.5 - 136.5 triệu/lượng)
+    const trendFactor = Math.sin((30 - daysAgo) / 4) * 1.4 + ((30 - daysAgo) * 0.09);
 
     for (const item of symbols) {
       // Một chút nhiễu nhẹ giữa các nguồn
       const noise = (Math.random() - 0.5) * 0.2;
       const buy = Math.round((item.baseBuy + trendFactor + noise) * 10) / 10;
-      const spread = item.symbol.includes('NHAN') ? 1.4 : 2.0;
+      const spread = Math.round((item.baseSell - item.baseBuy) * 10) / 10;
       const sell = Math.round((buy + spread) * 10) / 10;
 
       pricesToCreate.push({
@@ -161,9 +163,9 @@ async function main() {
   // Thêm 1 phiên giá cập nhật cách đây vài tiếng để tạo delta cho ngày mới nhất
   const earlierToday = new Date(now.getTime() - 4 * 60 * 60 * 1000);
   for (const item of symbols) {
-    const buy = item.baseBuy + 0.3;
-    const spread = item.symbol.includes('NHAN') ? 1.4 : 2.0;
-    const sell = buy + spread;
+    const buy = Math.round((item.baseBuy + 2.4) * 10) / 10;
+    const spread = Math.round((item.baseSell - item.baseBuy) * 10) / 10;
+    const sell = Math.round((buy + spread) * 10) / 10;
     pricesToCreate.push({
       symbol: item.symbol,
       name: item.name,

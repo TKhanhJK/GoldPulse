@@ -3,6 +3,7 @@ import { IGoldPriceAdapter, ScrapedGoldPrice, normalizePrice } from './base';
 import { fetchWithRetry, FetchRetryOptions } from '../utils/http';
 
 const DEFAULT_SJC_URLS = [
+  'https://giavang.org/trong-nuoc/sjc/',
   'https://sjc.com.vn/xml/tygiavang.xml',
   'https://sjc.com.vn/giavang/nhan',
 ];
@@ -123,16 +124,18 @@ export class SjcAdapter implements IGoldPriceAdapter {
     $('table tr').each((_, row) => {
       const cols = $(row).find('td');
       if (cols.length >= 3) {
-        const typeText = $(cols[0]).text().trim();
-        const buyText = $(cols[1]).text().trim();
-        const sellText = $(cols[2]).text().trim();
+        // Hỗ trợ cả bảng 3 cột [Loại, Mua, Bán] lẫn bảng 4 cột [Khu vực, Loại, Mua, Bán] (giavang.org)
+        const offset = cols.length >= 4 ? 1 : 0;
+        const typeText = $(cols[offset]).text().trim();
+        const buyText = $(cols[offset + 1]).text().trim();
+        const sellText = $(cols[offset + 2]).text().trim();
 
         const classified = classifySjcItem(typeText);
         if (classified) {
           const buyPrice = normalizePrice(buyText);
           const sellPrice = normalizePrice(sellText);
 
-          if (buyPrice > 0 && sellPrice > 0 && !results.some((r) => r.symbol === classified.symbol)) {
+          if (buyPrice >= 50 && sellPrice >= 50 && !results.some((r) => r.symbol === classified.symbol)) {
             results.push({
               symbol: classified.symbol,
               name: classified.name,

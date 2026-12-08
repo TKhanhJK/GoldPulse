@@ -1,20 +1,29 @@
+import * as cheerio from 'cheerio';
 import { IGoldPriceAdapter, ScrapedGoldPrice, normalizePrice } from './base';
 import { fetchWithRetry, FetchRetryOptions } from '../utils/http';
 
-const DEFAULT_BTMC_URL =
-  'http://api.btmc.vn/api/BTMCAPI/getpricebtmc?key=3kd8ub1llcg9t45hnoh8hmn7t5kc2v';
+const DEFAULT_BTMC_URLS = [
+  'https://giavang.org/trong-nuoc/bao-tin-minh-chau/',
+  'http://api.btmc.vn/api/BTMCAPI/getpricebtmc?key=3kd8ub1llcg9t45hnoh8hmn7t5kc2v',
+];
 
 /**
- * Adapter thu thập giá vàng từ Bảo Tín Minh Châu (BTMC) qua endpoint JSON công khai.
+ * Adapter thu thập giá vàng từ Bảo Tín Minh Châu (BTMC) qua nguồn công khai HTML/JSON.
  * Tự động bóc tách Vàng miếng SJC tại BTMC (BTMC_SJC) và Nhẫn tròn trơn Vàng Rồng Thăng Long (BTMC_NHAN).
  */
 export class BtmcAdapter implements IGoldPriceAdapter {
   readonly source = 'BTMC';
-  private url: string;
+  private urls: string[];
   private retryOptions?: FetchRetryOptions;
 
-  constructor(url = DEFAULT_BTMC_URL, retryOptions?: FetchRetryOptions) {
-    this.url = url;
+  constructor(urlOrUrls?: string | string[], retryOptions?: FetchRetryOptions) {
+    if (Array.isArray(urlOrUrls) && urlOrUrls.length > 0) {
+      this.urls = urlOrUrls;
+    } else if (typeof urlOrUrls === 'string' && urlOrUrls.trim()) {
+      this.urls = [urlOrUrls.trim()];
+    } else {
+      this.urls = [...DEFAULT_BTMC_URLS];
+    }
     this.retryOptions = retryOptions;
   }
 
@@ -81,17 +90,98 @@ export class BtmcAdapter implements IGoldPriceAdapter {
     return results;
   }
 
-  async fetchPrices(): Promise<ScrapedGoldPrice[]> {
-    const raw = await fetchWithRetry<unknown>(this.url, this.retryOptions);
-    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    const parsed = this.parseJson(data);
+  public parseHtml(html: string): ScrapedGoldPrice[] {
+    const $ = cheerio.load(html);
+    const results: ScrapedGoldPrice[] = [];
+    let currentGroup = '';
 
-    if (parsed.length === 0) {
-      throw new Error(
-        `[${this.source}] Không bóc tách được dữ liệu giá hợp lệ từ ${this.url} (cấu trúc API có thể đã thay đổi)`
-      );
+    $('table tr').each((_, row) => {
+      const cells = $(row).find('th, td');
+      if (cells.length < 3) return;
+
+      let typeText = '';
+      let buyText = '';
+      let sellText = '';
+
+      if (cells.length >= 4) {
+        currentGroup = $(cells[0]).text().trim().toLowerCase();
+        typeText = $(cells[1]).text().trim();
+        buyText = $(cells[2]).text().trim();
+        sellText = $(cells[3]).text().trim();
+      } else {
+        typeText = $(cells[0]).text().trim();
+        buyText = $(cells[1]).text().trim();
+        sellText = $(cells[2]).text().trim();
+      }
+
+      const lower = typeText.toLowerCase();
+      if (lower.includes('0.1') || lower.includes('đồng xu')) return;
+
+      let symbol: string | null = null;
+      let displayName: string | null = null;
+
+      if (lower.includes('nhẫn tròn trơn') || lower.includes('rồng thăng long')) {
+        symbol = 'BTMC_NHAN';
+        displayName = 'Nhẫn tròn trơn Vàng Rồng Thăng Long (BTMC)';
+      } else if (
+        (currentGroup.includes('sjc') || lower.includes('sjc')) &&
+        (lower.includes('miếng') || lower.includes('vàng'))
+      ) {
+        symbol = 'BTMC_SJC';
+        displayName = 'Vàng miếng SJC tại BTMC';
+      }
+
+      if (!symbol || !displayName) return;
+
+      const buyPrice = normalizePrice(buyText);
+      const sellPrice = normalizePrice(sellText);
+
+      if (buyPrice >= 50 && sellPrice >= 50 && !results.some((r) => r.symbol === symbol)) {
+        results.push({
+          symbol,
+          name: displayName,
+          buyPrice,
+          sellPrice,
+          source: this.source,
+        });
+      }
+    });
+
+    return results;
+  }
+
+  private parsePayload(raw: unknown): ScrapedGoldPrice[] {
+    if (typeof raw !== 'string') {
+      return this.parseJson(raw);
+    }
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        return this.parseJson(JSON.parse(trimmed));
+      } catch {
+        // Fallback sang HTML
+      }
+    }
+    return this.parseHtml(trimmed);
+  }
+
+  async fetchPrices(): Promise<ScrapedGoldPrice[]> {
+    const errors: string[] = [];
+
+    for (const targetUrl of this.urls) {
+      try {
+        const raw = await fetchWithRetry<unknown>(targetUrl, this.retryOptions);
+        const parsed = this.parsePayload(raw);
+        if (parsed.length > 0) {
+          return parsed;
+        }
+        errors.push(`Không bóc tách được dữ liệu giá hợp lệ từ ${targetUrl}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        errors.push(`${targetUrl}: ${msg}`);
+      }
     }
 
-    return parsed;
+    throw new Error(`[${this.source}] ${errors.join(' | ')}`);
   }
 }
