@@ -82,6 +82,7 @@ model User {
   notifications       Notification[]
   holdings            PortfolioHolding[]
   passwordResetTokens PasswordResetToken[]
+  chatMessages        ChatMessage[]
 }
 
 // 5. Cấu hình Cảnh báo Giá (Price Alert Rules — Vàng & Cà phê)
@@ -169,4 +170,19 @@ model PasswordResetToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// 10. Lịch sử hội thoại Trợ lý AI đồng bộ đa thiết bị (Agentic Chat Persistence)
+model ChatMessage {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String   // user | assistant
+  content   String
+  mode      String?  // gemini | local-fallback
+  model     String?
+  metadata  String?  // JSON string: metrics, chart, citations, dataSources, dataUpdatedAt, toolCalls, actionDraft, suggestedQuestions
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
 }

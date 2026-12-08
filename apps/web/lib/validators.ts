@@ -20,6 +20,7 @@ export type ChatValidationResult =
         selectedSymbol?: string;
         modelTier: ChatModelTier;
         scope?: ChatMarketScope;
+        stream: boolean;
       };
     }
   | { ok: false; error: string };
@@ -162,6 +163,8 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
     }
   }
 
+  const stream = record.stream === true;
+
   return {
     ok: true,
     value: {
@@ -170,6 +173,7 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
       selectedSymbol,
       modelTier,
       scope,
+      stream,
     },
   };
 }

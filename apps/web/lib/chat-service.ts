@@ -1,4 +1,5 @@
 import {
+  ChatAlertDraftAction,
   ChatChartData,
   ChatCitation,
   ChatHighlightMetric,
@@ -6,6 +7,9 @@ import {
   ChatModelTier,
   ChatProviderMode,
   ChatResponsePayload,
+  ChatStreamEvent,
+  ChatToolCallTrace,
+  ChatToolName,
   PriceHistoryPoint,
 } from '@goldpulse/types';
 import {
@@ -13,6 +17,13 @@ import {
   normalizeVietnameseText,
   serializeMarketContextForPrompt,
 } from './chat-context';
+import {
+  ChatToolDependencies,
+  detectLocalAgenticTools,
+  executeChatTool,
+  GEMINI_TOOL_DECLARATIONS,
+  getToolDisplayLabel,
+} from './chat-tools';
 import { getPriceUnitForSymbol, isCoffeeSymbol } from './market-constants';
 import { formatCoffeeDelta, formatCoffeePrice, formatPriceByUnit } from './formatters';
 import { getQuantityUnitLabel } from './portfolio-math';
@@ -43,7 +54,8 @@ const SYSTEM_INSTRUCTION = [
   '2. Trả lời bằng tiếng Việt sắc sảo, có chiều sâu phân tích tài chính & hàng hóa, trình bày mạch lạc bằng gạch đầu dòng và chữ **in đậm** cho số liệu quan trọng.',
   '3. Đơn vị bắt buộc chuẩn xác: Vàng trong nước là "triệu VNĐ/lượng" (nêu rõ cả Mua vào và Bán ra), Vàng thế giới là "USD/oz"; Cà phê Tây Nguyên là "VNĐ/kg", Robusta London là "USD/tấn", Arabica New York là "USc/lb"; Danh mục tổng hợp quy đổi ra "VNĐ". Khi so sánh Vàng và Cà phê, phải so sánh theo tỷ lệ phần trăm (%) thay đổi chứ không so trực tiếp trị số thô khác đơn vị.',
   '4. Không đưa ra cam kết lợi nhuận hay lời khuyên "chắc chắn nên mua/bán". Khi người dùng hỏi có nên mua/bán không, hãy phân tích đa chiều rủi ro và nhấn mạnh đây là thông tin tham khảo.',
-  '5. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi Vàng, Cà phê & Danh mục tài sản trên GoldPulse (như Bitcoin, chứng khoán, thời tiết, xăng dầu, bất động sản, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE], bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá không liên quan.',
+  '5. SỬ DỤNG CÔNG CỤ AGENTIC (FUNCTION CALLING): Khi người dùng hỏi lịch sử dài hơn 30 ngày (90d/6m/1y), hãy gọi `get_price_history`; khi hỏi dự báo 14 hoặc 30 ngày hay dự báo cho mã cụ thể, hãy gọi `run_prediction`; khi so sánh đa tài sản/thương hiệu, hãy gọi `compare_assets`; khi yêu cầu mô phỏng kịch bản What-If (tăng/giảm %) lên danh mục, hãy gọi `simulate_portfolio`; khi yêu cầu đặt/tạo cảnh báo giá, hãy gọi `draft_price_alert` để dựng thẻ xác nhận 1 chạm cho người dùng.',
+  '6. QUY TẮC TRUNG THỰC KHI KHÔNG CÓ THÔNG TIN: Nếu câu hỏi nằm ngoài phạm vi Vàng, Cà phê & Danh mục tài sản trên GoldPulse (như Bitcoin, chứng khoán, thời tiết, xăng dầu, bất động sản, kiến thức đời sống...) HOẶC hỏi dữ liệu không tồn tại trong khối [DỮ LIỆU THỊ TRƯỜNG GOLDPULSE], bạn BẮT BUỘC phải trả lời thẳng là "Tôi không biết / không có thông tin về nội dung này" và TUYỆT ĐỐI KHÔNG tự ý liệt kê bảng giá không liên quan.',
 ].join('\n');
 
 /**
@@ -1651,17 +1663,248 @@ export function generateLocalFallbackReply(
   return parts.join('\n\n');
 }
 
+interface GeminiFunctionCallPart {
+  name?: string;
+  args?: Record<string, unknown>;
+}
+
+interface GeminiResponsePart {
+  text?: string;
+  functionCall?: GeminiFunctionCallPart;
+}
+
 interface GeminiCandidateResponse {
   candidates?: Array<{
     content?: {
-      parts?: Array<{
-        text?: string;
-      }>;
+      role?: string;
+      parts?: GeminiResponsePart[];
     };
   }>;
   error?: {
     message?: string;
   };
+}
+
+interface GeminiContentTurn {
+  role: 'user' | 'model';
+  parts: Array<
+    | { text: string }
+    | { functionCall: { name: string; args: Record<string, unknown> } }
+    | { functionResponse: { name: string; response: Record<string, unknown> } }
+  >;
+}
+
+const ALLOWED_TOOL_NAMES = new Set<ChatToolName>([
+  'get_price_history',
+  'run_prediction',
+  'compare_assets',
+  'simulate_portfolio',
+  'draft_price_alert',
+]);
+
+const MAX_AGENT_TOOL_ROUNDS = 3;
+
+function emitChunkedTextDelta(
+  text: string,
+  onEvent?: (event: ChatStreamEvent) => void
+): void {
+  if (!onEvent || !text) return;
+  const chunkSize = 36;
+  for (let i = 0; i < text.length; i += chunkSize) {
+    onEvent({ type: 'delta', text: text.slice(i, i + chunkSize) });
+  }
+}
+
+export interface GeminiAgentLoopResult {
+  replyText: string;
+  toolCalls: ChatToolCallTrace[];
+  chart?: ChatChartData;
+  metrics: ChatHighlightMetric[];
+  actionDraft?: ChatAlertDraftAction;
+  dataSources: string[];
+}
+
+/**
+ * Gọi Google Gemini REST API với vòng lặp Agentic Function Calling (tối đa 3 lượt gọi tool).
+ * Tương thích hoàn toàn với phản hồi text trực tiếp nếu model không cần gọi công cụ.
+ */
+export async function callGeminiAgentWithTools(params: {
+  apiKey: string;
+  model: string;
+  message: string;
+  history: ChatHistoryTurn[];
+  marketContextText: string;
+  context: ChatMarketContext;
+  maxOutputTokens?: number;
+  fetcher?: GeminiFetcher;
+  timeoutMs?: number;
+  toolDeps?: ChatToolDependencies;
+  onEvent?: (event: ChatStreamEvent) => void;
+}): Promise<GeminiAgentLoopResult> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    params.model
+  )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+
+  const contents: GeminiContentTurn[] = [];
+
+  for (const turn of params.history) {
+    contents.push({
+      role: turn.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: turn.content }],
+    });
+  }
+
+  contents.push({
+    role: 'user',
+    parts: [
+      {
+        text: `[DỮ LIỆU THỊ TRƯỜNG GOLDPULSE HIỆN TẠI]\n${params.marketContextText}\n\n[CÂU HỎI CỦA NGƯỜI DÙNG]\n${params.message}`,
+      },
+    ],
+  });
+
+  const fetchFn: GeminiFetcher =
+    params.fetcher ??
+    (async (url, init) => {
+      const res = await fetch(url, init);
+      return {
+        ok: res.ok,
+        status: res.status,
+        json: () => res.json(),
+      };
+    });
+
+  const toolCalls: ChatToolCallTrace[] = [];
+  let toolChart: ChatChartData | undefined;
+  const toolMetrics: ChatHighlightMetric[] = [];
+  let toolActionDraft: ChatAlertDraftAction | undefined;
+  const toolDataSources: string[] = [];
+
+  for (let round = 0; round <= MAX_AGENT_TOOL_ROUNDS; round++) {
+    const payload = {
+      systemInstruction: {
+        parts: [{ text: SYSTEM_INSTRUCTION }],
+      },
+      contents,
+      tools: [
+        {
+          functionDeclarations: GEMINI_TOOL_DECLARATIONS,
+        },
+      ],
+      toolConfig: {
+        functionCallingConfig: {
+          mode: round < MAX_AGENT_TOOL_ROUNDS ? 'AUTO' : 'NONE',
+        },
+      },
+      generationConfig: {
+        temperature: 0.25,
+        topP: 0.9,
+        maxOutputTokens: params.maxOutputTokens ?? 1500,
+      },
+    };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? GEMINI_TIMEOUT_MS);
+
+    let data: GeminiCandidateResponse;
+    try {
+      const response = await fetchFn(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      data = (await response.json()) as GeminiCandidateResponse;
+
+      if (!response.ok) {
+        const apiErr = data?.error?.message || `HTTP ${response.status}`;
+        throw new Error(`Gemini API trả về lỗi: ${apiErr}`);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const parts = data?.candidates?.[0]?.content?.parts ?? [];
+    const functionCalls = parts
+      .map((p) => p.functionCall)
+      .filter(
+        (fc): fc is { name: ChatToolName; args: Record<string, unknown> } =>
+          Boolean(fc && typeof fc.name === 'string' && ALLOWED_TOOL_NAMES.has(fc.name as ChatToolName))
+      )
+      .map((fc) => ({
+        name: fc.name,
+        args: fc.args && typeof fc.args === 'object' ? fc.args : {},
+      }));
+
+    if (functionCalls.length > 0 && round < MAX_AGENT_TOOL_ROUNDS) {
+      contents.push({
+        role: 'model',
+        parts: functionCalls.map((fc) => ({
+          functionCall: { name: fc.name, args: fc.args },
+        })),
+      });
+
+      const responseParts: Array<{
+        functionResponse: { name: string; response: Record<string, unknown> };
+      }> = [];
+
+      for (const fc of functionCalls) {
+        const runningTrace: ChatToolCallTrace = {
+          id: `running_${round}_${fc.name}_${Date.now()}`,
+          name: fc.name,
+          label: getToolDisplayLabel(fc.name),
+          args: fc.args,
+          status: 'running',
+        };
+        params.onEvent?.({ type: 'tool_start', tool: runningTrace });
+
+        const execResult = await executeChatTool(fc.name, fc.args, params.context, params.toolDeps);
+        toolCalls.push(execResult.trace);
+        params.onEvent?.({ type: 'tool_result', tool: execResult.trace });
+
+        if (execResult.chart) toolChart = execResult.chart;
+        if (execResult.metrics?.length) toolMetrics.push(...execResult.metrics);
+        if (execResult.actionDraft) toolActionDraft = execResult.actionDraft;
+        if (execResult.dataSources?.length) toolDataSources.push(...execResult.dataSources);
+
+        responseParts.push({
+          functionResponse: {
+            name: fc.name,
+            response: execResult.result,
+          },
+        });
+      }
+
+      contents.push({
+        role: 'user',
+        parts: responseParts,
+      });
+      continue;
+    }
+
+    const replyText = parts
+      .map((p) => p.text || '')
+      .join('')
+      .trim();
+
+    if (!replyText) {
+      throw new Error('Gemini API không trả về nội dung văn bản hợp lệ');
+    }
+
+    return {
+      replyText,
+      toolCalls,
+      chart: toolChart,
+      metrics: toolMetrics,
+      actionDraft: toolActionDraft,
+      dataSources: toolDataSources,
+    };
+  }
+
+  throw new Error('Gemini Agent vượt quá số lượt gọi công cụ tối đa');
 }
 
 /**
@@ -1758,9 +2001,10 @@ export async function callGeminiApi(params: {
 }
 
 /**
- * Điều phối tạo câu trả lời cho Trợ lý AI GoldPulse:
- * - Ưu tiên gọi chuỗi model Gemini mạnh nhất (mặc định gemini-4-carbon -> gemini-4-neon -> gemini-2.5-pro -> gemini-2.5-flash)
- * - Tự động fallback sang bộ phân tích dữ liệu nội bộ (Local Fallback) nếu thiếu key hoặc tất cả model Gemini đều lỗi
+ * Điều phối tạo câu trả lời cho Trợ lý AI GoldPulse (Agentic Copilot):
+ * - Ưu tiên gọi chuỗi model Gemini kèm Function Calling Tools (get_price_history, run_prediction, compare_assets, simulate_portfolio, draft_price_alert)
+ * - Tự động fallback sang bộ Agentic Local Fallback (vẫn thực thi được các công cụ chuyên sâu cục bộ) khi thiếu key hoặc model lỗi
+ * - Hỗ trợ callback streaming sự kiện (status / tool_start / tool_result / delta / done) cho SSE
  */
 export async function generateChatReply(
   input: {
@@ -1775,6 +2019,8 @@ export async function generateChatReply(
     fallbackModels?: string[];
     fetcher?: GeminiFetcher;
     timeoutMs?: number;
+    toolDeps?: ChatToolDependencies;
+    onEvent?: (event: ChatStreamEvent) => void;
   }
 ): Promise<ChatResponsePayload> {
   const apiKey = (options?.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY)?.trim() || '';
@@ -1794,25 +2040,33 @@ export async function generateChatReply(
   const maxOutputTokens = modelTier === 'balanced' ? 1000 : 1500;
   const history = input.history ?? [];
   const intentFlags = detectIntentFlags(input.message, input.context);
+  const plannedLocalTools = detectLocalAgenticTools(input.message, input.context);
 
-  const metrics = buildHighlightMetrics(input.message, input.context);
+  let metrics = buildHighlightMetrics(input.message, input.context);
   const citations = buildRelevantCitations(input.message, input.context);
-  const chart = buildChatChartData(input.message, input.context);
-  const dataSources = buildDataSources(input.message, input.context);
+  let chart = buildChatChartData(input.message, input.context);
+  let dataSources = buildDataSources(input.message, input.context);
   const suggestedQuestions = buildSuggestedQuestions(input.message, input.context);
 
+  options?.onEvent?.({
+    type: 'status',
+    message: 'Đang kiểm tra dữ liệu thị trường & lập kế hoạch công cụ...',
+  });
+
   // Chặn sớm các câu hỏi rõ ràng ngoài phạm vi dữ liệu GoldPulse hoặc thương hiệu không có trong DB:
-  // Trả lời thẳng "không biết / không có thông tin", không tự động đổ bảng giá hay gọi LLM tốn token.
+  // Không chặn nếu câu hỏi khớp công cụ Agentic (VD: mô phỏng kịch bản hoặc đặt cảnh báo).
   const shouldShortCircuitUnknown =
-    (Boolean(intentFlags.unsupportedBrand) &&
+    plannedLocalTools.length === 0 &&
+    ((Boolean(intentFlags.unsupportedBrand) &&
       !intentFlags.hasTrackedBrand &&
       !intentFlags.hasCoffeeEntity) ||
-    (intentFlags.isOutOfScope && (intentFlags.hasOffTopic || history.length === 0));
+      (intentFlags.isOutOfScope && (intentFlags.hasOffTopic || history.length === 0)));
 
   if (shouldShortCircuitUnknown) {
-    return {
+    const unknownReply = buildUnknownInfoReply(intentFlags.unsupportedBrand);
+    const payload: ChatResponsePayload = {
       success: true,
-      reply: buildUnknownInfoReply(intentFlags.unsupportedBrand),
+      reply: unknownReply,
       mode: 'local-fallback',
       model: 'goldpulse-guard-v1',
       citations: [],
@@ -1822,29 +2076,53 @@ export async function generateChatReply(
       disclaimer: CHAT_DISCLAIMER,
       generatedAt: new Date().toISOString(),
     };
+    emitChunkedTextDelta(unknownReply, options?.onEvent);
+    options?.onEvent?.({ type: 'done', payload });
+    return payload;
   }
 
   let mode: ChatProviderMode = 'local-fallback';
   let usedModel = 'goldpulse-local-v1';
   let reply = '';
+  let toolCalls: ChatToolCallTrace[] = [];
+  let actionDraft: ChatAlertDraftAction | undefined;
 
   if (apiKey) {
     const marketContextText = serializeMarketContextForPrompt(input.context);
 
     for (const candidateModel of modelChain) {
       try {
-        reply = await callGeminiApi({
+        const agentRes = await callGeminiAgentWithTools({
           apiKey,
           model: candidateModel,
           message: input.message,
           history,
           marketContextText,
+          context: input.context,
           maxOutputTokens,
           fetcher: options?.fetcher,
           timeoutMs: options?.timeoutMs,
+          toolDeps: options?.toolDeps,
+          onEvent: options?.onEvent,
         });
+        reply = agentRes.replyText;
         mode = 'gemini';
         usedModel = candidateModel;
+        if (agentRes.toolCalls.length > 0) {
+          toolCalls = agentRes.toolCalls;
+        }
+        if (agentRes.chart) {
+          chart = agentRes.chart;
+        }
+        if (agentRes.metrics.length > 0) {
+          metrics = agentRes.metrics.slice(0, 3);
+        }
+        if (agentRes.actionDraft) {
+          actionDraft = agentRes.actionDraft;
+        }
+        if (agentRes.dataSources.length > 0) {
+          dataSources = Array.from(new Set([...agentRes.dataSources, ...dataSources])).slice(0, 4);
+        }
         break;
       } catch (error) {
         console.warn(
@@ -1853,15 +2131,58 @@ export async function generateChatReply(
         );
       }
     }
-
-    if (mode !== 'gemini') {
-      reply = generateLocalFallbackReply(input.message, input.context);
-    }
-  } else {
-    reply = generateLocalFallbackReply(input.message, input.context);
   }
 
-  return {
+  // Nếu ở chế độ Local Fallback (không có API key hoặc tất cả model Gemini lỗi):
+  // Thực thi bộ công cụ Agentic cục bộ khi câu hỏi yêu cầu (lịch sử dài hạn, dự báo 14/30N, mô phỏng What-If, soạn cảnh báo 1 chạm).
+  if (mode !== 'gemini') {
+    if (plannedLocalTools.length > 0) {
+      const localParts: string[] = [];
+      const localMetrics: ChatHighlightMetric[] = [];
+      const localSources: string[] = [];
+
+      for (const planned of plannedLocalTools) {
+        const runningTrace: ChatToolCallTrace = {
+          id: `local_running_${planned.name}_${Date.now()}`,
+          name: planned.name,
+          label: getToolDisplayLabel(planned.name),
+          args: planned.args,
+          status: 'running',
+        };
+        options?.onEvent?.({ type: 'tool_start', tool: runningTrace });
+
+        const execRes = await executeChatTool(
+          planned.name,
+          planned.args,
+          input.context,
+          options?.toolDeps
+        );
+        toolCalls.push(execRes.trace);
+        options?.onEvent?.({ type: 'tool_result', tool: execRes.trace });
+
+        if (execRes.replyMarkdown) localParts.push(execRes.replyMarkdown);
+        if (execRes.chart) chart = execRes.chart;
+        if (execRes.metrics?.length) localMetrics.push(...execRes.metrics);
+        if (execRes.actionDraft) actionDraft = execRes.actionDraft;
+        if (execRes.dataSources?.length) localSources.push(...execRes.dataSources);
+      }
+
+      if (localParts.length > 0) {
+        reply = localParts.join('\n\n');
+        usedModel = 'goldpulse-agent-local-v2';
+        if (localMetrics.length > 0) metrics = localMetrics.slice(0, 3);
+        if (localSources.length > 0) {
+          dataSources = Array.from(new Set([...localSources, ...dataSources])).slice(0, 4);
+        }
+      } else {
+        reply = generateLocalFallbackReply(input.message, input.context);
+      }
+    } else {
+      reply = generateLocalFallbackReply(input.message, input.context);
+    }
+  }
+
+  const finalPayload: ChatResponsePayload = {
     success: true,
     reply,
     mode,
@@ -1872,7 +2193,14 @@ export async function generateChatReply(
     dataSources,
     dataUpdatedAt: input.context.updatedAt,
     suggestedQuestions,
+    toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+    actionDraft,
     disclaimer: CHAT_DISCLAIMER,
     generatedAt: new Date().toISOString(),
   };
+
+  emitChunkedTextDelta(reply, options?.onEvent);
+  options?.onEvent?.({ type: 'done', payload: finalPayload });
+
+  return finalPayload;
 }

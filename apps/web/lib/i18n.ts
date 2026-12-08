@@ -411,6 +411,14 @@ export interface Translations {
     errMaxLengthSuffix: string;
     errNoReply: string;
     errConnection: string;
+    syncedBadge: string;
+    toolsUsedLabel: string;
+    alertDraftTitle: string;
+    alertConfirmBtn: string;
+    alertConfirmingBtn: string;
+    alertConfirmedBadge: string;
+    alertViewAllLink: string;
+    alertLoginHint: string;
   };
   analytics: {
     badge: string;
@@ -1232,22 +1240,22 @@ export const viTranslations: Translations = {
       'Danh mục tài sản của tôi đang lãi hay lỗ?',
     ],
     quickPromptsAll: [
+      'Mô phỏng danh mục nếu vàng giảm 5% và cà phê tăng 10%',
+      'Đặt cảnh báo giá vàng SJC dưới 85 triệu',
       'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
-      'Tóm tắt thị trường vàng và cà phê hôm nay',
       'Danh mục tài sản của tôi đang lãi hay lỗ?',
-      'So sánh dự báo AI 7 ngày tới giữa Vàng và Cà phê',
     ],
     quickPromptsGold: [
       'Giá vàng hôm nay thế nào?',
-      'So sánh giá SJC và PNJ',
-      'Tại sao giá vàng trong nước chênh lệch với thế giới?',
-      'Phân tích biến động giá vàng trong 30 ngày qua',
+      'Đặt cảnh báo giá vàng SJC dưới 85 triệu',
+      'Lịch sử giá vàng SJC 90 ngày qua thế nào?',
+      'Dự báo giá vàng SJC 14 ngày tới',
     ],
     quickPromptsCoffee: [
       'So sánh giá cà phê các tỉnh Tây Nguyên hôm nay',
+      'Dự báo giá cà phê Đắk Lắk 14 ngày tới',
+      'Đặt cảnh báo cà phê Đắk Lắk tăng 3%',
       'Giá cà phê Robusta London và Arabica New York quy đổi VNĐ/kg?',
-      'Dự báo xu hướng giá cà phê Tây Nguyên 7 ngày tới',
-      'Tin tức mới nhất về thị trường cà phê',
     ],
     analyzing: 'Đang phân tích dữ liệu thị trường...',
     placeholder: 'Hỏi về giá Vàng, Cà phê Tây Nguyên, Danh mục P&L...',
@@ -1268,6 +1276,14 @@ export const viTranslations: Translations = {
     errMaxLengthSuffix: 'ký tự.',
     errNoReply: 'Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại.',
     errConnection: 'Mất kết nối tới máy chủ GoldPulse. Vui lòng kiểm tra mạng và thử lại.',
+    syncedBadge: 'Đồng bộ DB',
+    toolsUsedLabel: 'Công cụ AI đã thực thi',
+    alertDraftTitle: 'Đề xuất tạo Cảnh báo Giá (1 chạm)',
+    alertConfirmBtn: 'Xác nhận tạo cảnh báo',
+    alertConfirmingBtn: 'Đang tạo...',
+    alertConfirmedBadge: 'Đã kích hoạt cảnh báo thành công',
+    alertViewAllLink: 'Quản lý tại /alerts',
+    alertLoginHint: 'Vui lòng đăng nhập tài khoản GoldPulse để kích hoạt cảnh báo này.',
   },
   analytics: {
     badge: 'Advanced Gold Market Analytics',
@@ -2108,22 +2124,22 @@ export const enTranslations: Translations = {
       'Danh mục tài sản của tôi đang lãi hay lỗ?',
     ],
     quickPromptsAll: [
+      'Mô phỏng danh mục nếu vàng giảm 5% và cà phê tăng 10%',
+      'Đặt cảnh báo giá vàng SJC dưới 85 triệu',
       'So sánh biến động 30 ngày giữa giá vàng SJC và cà phê Tây Nguyên',
-      'Tóm tắt thị trường vàng và cà phê hôm nay',
       'Danh mục tài sản của tôi đang lãi hay lỗ?',
-      'So sánh dự báo AI 7 ngày tới giữa Vàng và Cà phê',
     ],
     quickPromptsGold: [
       'Giá vàng hôm nay thế nào?',
-      'So sánh giá SJC và PNJ',
-      'Tại sao giá vàng trong nước chênh lệch với thế giới?',
-      'Phân tích biến động giá vàng trong 30 ngày qua',
+      'Đặt cảnh báo giá vàng SJC dưới 85 triệu',
+      'Lịch sử giá vàng SJC 90 ngày qua thế nào?',
+      'Dự báo giá vàng SJC 14 ngày tới',
     ],
     quickPromptsCoffee: [
       'So sánh giá cà phê các tỉnh Tây Nguyên hôm nay',
+      'Dự báo giá cà phê Đắk Lắk 14 ngày tới',
+      'Đặt cảnh báo cà phê Đắk Lắk tăng 3%',
       'Giá cà phê Robusta London và Arabica New York quy đổi VNĐ/kg?',
-      'Dự báo xu hướng giá cà phê Tây Nguyên 7 ngày tới',
-      'Tin tức mới nhất về thị trường cà phê',
     ],
     analyzing: 'Analyzing market data...',
     placeholder: 'Ask about Gold, Vietnam Coffee, Portfolio P&L...',
@@ -2144,6 +2160,14 @@ export const enTranslations: Translations = {
     errMaxLengthSuffix: 'characters.',
     errNoReply: 'Could not get a response from the AI assistant. Please try again.',
     errConnection: 'Lost connection to GoldPulse server. Please check your network and try again.',
+    syncedBadge: 'Synced',
+    toolsUsedLabel: 'AI Tools Executed',
+    alertDraftTitle: 'Proposed Price Alert (1-Click)',
+    alertConfirmBtn: 'Confirm & Create Alert',
+    alertConfirmingBtn: 'Creating...',
+    alertConfirmedBadge: 'Price alert activated',
+    alertViewAllLink: 'Manage in /alerts',
+    alertLoginHint: 'Please sign in to your GoldPulse account to activate this alert.',
   },
   analytics: {
     badge: 'Advanced Gold Market Analytics',

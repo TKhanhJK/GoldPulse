@@ -27,9 +27,9 @@
 5. **Cảnh báo Giá Thông minh (`/alerts` — Multi-Channel Smart Alerts)**:
    - Hỗ trợ 4 điều kiện cho cả Vàng & Cà phê: `ABOVE`, `BELOW`, `PERCENT_UP`, `PERCENT_DOWN`, giới hạn tối đa 20 quy tắc/tài khoản, cooldown 120 phút chống spam và tự cập nhật `baselinePrice`.
    - Gửi đồng thời **Thông báo In-App** (`Notification` + `NotificationBell` tích hợp **Browser Notification**), **Email SMTP / Simulator**, **Telegram Bot API** (`EMAIL | TELEGRAM | BOTH`) và **Bản tin thị trường hàng ngày (08:30 & 17:00)**.
-6. **Trợ Lý Tài Chính AI Đa Tài Sản Toàn Cục**:
-   - Gắn toàn cục qua `GlobalChatboxMount` trong `layout.tsx`, lưu lịch sử trên `localStorage`.
-   - Kết nối **Google Gemini API** (`gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`) kèm Local Fallback; truy xuất giá hiện tại, lịch sử 7–30 ngày, AI Prediction, danh mục `/portfolio`, cảnh báo và tin tức của cả Vàng & Cà phê; trả về mini-chart Recharts nội tuyến kèm nguồn và timestamp.
+6. **Trợ Lý Tài Chính AI Agentic Copilot Đa Tài Sản Toàn Cục**:
+   - Gắn toàn cục qua `GlobalChatboxMount` trong `layout.tsx`, hỗ trợ **Streaming SSE thời gian thực** (`text/event-stream`) và **đồng bộ lịch sử hội thoại đa thiết bị trên DB** (`/api/chat/history`, giữ `localStorage` cho khách vãng lai).
+   - Kết nối **Google Gemini API** (`gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`) kèm **Function Calling (5 công cụ Agentic)**: `get_price_history` (tới `1y`), `run_prediction` (`7/14/30N`), `compare_assets` (so sánh đa tài sản/chéo), `simulate_portfolio` (mô phỏng What-If danh mục) và `draft_price_alert` (thẻ xác nhận tạo cảnh báo 1 chạm); hoạt động cả ở chế độ Local Agentic Fallback, trả về mini-chart Recharts nội tuyến và tích hợp hỏi đáp AI trực tiếp trên **Telegram Bot** (`/ask`).
 7. **Xác Thực, Bảo Mật & Trung Tâm Quản Trị (`/admin` — RBAC)**:
    - Đăng ký / Đăng nhập Email & Mật khẩu (**bcrypt** + **JWT HttpOnly Cookie** `gp_token`), **Đăng nhập bằng Google (OAuth 2.0 / OIDC + PKCE S256 + xác thực chữ ký RS256 JWKS)**, liên kết/gỡ liên kết tài khoản Google và **Quên / Đặt lại mật khẩu 1 lần qua Email (`/reset-password`)**.
    - Bảo vệ **CSP**, **Same-Origin CSRF**, **Rate Limiting** (hỗ trợ Upstash Redis REST), chuyển đổi ngôn ngữ **VI / EN** và bảng điều khiển `/admin` phân quyền `ADMIN`.
@@ -49,12 +49,12 @@
 | **AI Prediction** | `GET /api/prediction?symbol=...&days=7\|14\|30` | Công khai | Dự báo Damped Holt 7/14/30 ngày (Vàng & Cà phê), khoảng tin cậy 95%, MAE/RMSE/MAPE |
 | **Dự báo nhanh** | `GET /api/forecast?symbol=SJC_1L&days=5` | Công khai | Dự báo ngắn hạn & Wilder RSI / SMA trên Dashboard |
 | **Tin tức** | `GET /api/news?page=1&limit=6&category=&source=&q=` | Công khai | Danh sách tin tức Vàng & Cà phê có phân trang, lọc nguồn và tìm kiếm |
-| **Trợ lý AI** | `POST /api/chat` | Công khai / User | Hỏi đáp đa tài sản dựa trên dữ liệu thực, trả kèm biểu đồ JSON, nguồn & timestamp |
+| **Trợ lý AI** | `POST /api/chat`, `GET\|DELETE /api/chat/history` | Công khai / User | Agentic Copilot đa tài sản (Gemini Function Calling 5 công cụ + SSE Streaming + biểu đồ JSON + thẻ tạo cảnh báo 1 chạm + đồng bộ lịch sử DB) |
 | **Sức khỏe** | `GET /api/health` | Công khai | Kiểm tra trạng thái DB, độ trễ và số client SSE đang kết nối |
 | **Auth** | `POST /api/auth/{register,login,logout,forgot-password,reset-password}`, `GET /api/auth/{me,providers,google,google/callback,reset-password}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Tài khoản Local & Google OAuth PKCE, đặt lại mật khẩu, cài đặt Telegram & Daily Digest |
 | **Danh mục** | `GET`, `POST`, `PATCH`, `DELETE /api/portfolio` | User | Quản lý nắm giữ Vàng & Cà phê, tính giá vốn và P&L quy đổi VNĐ |
 | **Smart Alerts** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Quản lý cảnh báo Vàng & Cà phê (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, `EMAIL/TELEGRAM/BOTH`, tối đa 20) |
-| **In-App & Telegram** | `GET`, `PATCH /api/notifications`, `GET\|POST /api/notifications/telegram/{test,connect,webhook,webhook/setup}` | User / Bot / Admin | Thông báo chưa đọc, Browser Notification, kết nối 1 chạm Telegram (`/start`, `/chatid`, `/price`, `/help`) & cài đặt Webhook |
+| **In-App & Telegram** | `GET`, `PATCH /api/notifications`, `GET\|POST /api/notifications/telegram/{test,connect,webhook,webhook/setup}` | User / Bot / Admin | Thông báo chưa đọc, Browser Notification, kết nối 1 chạm Telegram (`/start`, `/ask`, `/chatid`, `/price`, `/help`) & cài đặt Webhook |
 | **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification, gửi Email và Telegram |
 | **Cron** | `GET\|POST /api/cron/{crawl,crawl-coffee,crawl-news,daily-digest}` | `Bearer CRON_SECRET` | Thu thập giá vàng/cà phê/tin tức định kỳ & gửi Bản tin thị trường 08:30 / 17:00 |
 | **Admin** | `GET /api/admin/{stats,crawls,alerts,alert-logs,users}`, `POST /api/admin/crawls/trigger`, `PATCH /api/admin/users/[id]`, `PATCH\|DELETE /api/admin/alerts/[id]` | `ADMIN` | Thống kê, giám sát, phân quyền và kích hoạt crawler (`type=prices\|coffee\|news`) |

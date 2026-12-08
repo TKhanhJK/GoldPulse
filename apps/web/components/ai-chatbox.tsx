@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
+  ChatAlertDraftAction,
   ChatChartData,
   ChatHistoryTurn,
   ChatMarketScope,
@@ -10,6 +12,8 @@ import {
   ChatModelTier,
   ChatProviderMode,
   ChatResponsePayload,
+  ChatStreamEvent,
+  ChatToolCallTrace,
 } from '@goldpulse/types';
 import {
   Send,
@@ -29,6 +33,12 @@ import {
   Coffee,
   Coins,
   Layers,
+  Wrench,
+  CheckCircle2,
+  XCircle,
+  Cloud,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -324,6 +334,199 @@ function ChatMiniChart({ chart, isDark }: { chart: ChatChartData; isDark: boolea
   );
 }
 
+function ChatToolTraceList({
+  toolCalls,
+  label,
+}: {
+  toolCalls: ChatToolCallTrace[];
+  label: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!toolCalls || toolCalls.length === 0) return null;
+
+  return (
+    <div className="mt-1.5 w-full max-w-[94%] rounded-xl border border-indigo-200/80 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-950/30 px-2.5 py-1.5 text-[11px]">
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="w-full flex items-center justify-between gap-2 text-indigo-800 dark:text-indigo-300 font-semibold"
+      >
+        <span className="inline-flex items-center gap-1.5 truncate">
+          <Wrench className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            {label} ({toolCalls.length})
+          </span>
+        </span>
+        {expanded ? (
+          <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+        )}
+      </button>
+
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {toolCalls.map((tc) => (
+          <span
+            key={tc.id}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+              tc.status === 'running'
+                ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                : tc.status === 'failed'
+                  ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-indigo-200/70 dark:border-slate-700'
+            }`}
+          >
+            {tc.status === 'running' && <Loader2 className="w-2.5 h-2.5 animate-spin shrink-0" />}
+            {tc.status === 'completed' && (
+              <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            )}
+            {tc.status === 'failed' && <XCircle className="w-2.5 h-2.5 text-rose-500 shrink-0" />}
+            <span>{tc.label}</span>
+            {typeof tc.durationMs === 'number' && (
+              <span className="font-mono text-[9px] text-slate-400">{tc.durationMs}ms</span>
+            )}
+          </span>
+        ))}
+      </div>
+
+      {expanded && (
+        <div className="mt-2 pt-1.5 border-t border-indigo-200/70 dark:border-indigo-500/20 space-y-1.5 text-[10px] text-slate-600 dark:text-slate-300">
+          {toolCalls.map((tc) => (
+            <div key={`${tc.id}_detail`} className="font-mono leading-snug">
+              <div className="font-semibold text-indigo-700 dark:text-indigo-300">
+                {tc.name}({JSON.stringify(tc.args)})
+              </div>
+              {tc.summary && <div className="font-sans text-slate-600 dark:text-slate-400">{tc.summary}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChatAlertDraftCard({
+  draft,
+  labels,
+  onOpenAlert,
+}: {
+  draft: ChatAlertDraftAction;
+  labels: {
+    title: string;
+    confirmBtn: string;
+    confirmingBtn: string;
+    confirmedBadge: string;
+    viewAllLink: string;
+    loginHint: string;
+  };
+  onOpenAlert?: (symbol: string) => void;
+}) {
+  const [status, setStatus] = useState<'idle' | 'submitting' | 'confirmed' | 'error'>('idle');
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const handleConfirm = async () => {
+    if (status === 'submitting' || status === 'confirmed') return;
+    setStatus('submitting');
+    setErrMsg(null);
+    try {
+      const res = await fetch('/api/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: draft.symbol,
+          assetType: draft.assetType,
+          unit: draft.unit,
+          condition: draft.condition,
+          targetPrice: draft.targetPrice,
+          percentThreshold: draft.percentThreshold,
+          channel: draft.channel,
+        }),
+      });
+      const json = (await res.json()) as { success?: boolean; error?: string };
+      if (!res.ok || !json.success) {
+        setStatus('error');
+        setErrMsg(json.error || 'Không thể tạo cảnh báo giá');
+        return;
+      }
+      setStatus('confirmed');
+    } catch {
+      setStatus('error');
+      setErrMsg('Lỗi kết nối khi tạo cảnh báo giá');
+    }
+  };
+
+  return (
+    <div className="mt-2 w-full max-w-[94%] rounded-xl border border-amber-300/90 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-500/10 p-3 shadow-2xs text-xs">
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="inline-flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-300">
+          <Bell className="w-3.5 h-3.5 shrink-0" />
+          <span>{labels.title}</span>
+        </span>
+        <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border border-amber-200 dark:border-amber-500/30">
+          {draft.symbol}
+        </span>
+      </div>
+
+      <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-snug mb-2.5">
+        {draft.summary}
+      </p>
+
+      {status === 'confirmed' ? (
+        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{labels.confirmedBadge}</span>
+          </span>
+          <Link
+            href="/alerts"
+            className="underline font-bold text-emerald-800 dark:text-emerald-200 shrink-0"
+          >
+            {labels.viewAllLink}
+          </Link>
+        </div>
+      ) : draft.requiresLogin ? (
+        <div className="space-y-2">
+          <p className="text-[11px] text-amber-800 dark:text-amber-300">{labels.loginHint}</p>
+          {onOpenAlert && (
+            <button
+              type="button"
+              onClick={() => onOpenAlert(draft.symbol)}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold text-[11px] hover:opacity-90 transition-opacity"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>{labels.viewAllLink}</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            disabled={status === 'submitting'}
+            onClick={() => void handleConfirm()}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-amber-300 dark:text-slate-950 font-bold text-[11px] transition-colors disabled:opacity-50"
+          >
+            {status === 'submitting' ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>{labels.confirmingBtn}</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{labels.confirmBtn}</span>
+              </>
+            )}
+          </button>
+          {errMsg && (
+            <p className="text-[10px] text-rose-600 dark:text-rose-300 font-medium">{errMsg}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function loadMessagesFromStorage(): ChatMessageItem[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -375,6 +578,10 @@ export function AiChatbox({
     defaultScope ?? (isCoffeeSymbol(defaultSymbol) ? 'COFFEE' : 'ALL')
   );
   const [hydrated, setHydrated] = useState(false);
+  const [isCloudSynced, setIsCloudSynced] = useState(false);
+  const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
+  const [streamingReply, setStreamingReply] = useState<string>('');
+  const [liveToolCalls, setLiveToolCalls] = useState<ChatToolCallTrace[]>([]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -386,8 +593,37 @@ export function AiChatbox({
   }, [defaultScope]);
 
   useEffect(() => {
-    setMessages(loadMessagesFromStorage());
+    const localMsgs = loadMessagesFromStorage();
+    setMessages(localMsgs);
     setHydrated(true);
+
+    let cancelled = false;
+    async function syncHistoryFromServer() {
+      try {
+        const res = await fetch('/api/chat/history', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const json = (await res.json()) as {
+          success?: boolean;
+          authenticated?: boolean;
+          messages?: ChatMessageItem[];
+        };
+        if (cancelled) return;
+        if (json.success && json.authenticated) {
+          setIsCloudSynced(true);
+          if (Array.isArray(json.messages) && json.messages.length > 0) {
+            setMessages(json.messages.slice(-MAX_STORED_MESSAGES));
+          }
+        } else {
+          setIsCloudSynced(false);
+        }
+      } catch {
+        // Giữ nguyên dữ liệu localStorage nếu mất mạng
+      }
+    }
+    void syncHistoryFromServer();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -399,7 +635,7 @@ export function AiChatbox({
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, isSending, isOpen]);
+  }, [messages, isSending, streamingReply, liveToolCalls, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -445,6 +681,9 @@ export function AiChatbox({
 
       setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), userMsg]);
       setIsSending(true);
+      setStreamingStatus(t.chatbox.analyzing);
+      setStreamingReply('');
+      setLiveToolCalls([]);
 
       const effectiveSymbol =
         scope === 'COFFEE'
@@ -457,22 +696,8 @@ export function AiChatbox({
               : defaultSymbol
             : defaultSymbol;
 
-      try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            message: trimmed,
-            history: historyPayload,
-            selectedSymbol: effectiveSymbol,
-            modelTier,
-            scope,
-          }),
-        });
-
-        const data = (await res.json()) as ChatResponsePayload;
-
-        if (!res.ok || !data.success || !data.reply) {
+      const appendAssistantFromPayload = (data: ChatResponsePayload) => {
+        if (!data.success || !data.reply) {
           setErrorMessage(data.error || t.chatbox.errNoReply);
           return;
         }
@@ -493,13 +718,119 @@ export function AiChatbox({
           dataSources: data.dataSources,
           dataUpdatedAt: data.dataUpdatedAt,
           suggestedQuestions: data.suggestedQuestions,
+          toolCalls: data.toolCalls,
+          actionDraft: data.actionDraft,
         };
 
         setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), assistantMsg]);
+      };
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+          },
+          body: JSON.stringify({
+            message: trimmed,
+            history: historyPayload,
+            selectedSymbol: effectiveSymbol,
+            modelTier,
+            scope,
+            stream: true,
+          }),
+        });
+
+        const contentType = res.headers.get('content-type') || '';
+
+        if (res.ok && contentType.includes('text/event-stream') && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let doneReceived = false;
+
+          const processSseChunk = (rawFrame: string) => {
+            const dataLines = rawFrame
+              .split('\n')
+              .filter((line) => line.startsWith('data:'))
+              .map((line) => line.slice(5).trim());
+            if (dataLines.length === 0) return;
+            try {
+              const evt = JSON.parse(dataLines.join('\n')) as ChatStreamEvent;
+              if (evt.type === 'status') {
+                setStreamingStatus(evt.message);
+              } else if (evt.type === 'tool_start') {
+                setLiveToolCalls((prev) => [
+                  ...prev.filter((item) => item.name !== evt.tool.name || item.status !== 'running'),
+                  evt.tool,
+                ]);
+              } else if (evt.type === 'tool_result') {
+                setLiveToolCalls((prev) => {
+                  const idx = prev.findIndex(
+                    (item) => item.name === evt.tool.name && item.status === 'running'
+                  );
+                  if (idx >= 0) {
+                    const next = [...prev];
+                    next[idx] = evt.tool;
+                    return next;
+                  }
+                  return [...prev, evt.tool];
+                });
+              } else if (evt.type === 'delta') {
+                setStreamingReply((prev) => prev + evt.text);
+              } else if (evt.type === 'done') {
+                doneReceived = true;
+                appendAssistantFromPayload(evt.payload);
+              } else if (evt.type === 'error') {
+                setErrorMessage(evt.error || t.chatbox.errNoReply);
+              }
+            } catch {
+              // Bỏ qua khung SSE không hợp lệ
+            }
+          };
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split('\n\n');
+            buffer = frames.pop() ?? '';
+            for (const frame of frames) {
+              processSseChunk(frame);
+            }
+          }
+          if (buffer.trim()) {
+            processSseChunk(buffer);
+          }
+
+          if (!doneReceived) {
+            setStreamingReply((accumulated) => {
+              if (accumulated.trim()) {
+                appendAssistantFromPayload({
+                  success: true,
+                  reply: accumulated,
+                  generatedAt: new Date().toISOString(),
+                });
+              }
+              return '';
+            });
+          }
+        } else {
+          const data = (await res.json()) as ChatResponsePayload;
+          if (!res.ok) {
+            setErrorMessage(data.error || t.chatbox.errNoReply);
+            return;
+          }
+          appendAssistantFromPayload(data);
+        }
       } catch {
         setErrorMessage(t.chatbox.errConnection);
       } finally {
         setIsSending(false);
+        setStreamingStatus(null);
+        setStreamingReply('');
+        setLiveToolCalls([]);
       }
     },
     [
@@ -508,6 +839,7 @@ export function AiChatbox({
       messages,
       modelTier,
       scope,
+      t.chatbox.analyzing,
       t.chatbox.errConnection,
       t.chatbox.errMaxLengthPrefix,
       t.chatbox.errMaxLengthSuffix,
@@ -536,6 +868,11 @@ export function AiChatbox({
       } catch {
         // Ignore
       }
+    }
+    if (isCloudSynced) {
+      void fetch('/api/chat/history', { method: 'DELETE' }).catch(() => {
+        // Không chặn thao tác xóa cục bộ
+      });
     }
   };
 
@@ -614,6 +951,15 @@ export function AiChatbox({
                           : t.chatbox.liveDataBadge}
                       </span>
                     </span>
+                    {isCloudSynced && (
+                      <span
+                        title={t.chatbox.syncedBadge}
+                        className="inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0"
+                      >
+                        <Cloud className="w-2.5 h-2.5 shrink-0" />
+                        <span className="hidden sm:inline">{t.chatbox.syncedBadge}</span>
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-slate-300 truncate">{activeSubtitle}</p>
                 </div>
@@ -804,6 +1150,30 @@ export function AiChatbox({
                     {msg.role === 'user' ? msg.content : renderFormattedContent(msg.content)}
                   </div>
 
+                  {/* Nhật ký công cụ Agentic đã thực thi */}
+                  {msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0 && (
+                    <ChatToolTraceList
+                      toolCalls={msg.toolCalls}
+                      label={t.chatbox.toolsUsedLabel}
+                    />
+                  )}
+
+                  {/* Thẻ xác nhận tạo Cảnh báo Giá 1 chạm */}
+                  {msg.role === 'assistant' && msg.actionDraft && (
+                    <ChatAlertDraftCard
+                      draft={msg.actionDraft}
+                      onOpenAlert={onOpenAlert}
+                      labels={{
+                        title: t.chatbox.alertDraftTitle,
+                        confirmBtn: t.chatbox.alertConfirmBtn,
+                        confirmingBtn: t.chatbox.alertConfirmingBtn,
+                        confirmedBadge: t.chatbox.alertConfirmedBadge,
+                        viewAllLink: t.chatbox.alertViewAllLink,
+                        loginHint: t.chatbox.alertLoginHint,
+                      }}
+                    />
+                  )}
+
                   {/* Thẻ chỉ số nổi bật (Metrics) */}
                   {msg.role === 'assistant' && msg.metrics && msg.metrics.length > 0 && (
                     <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 w-full max-w-[94%]">
@@ -904,13 +1274,27 @@ export function AiChatbox({
                 </div>
               )}
 
-            {/* Trạng thái đang phân tích */}
+            {/* Trạng thái đang phân tích & Streaming trực tiếp */}
             {isSending && (
-              <div className="flex items-start">
-                <div className="inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl rounded-bl-md px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 shadow-2xs">
-                  <Loader2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-spin" />
-                  <span>{t.chatbox.analyzing}</span>
+              <div className="flex flex-col items-start space-y-2">
+                <div className="inline-flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl rounded-bl-md px-3.5 py-2 text-xs text-slate-600 dark:text-slate-300 shadow-2xs">
+                  <Loader2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-spin shrink-0" />
+                  <span>{streamingStatus || t.chatbox.analyzing}</span>
                 </div>
+
+                {liveToolCalls.length > 0 && (
+                  <ChatToolTraceList
+                    toolCalls={liveToolCalls}
+                    label={t.chatbox.toolsUsedLabel}
+                  />
+                )}
+
+                {streamingReply && (
+                  <div className="max-w-[88%] rounded-2xl rounded-bl-md px-3.5 py-2.5 text-xs leading-relaxed bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-500/30 text-slate-700 dark:text-slate-200 shadow-2xs">
+                    {renderFormattedContent(streamingReply)}
+                    <span className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-amber-500 animate-pulse rounded-xs" />
+                  </div>
+                )}
               </div>
             )}
 

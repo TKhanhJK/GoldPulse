@@ -389,6 +389,45 @@ export interface ChatChartData {
   data: ChatChartPoint[];
 }
 
+export type ChatToolName =
+  | 'get_price_history'
+  | 'run_prediction'
+  | 'compare_assets'
+  | 'simulate_portfolio'
+  | 'draft_price_alert';
+
+export interface ChatToolCallTrace {
+  id: string;
+  name: ChatToolName;
+  label: string;
+  args: Record<string, unknown>;
+  status: 'running' | 'completed' | 'failed';
+  summary?: string;
+  durationMs?: number;
+}
+
+export interface ChatAlertDraftAction {
+  type: 'CREATE_PRICE_ALERT';
+  symbol: string;
+  symbolName?: string;
+  assetType: AssetType;
+  unit: PriceUnit;
+  condition: AlertCondition;
+  targetPrice?: number;
+  percentThreshold?: number;
+  channel: AlertChannel;
+  summary: string;
+  requiresLogin: boolean;
+}
+
+export type ChatStreamEvent =
+  | { type: 'status'; message: string }
+  | { type: 'tool_start'; tool: ChatToolCallTrace }
+  | { type: 'tool_result'; tool: ChatToolCallTrace }
+  | { type: 'delta'; text: string }
+  | { type: 'done'; payload: ChatResponsePayload }
+  | { type: 'error'; error: string };
+
 export interface ChatMessageItem {
   id: string;
   role: ChatRole;
@@ -402,6 +441,8 @@ export interface ChatMessageItem {
   dataSources?: string[];
   dataUpdatedAt?: string;
   suggestedQuestions?: string[];
+  toolCalls?: ChatToolCallTrace[];
+  actionDraft?: ChatAlertDraftAction;
 }
 
 export interface ChatHistoryTurn {
@@ -415,6 +456,7 @@ export interface ChatRequestPayload {
   selectedSymbol?: string;
   scope?: ChatMarketScope;
   modelTier?: ChatModelTier;
+  stream?: boolean;
 }
 
 export interface ChatResponsePayload {
@@ -428,6 +470,8 @@ export interface ChatResponsePayload {
   dataSources?: string[];
   dataUpdatedAt?: string;
   suggestedQuestions?: string[];
+  toolCalls?: ChatToolCallTrace[];
+  actionDraft?: ChatAlertDraftAction;
   disclaimer?: string;
   generatedAt?: string;
   error?: string;

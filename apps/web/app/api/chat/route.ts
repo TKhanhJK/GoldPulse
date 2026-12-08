@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { ChatResponsePayload } from '@goldpulse/types';
+import { ChatResponsePayload, ChatStreamEvent } from '@goldpulse/types';
 import { getUserFromRequest } from '@/lib/auth';
 import { buildChatMarketContext } from '@/lib/chat-context';
+import { persistChatTurn } from '@/lib/chat-history-service';
 import { generateChatReply } from '@/lib/chat-service';
 import { buildRateLimitHeaders, checkRateLimitAsync, getClientIp } from '@/lib/rate-limit';
 import { validateChatRequest } from '@/lib/validators';
@@ -9,7 +10,11 @@ import { validateChatRequest } from '@/lib/validators';
 export const dynamic = 'force-dynamic';
 
 const GUEST_CHAT_RATE_LIMIT = { limit: 15, windowMs: 60 * 1000 }; // 15 lượt / phút theo IP
-const USER_CHAT_RATE_LIMIT = { limit: 30, windowMs: 60 * 1000 };  // 30 lượt / phút theo tài khoản
+const USER_CHAT_RATE_LIMIT = { limit: 30, windowMs: 60 * 1000 }; // 30 lượt / phút theo tài khoản
+
+function formatSseFrame(event: ChatStreamEvent): string {
+  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
 
 export async function POST(request: Request) {
   try {
@@ -63,7 +68,84 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Thu thập dữ liệu thị trường thực tế từ GoldPulse DB & các service nội bộ
+    const wantsStream =
+      validation.value.stream ||
+      Boolean(request.headers.get('accept')?.toLowerCase().includes('text/event-stream'));
+
+    // 4. Chế độ Streaming SSE (truyền trực tiếp trạng thái suy luận, tool_start/tool_result và delta text)
+    if (wantsStream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const pushEvent = (event: ChatStreamEvent) => {
+            try {
+              controller.enqueue(encoder.encode(formatSseFrame(event)));
+            } catch {
+              // Bỏ qua nếu client đã đóng kết nối
+            }
+          };
+
+          try {
+            pushEvent({
+              type: 'status',
+              message: 'Đang nạp dữ liệu giá Vàng, Cà phê & Danh mục từ GoldPulse...',
+            });
+
+            const marketContext = await buildChatMarketContext({
+              message: validation.value.message,
+              selectedSymbol: validation.value.selectedSymbol,
+              scope: validation.value.scope,
+              user,
+            });
+
+            const chatResponse = await generateChatReply(
+              {
+                message: validation.value.message,
+                history: validation.value.history,
+                context: marketContext,
+                modelTier: validation.value.modelTier,
+              },
+              {
+                onEvent: (evt) => {
+                  pushEvent(evt);
+                },
+              }
+            );
+
+            if (user && chatResponse.success && chatResponse.reply) {
+              await persistChatTurn(user.id, validation.value.message, chatResponse).catch((err) => {
+                console.warn('[CHAT PERSIST WARN]', err);
+              });
+            }
+          } catch (err) {
+            console.error('[API CHAT STREAM ERROR]', err);
+            pushEvent({
+              type: 'error',
+              error: 'Trợ lý AI đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.',
+            });
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              // Đã đóng
+            }
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          ...rateHeaders,
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        },
+      });
+    }
+
+    // 5. Chế độ JSON chuẩn (tương thích ngược hoàn toàn)
     const marketContext = await buildChatMarketContext({
       message: validation.value.message,
       selectedSymbol: validation.value.selectedSymbol,
@@ -71,13 +153,18 @@ export async function POST(request: Request) {
       user,
     });
 
-    // 5. Gọi Gemini API theo phân tầng model mạnh (tự động fallback khi thiếu key hoặc model lỗi)
     const chatResponse = await generateChatReply({
       message: validation.value.message,
       history: validation.value.history,
       context: marketContext,
       modelTier: validation.value.modelTier,
     });
+
+    if (user && chatResponse.success && chatResponse.reply) {
+      await persistChatTurn(user.id, validation.value.message, chatResponse).catch((err) => {
+        console.warn('[CHAT PERSIST WARN]', err);
+      });
+    }
 
     return NextResponse.json<ChatResponsePayload>(chatResponse, {
       status: 200,

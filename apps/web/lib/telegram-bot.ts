@@ -1,7 +1,11 @@
 import crypto from 'crypto';
 import { prisma } from '@goldpulse/database';
+import type { ChatResponsePayload, UserSession } from '@goldpulse/types';
 import { getJwtSecret } from './auth';
 import { getLatestPricesData } from './api-services';
+import { buildChatMarketContext, normalizeVietnameseText } from './chat-context';
+import { persistChatTurn } from './chat-history-service';
+import { generateChatReply } from './chat-service';
 import { getLatestCoffeePricesData } from './coffee-service';
 import {
   escapeTelegramHtml,
@@ -234,10 +238,96 @@ async function buildLivePriceReplyText(): Promise<string> {
 function buildCommandsFooter(): string {
   return [
     '📌 <b>Các lệnh hỗ trợ:</b>',
+    '• /ask &lt;câu hỏi&gt; — Hỏi Trợ lý AI về Vàng, Cà phê, Dự báo &amp; Danh mục',
     '• /price — Xem nhanh giá Vàng &amp; Cà phê mới nhất',
     '• /chatid — Xem lại Telegram Chat ID của bạn',
     '• /help — Hướng dẫn kết nối và nhận cảnh báo',
   ].join('\n');
+}
+
+const TELEGRAM_AI_NATURAL_QUERY_REGEX =
+  /(vang|sjc|doji|pnj|btmc|xau|ca phe|cafe|coffee|robusta|arabica|dak lak|tay nguyen|du bao|xu huong|danh muc|lai|lo|mo phong|canh bao|so sanh|nhnn|gia|\?)/;
+
+export function formatAiReplyForTelegramHtml(payload: ChatResponsePayload): string {
+  const rawReply = (payload.reply || 'Hiện chưa có phản hồi từ Trợ lý AI.').trim();
+  const safeBody = escapeTelegramHtml(rawReply)
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  const lines: string[] = ['🤖 <b>TRỢ LÝ AI GOLDPULSE</b>', '', safeBody];
+
+  if (payload.toolCalls && payload.toolCalls.length > 0) {
+    const toolSummary = payload.toolCalls
+      .map((tc) => `${tc.status === 'completed' ? '✅' : '⚠️'} ${escapeTelegramHtml(tc.label)}`)
+      .join(' · ');
+    lines.push('', `🛠 <i>Công cụ đã dùng: ${toolSummary}</i>`);
+  }
+
+  if (payload.actionDraft) {
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    lines.push(
+      '',
+      `🔔 <i>Gợi ý cảnh báo:</i> ${escapeTelegramHtml(payload.actionDraft.summary)}`,
+      `👉 <a href="${escapeTelegramHtml(appUrl)}/alerts">Mở trang Cảnh báo để xác nhận</a>`
+    );
+  }
+
+  const joined = lines.join('\n');
+  if (joined.length <= 3850) {
+    return joined;
+  }
+  return `${joined.slice(0, 3800)}...\n\n<i>(Nội dung rút gọn cho Telegram — xem chi tiết trên GoldPulse Web)</i>`;
+}
+
+async function handleTelegramAiQuestion(
+  chatId: string,
+  question: string
+): Promise<{ replySent: boolean; userId?: string }> {
+  const linkedRecord = await prisma.user.findFirst({
+    where: { telegramChatId: chatId },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      telegramChatId: true,
+      telegramEnabled: true,
+    },
+  });
+
+  const userSession: UserSession | null = linkedRecord
+    ? {
+        id: linkedRecord.id,
+        email: linkedRecord.email,
+        name: linkedRecord.name,
+        role: linkedRecord.role === 'ADMIN' ? 'ADMIN' : 'USER',
+        telegramChatId: linkedRecord.telegramChatId,
+        telegramEnabled: linkedRecord.telegramEnabled,
+      }
+    : null;
+
+  const marketContext = await buildChatMarketContext({
+    message: question,
+    scope: 'ALL',
+    user: userSession,
+  });
+
+  const aiResponse = await generateChatReply({
+    message: question,
+    history: [],
+    context: marketContext,
+    modelTier: 'balanced',
+  });
+
+  if (userSession && aiResponse.success && aiResponse.reply) {
+    await persistChatTurn(userSession.id, question, aiResponse).catch(() => {
+      // Không chặn phản hồi Telegram nếu lỗi ghi lịch sử
+    });
+  }
+
+  const htmlText = formatAiReplyForTelegramHtml(aiResponse);
+  const sent = await sendTelegramMessage({ chatId, text: htmlText });
+  return { replySent: sent.success, userId: userSession?.id };
 }
 
 /**
@@ -373,11 +463,37 @@ export async function handleTelegramUpdate(
     return { handled: true, command: '/price', chatId, replySent: sent.success };
   }
 
+  if (rawCommand === '/ask' || rawCommand === '/ai') {
+    const question = rawText.replace(/^\/(?:ask|ai)(?:@\S+)?\s*/i, '').trim();
+    if (!question) {
+      const guideText = [
+        '🤖 <b>TRỢ LÝ AI GOLDPULSE TRÊN TELEGRAM</b>',
+        '',
+        'Hãy nhập câu hỏi sau lệnh <code>/ask</code>, ví dụ:',
+        '• <code>/ask Giá vàng SJC và PNJ hôm nay thế nào?</code>',
+        '• <code>/ask Dự báo cà phê Đắk Lắk 14 ngày tới</code>',
+        '• <code>/ask Danh mục tài sản của tôi đang lãi hay lỗ?</code>',
+        '• <code>/ask Mô phỏng danh mục nếu vàng giảm 5% và cà phê tăng 8%</code>',
+      ].join('\n');
+      const sent = await sendTelegramMessage({ chatId, text: guideText });
+      return { handled: true, command: '/ask', chatId, replySent: sent.success };
+    }
+
+    const aiRes = await handleTelegramAiQuestion(chatId, question);
+    return {
+      handled: true,
+      command: '/ask',
+      chatId,
+      linkedUserId: aiRes.userId,
+      replySent: aiRes.replySent,
+    };
+  }
+
   if (rawCommand === '/help') {
     const text = [
       '⚡ <b>TRỢ GIÚP GOLDPULSE BOT</b>',
       '',
-      'Bot hỗ trợ gửi cảnh báo biến động giá Vàng (SJC, DOJI, PNJ, XAU/USD), Cà phê (Tây Nguyên, London/NY) và Bản tin thị trường 08:30 &amp; 17:00.',
+      'Bot hỗ trợ hỏi đáp Trợ lý AI trực tiếp (<code>/ask</code>), gửi cảnh báo biến động giá Vàng (SJC, DOJI, PNJ, XAU/USD), Cà phê (Tây Nguyên, London/NY) và Bản tin thị trường 08:30 &amp; 17:00.',
       '',
       buildCommandsFooter(),
     ].join('\n');
@@ -385,8 +501,25 @@ export async function handleTelegramUpdate(
     return { handled: true, command: '/help', chatId, replySent: sent.success };
   }
 
-  // Với tin nhắn bất kỳ khác trong chat riêng, trả lời ngắn gọn kèm Chat ID & menu lệnh
+  // Với tin nhắn ngôn ngữ tự nhiên trong chat riêng, nếu là câu hỏi thị trường/tài sản -> chuyển trực tiếp tới Trợ lý AI
   if (msg.chat.type === 'private') {
+    const normalizedMsg = normalizeVietnameseText(rawText);
+    const looksLikeAiQuestion =
+      !rawText.startsWith('/') &&
+      normalizedMsg.length >= 6 &&
+      TELEGRAM_AI_NATURAL_QUERY_REGEX.test(normalizedMsg);
+
+    if (looksLikeAiQuestion) {
+      const aiRes = await handleTelegramAiQuestion(chatId, rawText);
+      return {
+        handled: true,
+        command: '/ask',
+        chatId,
+        linkedUserId: aiRes.userId,
+        replySent: aiRes.replySent,
+      };
+    }
+
     const text = [
       `🆔 Chat ID của bạn: <code>${escapeTelegramHtml(chatId)}</code>`,
       '',
