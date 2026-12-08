@@ -1,11 +1,31 @@
+import { GoogleGenAI } from '@google/genai';
 import type { NewsCategory, NewsSentiment, ScrapedNewsItem } from '@goldpulse/types';
+
+export const GEMINI_DECISION_MODEL = 'gemini-decision-1';
 
 export interface NewsAiAnalysisResult {
   sentiment: NewsSentiment;
   impactScore: number; // 1..5
+  confidence?: number; // 0..1 calibrated confidence từ Decisions API
   tags: string[];
   aiSummary: string;
-  provider: 'gemini' | 'rule-engine';
+  provider: 'gemini-decision' | 'gemini' | 'rule-engine';
+}
+
+export interface DecisionsClientLike {
+  decisions: {
+    create: (params: Record<string, unknown>) => Promise<{
+      answers?: Record<
+        string,
+        {
+          type?: string;
+          choice?: string;
+          score?: number;
+          confidence?: number;
+        }
+      >;
+    }>;
+  };
 }
 
 function normalizeText(input: string): string {
@@ -113,19 +133,139 @@ export function analyzeNewsSentimentDeterministic(
 }
 
 /**
- * Phân tích bài báo bằng Gemini Flash (JSON Output) kèm fallback tức thời sang rule-engine
+ * Phân loại cảm xúc (choice) & điểm tác động 1-5 (score) bằng Gemini Decisions API (`gemini-decision-1`, v1beta):
+ * - Trả về xác suất hiệu chuẩn (calibrated) với 0 output tokens (~350-500ms)
+ * - Trả về `null` nếu thiếu key hoặc API lỗi để caller tự fallback
+ */
+export async function analyzeNewsWithGeminiDecisions(
+  item: Pick<ScrapedNewsItem, 'title' | 'summary' | 'source' | 'category'>,
+  options?: { apiKey?: string; client?: DecisionsClientLike }
+): Promise<NewsAiAnalysisResult | null> {
+  const apiKey = (options?.apiKey ?? process.env.GEMINI_API_KEY)?.trim();
+  if (!apiKey && !options?.client) {
+    return null;
+  }
+
+  const fallback = analyzeNewsSentimentDeterministic(item);
+  const assetLabel = item.category === 'COFFEE' ? 'giá cà phê' : 'giá vàng';
+  const inputText = [
+    `Nhóm tài sản: ${item.category === 'COFFEE' ? 'Cà phê' : 'Vàng'}`,
+    `Nguồn: ${item.source}`,
+    `Tiêu đề: ${item.title}`,
+    `Tóm tắt: ${item.summary}`,
+  ].join('\n');
+
+  try {
+    const ai: DecisionsClientLike =
+      options?.client ??
+      (new GoogleGenAI({
+        apiKey,
+        apiVersion: 'v1beta',
+      }) as unknown as DecisionsClientLike);
+
+    const result = await ai.decisions.create({
+      model: GEMINI_DECISION_MODEL,
+      input: inputText,
+      questions: {
+        sentiment: {
+          type: 'choice',
+          instructions: `Phân loại tác động của bài báo tài chính này tới xu hướng ${assetLabel}.`,
+          criteria: {
+            BULLISH: `Hỗ trợ xu hướng tăng ${assetLabel}`,
+            BEARISH: `Gây áp lực giảm hoặc điều chỉnh ${assetLabel}`,
+            NEUTRAL: `Tác động trung tính, thông tin chung hoặc không rõ xu hướng`,
+          },
+        },
+        impact: {
+          type: 'score',
+          instructions: `Đánh giá mức độ tác động của tin tức tới thị trường ${assetLabel} theo thang 5 mức.`,
+          criteria: [
+            'Mức 1: Tác động rất thấp, tin phụ hoặc tham khảo',
+            'Mức 2: Tác động nhẹ trong ngắn hạn',
+            'Mức 3: Tác động trung bình, đáng chú ý trong phiên',
+            'Mức 4: Tác động mạnh tới biến động giá trong ngày',
+            'Mức 5: Tác động rất mạnh, chính sách lớn hoặc biến động kỷ lục',
+          ],
+        },
+      },
+    });
+
+    const sentimentAns = result?.answers?.sentiment;
+    const impactAns = result?.answers?.impact;
+    if (!sentimentAns || sentimentAns.type !== 'choice') {
+      return null;
+    }
+
+    const sentiment: NewsSentiment =
+      sentimentAns.choice === 'BULLISH' ||
+      sentimentAns.choice === 'BEARISH' ||
+      sentimentAns.choice === 'NEUTRAL'
+        ? sentimentAns.choice
+        : fallback.sentiment;
+
+    const impactScore =
+      impactAns?.type === 'score' && typeof impactAns.score === 'number' && Number.isFinite(impactAns.score)
+        ? Math.max(1, Math.min(5, Math.round(impactAns.score) + 1))
+        : fallback.impactScore;
+
+    const confidence =
+      typeof sentimentAns.confidence === 'number' && Number.isFinite(sentimentAns.confidence)
+        ? Math.round(sentimentAns.confidence * 1000) / 1000
+        : undefined;
+
+    const confText = confidence !== undefined ? ` · tin cậy ${Math.round(confidence * 100)}%` : '';
+    const impactLabel =
+      sentiment === 'BULLISH'
+        ? `Tín hiệu hỗ trợ tăng ${assetLabel}`
+        : sentiment === 'BEARISH'
+          ? `Tín hiệu gây áp lực giảm ${assetLabel}`
+          : `Tác động trung tính với ${assetLabel}`;
+    const shortSummary = item.summary.trim().slice(0, 140);
+    const aiSummary = `${impactLabel} (${fallback.tags.slice(0, 2).join(', ')}${confText}). ${shortSummary}${
+      item.summary.trim().length > 140 ? '...' : ''
+    }`;
+
+    return {
+      sentiment,
+      impactScore,
+      confidence,
+      tags: fallback.tags,
+      aiSummary,
+      provider: 'gemini-decision',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Phân tích bài báo bằng Gemini Decisions API (`gemini-decision-1`) làm ưu tiên số 1,
+ * tự động fallback sang Gemini Flash JSON Output (`gemini-3.5-flash-lite`) và rule-engine nội bộ.
  */
 export async function analyzeNewsArticleWithAi(
   item: Pick<ScrapedNewsItem, 'title' | 'summary' | 'source' | 'category'>,
-  options?: { apiKey?: string; timeoutMs?: number }
+  options?: { apiKey?: string; timeoutMs?: number; decisionsClient?: DecisionsClientLike }
 ): Promise<NewsAiAnalysisResult> {
   const apiKey = (options?.apiKey ?? process.env.GEMINI_API_KEY)?.trim();
   const fallback = analyzeNewsSentimentDeterministic(item);
+  if (!apiKey && !options?.decisionsClient) {
+    return fallback;
+  }
+
+  // Ưu tiên 1: Gemini Decisions API (0 output tokens, xác suất hiệu chuẩn ~400ms)
+  const decisionResult = await analyzeNewsWithGeminiDecisions(item, {
+    apiKey,
+    client: options?.decisionsClient,
+  });
+  if (decisionResult) {
+    return decisionResult;
+  }
+
   if (!apiKey) {
     return fallback;
   }
 
-  const model = process.env.GEMINI_BALANCED_MODEL?.trim() || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_BALANCED_MODEL?.trim() || 'gemini-3.5-flash-lite';
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;

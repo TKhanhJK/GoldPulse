@@ -104,6 +104,7 @@ export async function POST(request: Request) {
                 history: validation.value.history,
                 context: marketContext,
                 modelTier: validation.value.modelTier,
+                previousInteractionId: validation.value.previousInteractionId,
               },
               {
                 onEvent: (evt) => {
@@ -176,6 +177,7 @@ export async function POST(request: Request) {
       history: validation.value.history,
       context: marketContext,
       modelTier: validation.value.modelTier,
+      previousInteractionId: validation.value.previousInteractionId,
     });
 
     if (user && chatResponse.success && chatResponse.reply) {

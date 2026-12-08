@@ -482,6 +482,7 @@ export interface ChatRequestPayload {
   scope?: ChatMarketScope;
   modelTier?: ChatModelTier;
   stream?: boolean;
+  previousInteractionId?: string;
 }
 
 export interface ChatResponsePayload {
@@ -489,6 +490,7 @@ export interface ChatResponsePayload {
   reply?: string;
   mode?: ChatProviderMode;
   model?: string;
+  interactionId?: string;
   citations?: ChatCitation[];
   metrics?: ChatHighlightMetric[];
   chart?: ChatChartData;

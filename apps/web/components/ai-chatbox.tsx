@@ -599,6 +599,7 @@ export function AiChatbox({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const receiptFileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastInteractionIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (defaultScope) {
@@ -740,6 +741,10 @@ export function AiChatbox({
           actionDraft: data.actionDraft,
         };
 
+        if (data.interactionId) {
+          lastInteractionIdRef.current = data.interactionId;
+        }
+
         setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), assistantMsg]);
       };
 
@@ -757,6 +762,7 @@ export function AiChatbox({
             modelTier,
             scope,
             stream: true,
+            previousInteractionId: lastInteractionIdRef.current,
           }),
         });
 
@@ -953,6 +959,7 @@ export function AiChatbox({
   const handleClearHistory = () => {
     setMessages([]);
     setErrorMessage(null);
+    lastInteractionIdRef.current = undefined;
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem(CHAT_STORAGE_KEY);

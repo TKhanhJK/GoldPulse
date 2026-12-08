@@ -27,6 +27,10 @@ import {
 import { getPriceUnitForSymbol, isCoffeeSymbol } from './market-constants';
 import { formatCoffeeDelta, formatCoffeePrice, formatPriceByUnit } from './formatters';
 import { getQuantityUnitLabel } from './portfolio-math';
+import {
+  callGeminiInteractionsAgent,
+  type InteractionsClientLike,
+} from './gemini-interactions';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-pro';
 export const BALANCED_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -2298,12 +2302,14 @@ export async function generateChatReply(
     history?: ChatHistoryTurn[];
     context: ChatMarketContext;
     modelTier?: ChatModelTier;
+    previousInteractionId?: string;
   },
   options?: {
     apiKey?: string;
     model?: string;
     fallbackModels?: string[];
     fetcher?: GeminiFetcher;
+    interactionsClient?: InteractionsClientLike;
     timeoutMs?: number;
     toolDeps?: ChatToolDependencies;
     onEvent?: (event: ChatStreamEvent) => void;
@@ -2381,29 +2387,50 @@ export async function generateChatReply(
   let mode: ChatProviderMode = 'local-fallback';
   let usedModel = 'goldpulse-local-v1';
   let reply = '';
+  let interactionId: string | undefined;
   let streamedLive = false;
   let toolCalls: ChatToolCallTrace[] = [];
   let actionDraft: ChatAlertDraftAction | undefined;
 
   if (apiKey) {
     const marketContextText = serializeMarketContextForPrompt(input.context, input.message);
+    const useInteractionsApi = Boolean(options?.interactionsClient || !options?.fetcher);
 
     for (const candidateModel of modelChain) {
       try {
-        const agentRes = await callGeminiAgentWithTools({
-          apiKey,
-          model: candidateModel,
-          message: input.message,
-          history,
-          marketContextText,
-          context: input.context,
-          maxOutputTokens,
-          fetcher: options?.fetcher,
-          timeoutMs: options?.timeoutMs,
-          toolDeps: options?.toolDeps,
-          onEvent: options?.onEvent,
-        });
+        const agentRes = useInteractionsApi
+          ? await callGeminiInteractionsAgent({
+              apiKey,
+              model: candidateModel,
+              systemInstruction: SYSTEM_INSTRUCTION,
+              message: input.message,
+              history,
+              marketContextText,
+              context: input.context,
+              previousInteractionId: input.previousInteractionId,
+              maxOutputTokens,
+              toolDeps: options?.toolDeps,
+              onEvent: options?.onEvent,
+              client: options?.interactionsClient,
+            })
+          : await callGeminiAgentWithTools({
+              apiKey,
+              model: candidateModel,
+              message: input.message,
+              history,
+              marketContextText,
+              context: input.context,
+              maxOutputTokens,
+              fetcher: options?.fetcher,
+              timeoutMs: options?.timeoutMs,
+              toolDeps: options?.toolDeps,
+              onEvent: options?.onEvent,
+            });
         reply = agentRes.replyText;
+        interactionId =
+          'interactionId' in agentRes && typeof agentRes.interactionId === 'string'
+            ? agentRes.interactionId
+            : undefined;
         streamedLive = Boolean(agentRes.streamedLive);
         mode = 'gemini';
         usedModel = candidateModel;
@@ -2486,6 +2513,7 @@ export async function generateChatReply(
     reply,
     mode,
     model: usedModel,
+    interactionId,
     citations,
     metrics,
     chart,

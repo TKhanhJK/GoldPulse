@@ -21,6 +21,7 @@ export type ChatValidationResult =
         modelTier: ChatModelTier;
         scope?: ChatMarketScope;
         stream: boolean;
+        previousInteractionId?: string;
       };
     }
   | { ok: false; error: string };
@@ -164,6 +165,13 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
   }
 
   const stream = record.stream === true;
+  let previousInteractionId: string | undefined;
+  if (typeof record.previousInteractionId === 'string') {
+    const trimmedId = record.previousInteractionId.trim();
+    if (trimmedId.length > 0 && trimmedId.length <= 200 && /^[A-Za-z0-9_.-]+$/.test(trimmedId)) {
+      previousInteractionId = trimmedId;
+    }
+  }
 
   return {
     ok: true,
@@ -174,6 +182,7 @@ export function validateChatRequest(body: unknown): ChatValidationResult {
       modelTier,
       scope,
       stream,
+      previousInteractionId,
     },
   };
 }
