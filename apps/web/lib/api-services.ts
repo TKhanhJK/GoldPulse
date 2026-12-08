@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import { prisma } from '@goldpulse/database';
-import { GoldPriceItem, LatestPricesResponse, PriceHistoryPoint, PriceHistoryResponse, HistoryRange, NewsPaginationResponse, CrawlResult, NewsCrawlResult } from '@goldpulse/types';
+import { GoldPriceItem, LatestPricesResponse, PriceHistoryPoint, PriceHistoryResponse, HistoryRange, NewsPaginationResponse, CrawlResult, NewsCrawlResult, NewsSentiment } from '@goldpulse/types';
 import { CrawlerService, NewsCrawlerService } from '@goldpulse/crawler';
 import { buildContainsFilter, groupTopTwoBySymbol, normalizeSqlDate, toFiniteNumber } from './db-helpers';
+import { computeMarketSentimentSummary, resolveNewsAiFields } from './news-intelligence';
 
 const DEV_FALLBACK_CRON_SECRET = 'goldpulse_dev_only_cron_secret_not_for_production';
 
@@ -244,10 +245,11 @@ export interface NewsFilterOptions {
   source?: string;
   query?: string;
   category?: 'GOLD' | 'COFFEE' | 'ALL';
+  sentiment?: NewsSentiment | 'ALL';
 }
 
 /**
- * Lấy danh sách tin tức chính sách có phân trang, lọc theo nguồn và tìm kiếm từ khóa
+ * Lấy danh sách tin tức chính sách có phân trang, lọc theo nguồn, tâm lý AI và tìm kiếm từ khóa
  */
 export async function getNewsData(
   page = 1,
@@ -261,10 +263,18 @@ export async function getNewsData(
   const sourceFilter = filters?.source?.trim();
   const queryFilter = filters?.query?.trim();
   const categoryFilter = filters?.category?.trim().toUpperCase();
+  const sentimentFilter = filters?.sentiment?.trim().toUpperCase();
 
   const where: Record<string, unknown> = {};
   if (categoryFilter === 'GOLD' || categoryFilter === 'COFFEE') {
     where.category = categoryFilter;
+  }
+  if (
+    sentimentFilter === 'BULLISH' ||
+    sentimentFilter === 'BEARISH' ||
+    sentimentFilter === 'NEUTRAL'
+  ) {
+    where.sentiment = sentimentFilter;
   }
   if (sourceFilter && sourceFilter.toUpperCase() !== 'ALL') {
     where.source = sourceFilter;
@@ -282,8 +292,10 @@ export async function getNewsData(
   if (categoryFilter === 'GOLD' || categoryFilter === 'COFFEE') {
     distinctSourcesWhere.category = categoryFilter;
   }
+  const summaryCategory =
+    categoryFilter === 'GOLD' || categoryFilter === 'COFFEE' ? categoryFilter : 'ALL';
 
-  const [totalItems, items, distinctSources] = await Promise.all([
+  const [totalItems, items, distinctSources, sentimentSummary] = await Promise.all([
     prisma.news.count({ where }),
     prisma.news.findMany({
       where,
@@ -299,6 +311,7 @@ export async function getNewsData(
       distinct: ['source'],
       orderBy: { source: 'asc' },
     }),
+    computeMarketSentimentSummary(summaryCategory),
   ]);
 
   return {
@@ -310,16 +323,25 @@ export async function getNewsData(
       totalPages: Math.ceil(totalItems / safeLimit) || 1,
     },
     sources: distinctSources.map((s) => s.source),
-    data: items.map((n) => ({
-      id: n.id,
-      title: n.title,
-      summary: n.summary,
-      source: n.source,
-      url: n.url,
-      category: (n.category === 'COFFEE' ? 'COFFEE' : 'GOLD') as 'GOLD' | 'COFFEE',
-      publishedAt: n.publishedAt.toISOString(),
-      createdAt: n.createdAt.toISOString(),
-    })),
+    sentimentSummary,
+    data: items.map((n) => {
+      const ai = resolveNewsAiFields(n);
+      return {
+        id: n.id,
+        title: n.title,
+        summary: n.summary,
+        source: n.source,
+        url: n.url,
+        category: (n.category === 'COFFEE' ? 'COFFEE' : 'GOLD') as 'GOLD' | 'COFFEE',
+        sentiment: ai.sentiment,
+        impactScore: ai.impactScore,
+        aiSummary: ai.aiSummary,
+        tags: ai.tags,
+        analyzedAt: ai.analyzedAt,
+        publishedAt: n.publishedAt.toISOString(),
+        createdAt: n.createdAt.toISOString(),
+      };
+    }),
   };
 }
 

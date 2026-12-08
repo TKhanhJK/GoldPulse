@@ -27,6 +27,8 @@ export interface IGoldPriceAdapter {
 }
 
 // 2. Crawler & Adapter Interfaces (News & Policy)
+export type NewsSentiment = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+
 export interface ScrapedNewsItem {
   title: string;
   summary: string;
@@ -34,6 +36,10 @@ export interface ScrapedNewsItem {
   url: string;
   category?: NewsCategory;
   publishedAt: Date | string;
+  sentiment?: NewsSentiment;
+  impactScore?: number;
+  aiSummary?: string;
+  tags?: string[];
 }
 
 export interface INewsAdapter {
@@ -108,8 +114,25 @@ export interface NewsItem {
   source: string;
   url: string;
   category?: NewsCategory;
+  sentiment?: NewsSentiment | null;
+  impactScore?: number | null;
+  aiSummary?: string | null;
+  tags?: string[];
+  analyzedAt?: string | Date | null;
   publishedAt: string | Date;
   createdAt?: string | Date;
+}
+
+export interface MarketSentimentSummary {
+  category: 'ALL' | NewsCategory;
+  score: number; // 0 (Rất bi quan) -> 50 (Trung lập) -> 100 (Rất tích cực/tăng)
+  label: NewsSentiment;
+  totalAnalyzed: number;
+  bullishCount: number;
+  bearishCount: number;
+  neutralCount: number;
+  topTags: string[];
+  headlineInsight: string;
 }
 
 export interface NewsPaginationResponse {
@@ -121,6 +144,7 @@ export interface NewsPaginationResponse {
     totalPages: number;
   };
   sources?: string[];
+  sentimentSummary?: MarketSentimentSummary;
   data: NewsItem[];
 }
 
@@ -394,7 +418,8 @@ export type ChatToolName =
   | 'run_prediction'
   | 'compare_assets'
   | 'simulate_portfolio'
-  | 'draft_price_alert';
+  | 'draft_price_alert'
+  | 'analyze_market_sentiment';
 
 export interface ChatToolCallTrace {
   id: string;
@@ -542,6 +567,13 @@ export interface MarketAnomalyItem {
   zScore: number;
   direction: 'SPIKE_UP' | 'DROP_DOWN';
   note: string;
+  aiAttribution?: string;
+  relatedNews?: Array<{
+    title: string;
+    source: string;
+    url: string;
+    sentiment?: NewsSentiment | null;
+  }>;
 }
 
 export interface PeriodPerformance {
@@ -601,6 +633,37 @@ export type PredictionUnitLabel =
   | 'USD/tấn'
   | 'USc/lb';
 
+export interface PredictionFeatureImportance {
+  key: string;
+  label: string;
+  weightPercent: number;
+  impact: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  detail: string;
+}
+
+export interface PredictionAuditLogItem {
+  id: string;
+  symbol: string;
+  horizonDays: number;
+  snapshotDate: string;
+  targetDate: string;
+  basePrice: number;
+  predictedPrice: number;
+  actualPrice: number | null;
+  absError: number | null;
+  ape: number | null;
+  directionCorrect: boolean | null;
+  evaluatedAt: string | null;
+}
+
+export interface PredictionAuditSummary {
+  totalLogged: number;
+  evaluatedCount: number;
+  avgApe: number | null;
+  directionalAccuracy: number | null;
+  recentLogs: PredictionAuditLogItem[];
+}
+
 export interface AiPredictionResponse {
   success: boolean;
   symbol: string;
@@ -609,6 +672,13 @@ export interface AiPredictionResponse {
   unit: PredictionUnitLabel;
   horizonDays: PredictionHorizonDays;
   modelName: string;
+  tunedParams?: {
+    alpha: number;
+    beta: number;
+    phi: number;
+  };
+  featureImportance?: PredictionFeatureImportance[];
+  auditSummary?: PredictionAuditSummary;
   isDemoData: boolean;
   dataNotice: string | null;
   currentPrice: number;
@@ -751,6 +821,27 @@ export interface PortfolioSummary {
 export interface PortfolioResponse {
   success: boolean;
   summary?: PortfolioSummary;
+  error?: string;
+}
+
+// 17. Multimodal Receipt / Weigh-Ticket OCR DTOs
+export interface ScannedReceiptDraft {
+  assetType: AssetType;
+  symbol: string;
+  quantity: number;
+  inputUnit: GoldWeightInputUnit | CoffeeWeightInputUnit;
+  avgBuyPrice: number;
+  boughtAt: string;
+  note: string;
+  merchantOrSource?: string;
+  confidence: number; // 0..100
+  provider: 'gemini-vision' | 'local-parser';
+  rawSummary: string;
+}
+
+export interface ScanReceiptResponse {
+  success: boolean;
+  draft?: ScannedReceiptDraft;
   error?: string;
 }
 

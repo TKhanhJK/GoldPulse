@@ -18,6 +18,7 @@ export * from './adapters/sbv-news.adapter';
 export * from './adapters/cafef-news.adapter';
 export * from './adapters/coffee-news.adapter';
 export * from './news-crawler.service';
+export * from './news-sentiment';
 
 // Utilities
 export * from './utils/http';

@@ -464,6 +464,14 @@ export function generateDailyDigestEmailHtml(params: {
             )}</p>`
           : ''
       }
+      ${
+        params.digest.aiBriefing
+          ? `<div style="margin-top:14px;padding:14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:13px;color:#78350f;line-height:1.55;">
+              <strong style="display:block;margin-bottom:4px;color:#92400e;">🤖 Nhận định AI GoldPulse</strong>
+              ${escapeHtml(params.digest.aiBriefing)}
+            </div>`
+          : ''
+      }
       <a href="${appUrl}" style="display:block;text-align:center;background:#f59e0b;color:#0f172a;font-weight:700;padding:12px 18px;border-radius:8px;text-decoration:none;margin-top:20px;font-size:14px;">Mở Dashboard GoldPulse</a>
     </div>
     <div style="background:#f1f5f9;padding:14px;text-align:center;font-size:11px;color:#94a3b8;">

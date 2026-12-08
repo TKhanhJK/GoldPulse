@@ -865,23 +865,49 @@ export function AnalyticsDashboard({
                   {insightsData.anomalies.map((a) => (
                     <li
                       key={`${a.date}-${a.symbol}`}
-                      className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3"
+                      className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1.5"
                     >
-                      <div>
-                        <div className="font-mono font-bold text-slate-900 dark:text-white">
-                          {a.date} · {formatPriceByUnit(a.sellPrice, insightsData.unit ?? activeUnit, locale)}
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="font-mono font-bold text-slate-900 dark:text-white">
+                            {a.date} · {formatPriceByUnit(a.sellPrice, insightsData.unit ?? activeUnit, locale)}
+                          </div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400">{a.note}</div>
                         </div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400">{a.note}</div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            a.direction === 'SPIKE_UP'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
+                              : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
+                          }`}
+                        >
+                          Z = {a.zScore}
+                        </span>
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                          a.direction === 'SPIKE_UP'
-                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30'
-                            : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
-                        }`}
-                      >
-                        Z = {a.zScore}
-                      </span>
+                      {a.aiAttribution && (
+                        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 text-[11px] text-purple-800 dark:text-purple-300 leading-relaxed">
+                          <span className="font-semibold">AI Attribution: </span>
+                          {a.aiAttribution}
+                        </div>
+                      )}
+                      {a.relatedNews && a.relatedNews.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {a.relatedNews.map((rn, idx) => (
+                            <a
+                              key={`${a.date}-news-${idx}`}
+                              href={rn.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-500/15 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 max-w-full truncate"
+                            >
+                              <span className="font-semibold text-amber-700 dark:text-amber-400">
+                                [{rn.source}]
+                              </span>
+                              <span className="truncate">{rn.title}</span>
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

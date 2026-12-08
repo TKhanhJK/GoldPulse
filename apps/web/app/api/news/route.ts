@@ -37,11 +37,20 @@ export async function GET(request: NextRequest) {
       rawCategory === 'GOLD' || rawCategory === 'COFFEE' || rawCategory === 'ALL'
         ? rawCategory
         : undefined;
+    const rawSentiment = searchParams.get('sentiment')?.trim().toUpperCase();
+    const sentiment =
+      rawSentiment === 'BULLISH' ||
+      rawSentiment === 'BEARISH' ||
+      rawSentiment === 'NEUTRAL' ||
+      rawSentiment === 'ALL'
+        ? rawSentiment
+        : undefined;
 
     const data = await getNewsData(pageParsed.value, limitParsed.value, {
       source,
       query,
       category,
+      sentiment,
     });
     return NextResponse.json(data, {
       headers: {

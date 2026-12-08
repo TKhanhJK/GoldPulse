@@ -40,17 +40,23 @@ model CoffeePrice {
 
 // 2. Trung tâm Tin tức & Chính sách (Vàng & Cà phê)
 model News {
-  id          String   @id @default(uuid())
-  title       String   // Tiêu đề tin tức
-  summary     String   // Tóm tắt nội dung chính sách
-  source      String   // Cơ quan ban hành / Nguồn báo (NHNN, Báo Đầu Tư, Vicofa...)
-  url         String   @unique // Liên kết bài viết gốc (chống trùng lặp ở tầng DB)
-  category    String   @default("GOLD") // GOLD | COFFEE
-  publishedAt DateTime // Ngày công bố chính sách
-  createdAt   DateTime @default(now())
+  id          String    @id @default(uuid())
+  title       String    // Tiêu đề tin tức
+  summary     String    // Tóm tắt nội dung chính sách
+  source      String    // Cơ quan ban hành / Nguồn báo (NHNN, Báo Đầu Tư, Vicofa...)
+  url         String    @unique // Liên kết bài viết gốc (chống trùng lặp ở tầng DB)
+  category    String    @default("GOLD") // GOLD | COFFEE
+  sentiment   String?   // BULLISH | BEARISH | NEUTRAL (AI News Intelligence)
+  impactScore Int?      // 1..5 mức độ tác động giá
+  aiSummary   String?   // Tóm tắt tác động cốt lõi bằng AI
+  tags        String?   // JSON array tags: ["NHNN", "Nghị định 24"]
+  analyzedAt  DateTime? // Thời điểm AI phân tích bài viết
+  publishedAt DateTime  // Ngày công bố chính sách
+  createdAt   DateTime  @default(now())
 
   @@index([publishedAt])
   @@index([category, publishedAt])
+  @@index([category, sentiment])
 }
 
 // 3. Nhật ký Vận hành Crawler (Audit & Monitoring)
@@ -184,4 +190,30 @@ model ChatMessage {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// 11. Nhật ký Kiểm toán Dự báo AI Thực chiến (Prediction Audit Log)
+model PredictionLog {
+  id                    String    @id @default(uuid())
+  symbol                String
+  assetType             String    @default("GOLD") // GOLD | COFFEE
+  horizonDays           Int
+  modelName             String
+  basePrice             Float
+  predictedPrice        Float
+  expectedChangePercent Float
+  lowerBound            Float
+  upperBound            Float
+  snapshotDate          String    // YYYY-MM-DD (chống trùng lặp trong ngày cho cùng symbol+horizonDays)
+  targetDate            DateTime
+  actualPrice           Float?
+  absError              Float?
+  ape                   Float?
+  directionCorrect      Boolean?
+  evaluatedAt           DateTime?
+  createdAt             DateTime  @default(now())
+
+  @@unique([symbol, horizonDays, snapshotDate])
+  @@index([symbol, horizonDays, createdAt])
+  @@index([targetDate, evaluatedAt])
 }

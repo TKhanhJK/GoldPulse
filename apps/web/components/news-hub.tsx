@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { NewsPaginationResponse } from '@goldpulse/types';
+import { NewsPaginationResponse, NewsSentiment } from '@goldpulse/types';
 import { formatDateLocalized } from '@/lib/formatters';
 import { usePreferences } from './preferences-provider';
 import {
@@ -13,6 +13,10 @@ import {
   Building2,
   Search,
   Filter,
+  Sparkles,
+  TrendingUp,
+  TrendingDown,
+  Minus,
 } from 'lucide-react';
 
 interface NewsHubProps {
@@ -27,6 +31,7 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
   const [newsData, setNewsData] = useState<NewsPaginationResponse | undefined>(initialNews);
   const [currentPage, setCurrentPage] = useState<number>(initialNews?.pagination.page || 1);
   const [selectedSource, setSelectedSource] = useState<string>('ALL');
+  const [selectedSentiment, setSelectedSentiment] = useState<'ALL' | NewsSentiment>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -58,6 +63,7 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
       hasSkippedInitialFetchRef.current &&
       currentPage === (initialNews?.pagination.page || 1) &&
       selectedSource === 'ALL' &&
+      selectedSentiment === 'ALL' &&
       debouncedQuery === ''
     ) {
       hasSkippedInitialFetchRef.current = false;
@@ -77,6 +83,9 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
         }
         if (selectedSource !== 'ALL') {
           params.set('source', selectedSource);
+        }
+        if (selectedSentiment !== 'ALL') {
+          params.set('sentiment', selectedSentiment);
         }
         if (debouncedQuery) {
           params.set('q', debouncedQuery);
@@ -99,10 +108,11 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
     return () => {
       isMounted = false;
     };
-  }, [currentPage, selectedSource, debouncedQuery, category, initialNews?.pagination.page]);
+  }, [currentPage, selectedSource, selectedSentiment, debouncedQuery, category, initialNews?.pagination.page]);
 
   const items = newsData?.data || [];
   const availableSources = newsData?.sources || [];
+  const sentimentSummary = newsData?.sentimentSummary;
   const pagination = newsData?.pagination || {
     page: 1,
     limit: 6,
@@ -178,6 +188,69 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
         </div>
       </div>
 
+      {/* AI Market Sentiment Bar + Filter */}
+      {sentimentSummary && sentimentSummary.totalAnalyzed > 0 && (
+        <div className="mt-5 p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                <Sparkles className="w-3.5 h-3.5" />
+                {t.newsHub.sentimentTitle}:
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold font-mono border ${
+                  sentimentSummary.label === 'BULLISH'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                    : sentimentSummary.label === 'BEARISH'
+                      ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                }`}
+              >
+                {sentimentSummary.score}/100 · {sentimentSummary.label}
+              </span>
+              {sentimentSummary.topTags.slice(0, 3).map((tag) => (
+                <span
+                  key={tag}
+                  className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+              {sentimentSummary.headlineInsight}
+            </p>
+          </div>
+
+          <div className="inline-flex flex-wrap items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] shrink-0">
+            {(
+              [
+                { value: 'ALL', label: t.newsHub.sentimentAll },
+                { value: 'BULLISH', label: `${t.newsHub.sentimentBullish} (${sentimentSummary.bullishCount})` },
+                { value: 'NEUTRAL', label: `${t.newsHub.sentimentNeutral} (${sentimentSummary.neutralCount})` },
+                { value: 'BEARISH', label: `${t.newsHub.sentimentBearish} (${sentimentSummary.bearishCount})` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  setSelectedSentiment(opt.value);
+                  setCurrentPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-lg font-semibold transition-colors ${
+                  selectedSentiment === opt.value
+                    ? 'bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Grid bài viết */}
       {items.length === 0 && !loading ? (
         <div className="py-12 text-center text-xs text-slate-400">{t.newsHub.empty}</div>
@@ -207,8 +280,41 @@ export function NewsHub({ initialNews, category, title, subtitle }: NewsHubProps
                   {news.title}
                 </h3>
 
+                {/* AI Sentiment & Impact Badges */}
+                {news.sentiment && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                        news.sentiment === 'BULLISH'
+                          ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                          : news.sentiment === 'BEARISH'
+                            ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {news.sentiment === 'BULLISH' && <TrendingUp className="w-2.5 h-2.5" />}
+                      {news.sentiment === 'BEARISH' && <TrendingDown className="w-2.5 h-2.5" />}
+                      {news.sentiment === 'NEUTRAL' && <Minus className="w-2.5 h-2.5" />}
+                      <span>{news.sentiment}</span>
+                    </span>
+                    {typeof news.impactScore === 'number' && (
+                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30">
+                        {t.newsHub.impactPrefix} {news.impactScore}/5
+                      </span>
+                    )}
+                    {news.tags?.slice(0, 2).map((tag) => (
+                      <span
+                        key={tag}
+                        className="text-[10px] px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
+                      >
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <p className="text-xs text-slate-600 dark:text-slate-400 mt-2.5 line-clamp-3 leading-relaxed">
-                  {news.summary}
+                  {news.aiSummary || news.summary}
                 </p>
               </div>
 

@@ -38,6 +38,7 @@ export interface DailyDigestPayload {
   goldRows: DailyDigestMarketRow[];
   coffeeRows: DailyDigestMarketRow[];
   worldSummary?: string;
+  aiBriefing?: string;
 }
 
 export function isTelegramBotConfigured(): boolean {
@@ -164,6 +165,11 @@ export function formatDailyDigestTelegramMessage(digest: DailyDigestPayload): st
 
   if (digest.worldSummary) {
     lines.push(`🌍 ${escapeTelegramHtml(digest.worldSummary)}`);
+    lines.push('');
+  }
+
+  if (digest.aiBriefing) {
+    lines.push(`🤖 <b>Nhận định AI:</b> ${escapeTelegramHtml(digest.aiBriefing)}`);
     lines.push('');
   }
 

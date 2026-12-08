@@ -3,6 +3,7 @@ import { INewsAdapter, NewsCrawlResult, CrawlLogItem } from '@goldpulse/types';
 import { SbvNewsAdapter } from './adapters/sbv-news.adapter';
 import { CafefNewsAdapter } from './adapters/cafef-news.adapter';
 import { CoffeeNewsAdapter } from './adapters/coffee-news.adapter';
+import { analyzeNewsArticleWithAi } from './news-sentiment';
 
 export class NewsCrawlerService {
   private adapters: INewsAdapter[] = [];
@@ -60,6 +61,16 @@ export class NewsCrawlerService {
 
           if (!existing) {
             try {
+              const aiMeta =
+                item.sentiment && item.impactScore
+                  ? {
+                      sentiment: item.sentiment,
+                      impactScore: item.impactScore,
+                      tags: item.tags ?? [],
+                      aiSummary: item.aiSummary ?? item.summary,
+                    }
+                  : await analyzeNewsArticleWithAi(item);
+
               await this.db.news.create({
                 data: {
                   title: item.title,
@@ -67,6 +78,11 @@ export class NewsCrawlerService {
                   source: item.source,
                   url: item.url,
                   category: item.category ?? 'GOLD',
+                  sentiment: aiMeta.sentiment,
+                  impactScore: aiMeta.impactScore,
+                  aiSummary: aiMeta.aiSummary,
+                  tags: JSON.stringify(aiMeta.tags),
+                  analyzedAt: new Date(),
                   publishedAt: new Date(item.publishedAt),
                 },
               });

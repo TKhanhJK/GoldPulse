@@ -1700,6 +1700,7 @@ const ALLOWED_TOOL_NAMES = new Set<ChatToolName>([
   'compare_assets',
   'simulate_portfolio',
   'draft_price_alert',
+  'analyze_market_sentiment',
 ]);
 
 const MAX_AGENT_TOOL_ROUNDS = 3;

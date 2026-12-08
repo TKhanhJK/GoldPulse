@@ -25,6 +25,7 @@ import {
   isCoffeeSymbol,
 } from './market-constants';
 import { formatPriceByUnit, getShortUnitLabel } from './formatters';
+import { attributeAnomaliesWithNews } from './news-intelligence';
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -411,7 +412,10 @@ export async function getMarketInsights(symbol = 'SJC_1L'): Promise<MarketInsigh
     const trendDirection: 'UP' | 'DOWN' | 'SIDEWAYS' =
       refPct >= 0.4 ? 'UP' : refPct <= -0.4 ? 'DOWN' : 'SIDEWAYS';
 
-    const anomalies = detectPriceAnomalies(normalizedSymbol, points);
+    const rawAnomalies = detectPriceAnomalies(normalizedSymbol, points);
+    const anomalies = await attributeAnomaliesWithNews(normalizedSymbol, rawAnomalies, 'COFFEE').catch(
+      () => rawAnomalies
+    );
     const latestItem = latestCoffee.data.find((p) => p.symbol === normalizedSymbol);
     const unit = latestItem?.unit ?? history30d.unit;
 
@@ -498,7 +502,10 @@ export async function getMarketInsights(symbol = 'SJC_1L'): Promise<MarketInsigh
       }
     : null;
 
-  const anomalies = detectPriceAnomalies(normalizedSymbol, points);
+  const rawAnomalies = detectPriceAnomalies(normalizedSymbol, points);
+  const anomalies = await attributeAnomaliesWithNews(normalizedSymbol, rawAnomalies, 'GOLD').catch(
+    () => rawAnomalies
+  );
 
   const trendLabel =
     trendDirection === 'UP'

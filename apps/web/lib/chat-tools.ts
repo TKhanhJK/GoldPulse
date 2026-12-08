@@ -10,6 +10,8 @@ import {
   ChatToolCallTrace,
   ChatToolName,
   HistoryRange,
+  MarketSentimentSummary,
+  NewsCategory,
   PredictionHorizonDays,
   PriceUnit,
 } from '@goldpulse/types';
@@ -26,6 +28,7 @@ import {
   getPriceUnitForSymbol,
   isCoffeeSymbol,
 } from './market-constants';
+import { computeMarketSentimentSummary } from './news-intelligence';
 import { getAiPredictionData, normalizePredictionHorizon } from './prediction';
 import { isValidGoldSymbol, parseTargetPrice } from './validators';
 
@@ -166,12 +169,28 @@ export const GEMINI_TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
       required: ['symbol', 'condition'],
     },
   },
+  {
+    name: 'analyze_market_sentiment',
+    description:
+      'Phân tích Chỉ số Tâm lý Thị trường (0-100, BULLISH/NEUTRAL/BEARISH), số lượng tin tích cực/tiêu cực và chủ đề nóng từ kho tin tức Vàng hoặc Cà phê.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        category: {
+          type: 'STRING',
+          description: 'Nhóm thị trường cần đo tâm lý tin tức.',
+          enum: ['ALL', 'GOLD', 'COFFEE'],
+        },
+      },
+    },
+  },
 ];
 
 export interface ChatToolDependencies {
   getAnalyticsHistory?: (symbol: string, range: HistoryRange) => Promise<AnalyticsHistoryResponse>;
   getBrandComparisonData?: (symbols: string[], range: HistoryRange) => Promise<BrandComparisonResponse>;
   getAiPredictionData?: (symbol: string, days: PredictionHorizonDays) => Promise<AiPredictionResponse>;
+  computeMarketSentimentSummary?: (category?: 'ALL' | NewsCategory) => Promise<MarketSentimentSummary>;
 }
 
 export interface ChatToolExecutionOutput {
@@ -199,6 +218,7 @@ const TOOL_LABELS: Record<ChatToolName, string> = {
   compare_assets: 'So sánh đa tài sản',
   simulate_portfolio: 'Mô phỏng kịch bản danh mục',
   draft_price_alert: 'Soạn quy tắc cảnh báo giá',
+  analyze_market_sentiment: 'Phân tích tâm lý tin tức AI',
 };
 
 function round2(value: number): number {
@@ -295,6 +315,7 @@ export async function executeChatTool(
   const historyFn = deps?.getAnalyticsHistory ?? getAnalyticsHistory;
   const compareFn = deps?.getBrandComparisonData ?? getBrandComparisonData;
   const predictFn = deps?.getAiPredictionData ?? getAiPredictionData;
+  const sentimentFn = deps?.computeMarketSentimentSummary ?? computeMarketSentimentSummary;
 
   try {
     if (name === 'get_price_history') {
@@ -851,6 +872,59 @@ export async function executeChatTool(
       };
     }
 
+    if (name === 'analyze_market_sentiment') {
+      const rawCat = typeof args.category === 'string' ? args.category.trim().toUpperCase() : 'ALL';
+      const category: 'ALL' | NewsCategory =
+        rawCat === 'GOLD' || rawCat === 'COFFEE' ? rawCat : 'ALL';
+      const summary = await sentimentFn(category);
+      const moodVi =
+        summary.label === 'BULLISH'
+          ? 'Tích cực / Hỗ trợ tăng (BULLISH)'
+          : summary.label === 'BEARISH'
+            ? 'Thận trọng / Áp lực giảm (BEARISH)'
+            : 'Trung tính / Cân bằng (NEUTRAL)';
+
+      const metrics: ChatHighlightMetric[] = [
+        {
+          label: `Tâm lý tin tức (${category})`,
+          value: `${summary.score}/100`,
+          subtext: `${summary.label} · ${summary.totalAnalyzed} bài báo`,
+        },
+        {
+          label: 'Phân bố sắc thái',
+          value: `${summary.bullishCount}↑ / ${summary.neutralCount}• / ${summary.bearishCount}↓`,
+          subtext: summary.topTags.slice(0, 3).join(', ') || 'Tin thị trường',
+        },
+      ];
+
+      const replyMarkdown =
+        `**Phân tích Tâm lý Tin tức Thị trường (${category}):**\n` +
+        `• Chỉ số tâm lý AI: **${summary.score}/100 — ${moodVi}**\n` +
+        `• Thống kê ${summary.totalAnalyzed} bài phân tích gần nhất: **${summary.bullishCount}** tin tích cực, **${summary.neutralCount}** trung tính, **${summary.bearishCount}** tin gây áp lực giảm.\n` +
+        (summary.topTags.length > 0
+          ? `• Chủ đề nóng nổi bật: **${summary.topTags.join('**, **')}**.\n`
+          : '') +
+        `• Đánh giá: ${summary.headlineInsight}`;
+
+      return {
+        trace: {
+          id: traceId,
+          name,
+          label,
+          args: { category },
+          status: 'completed',
+          summary: `${category}: ${summary.score}/100 (${summary.label})`,
+          durationMs: Date.now() - startedAt,
+        },
+        result: {
+          ...summary,
+        },
+        metrics,
+        dataSources: [`AI News Sentiment (${summary.totalAnalyzed} bài)`],
+        replyMarkdown,
+      };
+    }
+
     throw new Error(`Công cụ "${name}" chưa được hỗ trợ`);
   } catch (error) {
     const errMessage = error instanceof Error ? error.message : 'Lỗi thực thi công cụ';
@@ -990,6 +1064,22 @@ export function detectLocalAgenticTools(
   const alertArgs = parseAlertDraftFromMessage(message, ctx);
   if (alertArgs) {
     calls.push({ name: 'draft_price_alert', args: alertArgs });
+    return calls;
+  }
+
+  // 1.5. Phân tích tâm lý tin tức thị trường
+  const asksSentiment =
+    /(tam ly|sentiment|tich cuc hay tieu cuc|sac thai tin tuc|chi so tam ly)/.test(normalized) &&
+    /(thi truong|tin tuc|vang|ca phe|coffee|gold|nhnn|tuan nay|hom nay)/.test(normalized);
+  if (asksSentiment) {
+    const hasGold = /(vang|sjc|doji|pnj|gold|nhnn)/.test(normalized);
+    const hasCoffee = /(ca phe|cafe|coffee|robusta|arabica|tay nguyen)/.test(normalized);
+    const category: 'ALL' | NewsCategory =
+      hasCoffee && !hasGold ? 'COFFEE' : hasGold && !hasCoffee ? 'GOLD' : 'ALL';
+    calls.push({
+      name: 'analyze_market_sentiment',
+      args: { category },
+    });
     return calls;
   }
 

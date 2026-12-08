@@ -202,6 +202,12 @@ export interface Translations {
     categoryMarket: string;
     prevPage: string;
     nextPage: string;
+    sentimentTitle: string;
+    sentimentAll: string;
+    sentimentBullish: string;
+    sentimentBearish: string;
+    sentimentNeutral: string;
+    impactPrefix: string;
   };
   notifications: {
     ariaLabel: string;
@@ -1032,6 +1038,12 @@ export const viTranslations: Translations = {
     categoryMarket: 'Thị trường & Phân tích',
     prevPage: 'Trang trước',
     nextPage: 'Trang sau',
+    sentimentTitle: 'Chỉ số Tâm lý Tin tức AI',
+    sentimentAll: 'Tất cả sắc thái',
+    sentimentBullish: 'Tích cực (Hỗ trợ tăng)',
+    sentimentBearish: 'Thận trọng (Áp lực giảm)',
+    sentimentNeutral: 'Trung tính',
+    impactPrefix: 'Tác động',
   },
   notifications: {
     ariaLabel: 'Thông báo In-app',
@@ -1917,6 +1929,12 @@ export const enTranslations: Translations = {
     categoryMarket: 'Market & Analysis',
     prevPage: 'Previous',
     nextPage: 'Next',
+    sentimentTitle: 'AI News Sentiment Index',
+    sentimentAll: 'All Sentiments',
+    sentimentBullish: 'Bullish',
+    sentimentBearish: 'Bearish',
+    sentimentNeutral: 'Neutral',
+    impactPrefix: 'Impact',
   },
   notifications: {
     ariaLabel: 'In-app notifications',

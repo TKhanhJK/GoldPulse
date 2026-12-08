@@ -4,6 +4,7 @@ import { getLatestCoffeePricesData } from './coffee-service';
 import { fetchWorldGoldSnapshot } from './world-gold-service';
 import { DEFAULT_FALLBACK_SJC_SELL } from './market-constants';
 import { MailTransporterLike, sendDailyDigestEmail } from './email-service';
+import { generateDailyAiBriefing } from './news-intelligence';
 import {
   DailyDigestMarketRow,
   DailyDigestPayload,
@@ -105,12 +106,24 @@ export async function buildDailyMarketDigestSnapshot(
     worldSummary = undefined;
   }
 
-  return {
+  const basePayload: Omit<DailyDigestPayload, 'aiBriefing'> = {
     sessionLabel: resolvedSession,
     generatedAt: now,
     goldRows,
     coffeeRows,
     worldSummary,
+  };
+
+  let aiBriefing: string | undefined;
+  try {
+    aiBriefing = await generateDailyAiBriefing(basePayload);
+  } catch {
+    aiBriefing = undefined;
+  }
+
+  return {
+    ...basePayload,
+    aiBriefing,
   };
 }
 

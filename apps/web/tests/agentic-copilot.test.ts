@@ -147,13 +147,14 @@ describe('Agentic AI Copilot — Tool Calling, SSE Streaming, DB Persistence & T
     }
   });
 
-  it('1. Khai báo đủ 5 Gemini Function Declarations và thực thi simulate_portfolio + draft_price_alert chuẩn xác', async () => {
+  it('1. Khai báo đủ 6 Gemini Function Declarations và thực thi simulate_portfolio + draft_price_alert chuẩn xác', async () => {
     expect(GEMINI_TOOL_DECLARATIONS.map((d) => d.name)).toEqual([
       'get_price_history',
       'run_prediction',
       'compare_assets',
       'simulate_portfolio',
       'draft_price_alert',
+      'analyze_market_sentiment',
     ]);
 
     const ctx = createAgenticTestContext();
@@ -218,7 +219,7 @@ describe('Agentic AI Copilot — Tool Calling, SSE Streaming, DB Persistence & T
 
       // Lượt 1: Kiểm tra payload đã gửi kèm tools.functionDeclarations và trả về functionCall
       if (callCount === 1) {
-        expect(body.tools?.[0]?.functionDeclarations?.length).toBe(5);
+        expect(body.tools?.[0]?.functionDeclarations?.length).toBe(6);
         return {
           ok: true,
           status: 200,
