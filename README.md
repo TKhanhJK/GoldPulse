@@ -13,9 +13,9 @@
 ## 🌟 Tính năng Cốt lõi
 
 1. **Crawler Engine Đa Tài Sản & Tin Tức (`Promise.allSettled` + Retry + Fault Tolerance)**:
-   - **Giá vàng (`IGoldPriceAdapter`)**: Thu thập tự động từ **SJC** (hỗ trợ XML/HTML), **DOJI**, **PNJ** và **Bảo Tín Minh Châu (BTMC)**.
+   - **Giá vàng (`IGoldPriceAdapter`)**: Thu thập tự động từ **SJC** (hỗ trợ XML/HTML), **DOJI**, **PNJ** và **Bảo Tín Minh Châu (BTMC)**, hiển thị kèm **logo nhận diện thương hiệu** và quy đổi **giá 1 chỉ** (`1 lượng = 10 chỉ`).
    - **Giá cà phê (`ICoffeePriceAdapter`)**: Thu thập giá nhân xô Tây Nguyên từ **Giacaphe**, **Tin Tây Nguyên / Nông Nghiệp** (`COFFEE_VN_AVG`, Đắk Lắk, Đắk Nông, Gia Lai, Lâm Đồng) và sàn quốc tế **Robusta London / Arabica New York** qua Yahoo Finance.
-   - **Tin tức (`INewsAdapter`)**: Thu thập tin chính sách vàng từ **Ngân hàng Nhà nước (SBV)**, **CafeF** và tin thị trường cà phê, bóc tách `publishedAt`, chống trùng lặp bằng `UNIQUE` trên `News.url` và ghi log `CrawlLog` cách ly lỗi.
+   - **Tin tức (`INewsAdapter`)**: Thu thập tin chính sách vàng & cà phê mới nhất từ **Ngân hàng Nhà nước (SBV)**, **CafeF** và luồng **RSS báo chí Việt Nam** (VnExpress, Tuổi Trẻ, Thanh Niên, VietNamNet), hỗ trợ làm mới trực tiếp qua `POST /api/news/refresh`, chống trùng lặp bằng `UNIQUE` trên `News.url` và ghi log `CrawlLog` cách ly lỗi.
 2. **Thị trường Cà phê (`/coffee`) & Phân tích Chuyên sâu (`/analytics`)**:
    - Theo dõi bảng giá Cà phê nội địa (`VNĐ/kg`) và quốc tế (`USD/tấn`, `USc/lb`), quy đổi Robusta London sang VNĐ/kg kèm chênh lệch nội – ngoại.
    - Lịch sử đa khung thời gian `7d / 30d / 90d / 6m / 1y`, so sánh thương hiệu/vùng miền, quy đổi **XAU/USD** theo **USD/VND** (`1 lượng = 37,5g`), phát hiện phiên biến động bất thường theo **Z-Score** kèm **AI Anomaly Attribution** (tự động gắn tin tức liên quan để lý giải nguyên nhân) và **AI News Intelligence** (`BULLISH / BEARISH / NEUTRAL`, điểm tác động 1–5, Chỉ số Tâm lý Thị trường 0–100).
@@ -29,8 +29,8 @@
    - Hỗ trợ 4 điều kiện cho cả Vàng & Cà phê: `ABOVE`, `BELOW`, `PERCENT_UP`, `PERCENT_DOWN`, giới hạn tối đa 20 quy tắc/tài khoản, cooldown 120 phút chống spam và tự cập nhật `baselinePrice`.
    - Gửi đồng thời **Thông báo In-App** (`Notification` + `NotificationBell` tích hợp **Browser Notification**), **Email SMTP / Simulator**, **Telegram Bot API** (`EMAIL | TELEGRAM | BOTH`) và **Bản tin thị trường hàng ngày (08:30 & 17:00)**.
 6. **Trợ Lý Tài Chính AI Agentic Copilot Đa Tài Sản Toàn Cục**:
-   - Gắn toàn cục qua `GlobalChatboxMount` trong `layout.tsx`, hỗ trợ **Streaming SSE thời gian thực** (`text/event-stream`) và **đồng bộ lịch sử hội thoại đa thiết bị trên DB** (`/api/chat/history`, giữ `localStorage` cho khách vãng lai).
-   - Kết nối **Google Gemini API** (`gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`) kèm **Function Calling (5 công cụ Agentic)**: `get_price_history` (tới `1y`), `run_prediction` (`7/14/30N`), `compare_assets` (so sánh đa tài sản/chéo), `simulate_portfolio` (mô phỏng What-If danh mục) và `draft_price_alert` (thẻ xác nhận tạo cảnh báo 1 chạm); hoạt động cả ở chế độ Local Agentic Fallback, trả về mini-chart Recharts nội tuyến và tích hợp hỏi đáp AI trực tiếp trên **Telegram Bot** (`/ask`).
+   - Gắn toàn cục qua `GlobalChatboxMount` trong `layout.tsx`, hỗ trợ **phóng to/thu gọn modal**, **Streaming SSE thật từ Gemini (`:streamGenerateContent?alt=sse`)**, quy đổi nhanh **1 chỉ vàng**, kiểm chứng đúng/sai dựa trên DB và **đồng bộ lịch sử hội thoại đa thiết bị trên DB** (`/api/chat/history`, giữ `localStorage` cho khách vãng lai).
+   - Kết nối **Google Gemini 4 (`gemini-4-hydrogen`)** với **Smart Model Routing** (tự động định tuyến câu hỏi tra giá nhanh sang `gemini-3.5-flash-lite`, giữ `gemini-4-hydrogen` cho phân tích chuyên sâu), hỗ trợ lọc `thought` & giữ `thoughtSignature`, **Lazy-load + TTL Cache 45s**, nén ngữ cảnh Prompt và **Function Calling (6 công cụ Agentic)**: `get_price_history` (tới `1y`), `run_prediction` (`7/14/30N`), `compare_assets` (so sánh đa tài sản/chéo), `simulate_portfolio` (mô phỏng What-If danh mục), `draft_price_alert` (thẻ xác nhận tạo cảnh báo 1 chạm) và `analyze_market_sentiment` (phân tích tâm lý tin tức); hoạt động cả ở chế độ Local Agentic Fallback, trả về mini-chart Recharts nội tuyến và tích hợp hỏi đáp AI trực tiếp trên **Telegram Bot** (`/ask`).
 7. **Xác Thực, Bảo Mật & Trung Tâm Quản Trị (`/admin` — RBAC)**:
    - Đăng ký / Đăng nhập Email & Mật khẩu (**bcrypt** + **JWT HttpOnly Cookie** `gp_token`), **Đăng nhập bằng Google (OAuth 2.0 / OIDC + PKCE S256 + xác thực chữ ký RS256 JWKS)**, liên kết/gỡ liên kết tài khoản Google và **Quên / Đặt lại mật khẩu 1 lần qua Email (`/reset-password`)**.
    - Bảo vệ **CSP**, **Same-Origin CSRF**, **Rate Limiting** (hỗ trợ Upstash Redis REST), chuyển đổi ngôn ngữ **VI / EN** và bảng điều khiển `/admin` phân quyền `ADMIN`.
@@ -49,8 +49,8 @@
 | **Analytics** | `GET /api/analytics/{history,compare,insights}` | Công khai | Lịch sử thống kê, so sánh đa thương hiệu/vùng miền & bất thường Z-Score |
 | **AI Prediction** | `GET /api/prediction?symbol=...&days=7\|14\|30` | Công khai | Dự báo Damped Holt 7/14/30 ngày (Vàng & Cà phê), khoảng tin cậy 95%, MAE/RMSE/MAPE |
 | **Dự báo nhanh** | `GET /api/forecast?symbol=SJC_1L&days=5` | Công khai | Dự báo ngắn hạn & Wilder RSI / SMA trên Dashboard |
-| **Tin tức** | `GET /api/news?page=1&limit=6&category=&source=&q=` | Công khai | Danh sách tin tức Vàng & Cà phê có phân trang, lọc nguồn và tìm kiếm |
-| **Trợ lý AI** | `POST /api/chat`, `GET\|DELETE /api/chat/history` | Công khai / User | Agentic Copilot đa tài sản (Gemini Function Calling 5 công cụ + SSE Streaming + biểu đồ JSON + thẻ tạo cảnh báo 1 chạm + đồng bộ lịch sử DB) |
+| **Tin tức** | `GET /api/news?page=1&limit=6&category=&source=&q=`, `POST /api/news/refresh` | Công khai | Danh sách tin tức Vàng & Cà phê có phân trang, Sentiment AI, lọc nguồn và làm mới RSS trực tiếp (cooldown 2 phút) |
+| **Trợ lý AI** | `POST /api/chat`, `GET\|DELETE /api/chat/history` | Công khai / User | Agentic Copilot đa tài sản (Gemini 4 SSE Streaming + Smart Routing + Function Calling 6 công cụ + biểu đồ JSON + thẻ cảnh báo 1 chạm + đồng bộ lịch sử DB) |
 | **Sức khỏe** | `GET /api/health` | Công khai | Kiểm tra trạng thái DB, độ trễ và số client SSE đang kết nối |
 | **Auth** | `POST /api/auth/{register,login,logout,forgot-password,reset-password}`, `GET /api/auth/{me,providers,google,google/callback,reset-password}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Tài khoản Local & Google OAuth PKCE, đặt lại mật khẩu, cài đặt Telegram & Daily Digest |
 | **Danh mục & OCR** | `GET`, `POST`, `PATCH`, `DELETE /api/portfolio`, `POST /api/portfolio/scan-receipt` | User / Public | Quản lý nắm giữ Vàng & Cà phê, tính giá vốn/P&L VNĐ và quét ảnh hóa đơn vàng / phiếu cân cà phê bằng AI Vision |
@@ -59,6 +59,20 @@
 | **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification, gửi Email và Telegram |
 | **Cron** | `GET\|POST /api/cron/{crawl,crawl-coffee,crawl-news,daily-digest}` | `Bearer CRON_SECRET` | Thu thập giá vàng/cà phê/tin tức định kỳ & gửi Bản tin thị trường 08:30 / 17:00 |
 | **Admin** | `GET /api/admin/{stats,crawls,alerts,alert-logs,users}`, `POST /api/admin/crawls/trigger`, `PATCH /api/admin/users/[id]`, `PATCH\|DELETE /api/admin/alerts/[id]` | `ADMIN` | Thống kê, giám sát, phân quyền và kích hoạt crawler (`type=prices\|coffee\|news`) |
+
+---
+
+## 🤖 Kiến trúc 4 Trụ cột AI trong GoldPulse
+
+```mermaid
+flowchart LR
+  User["Người dùng (Web / Telegram)"] --> Copilot["1. Agentic Copilot\n(Smart Routing: gemini-3.5-flash-lite / gemini-4-hydrogen\nSSE Streaming + 6 Function Tools)"]
+  User --> Vision["2. Multimodal OCR\n(Gemini Vision quét hóa đơn vàng\n& phiếu cân cà phê)"]
+  Crawler["Crawler Đa nguồn\n(SJC/DOJI/PNJ/BTMC + RSS VN)"] --> NewsAI["3. AI News Intelligence\n(Sentiment, Impact 1-5,\nAnomaly Attribution)"]
+  Crawler --> PredAI["4. AI Prediction Đa biến\n(Auto-Tuned Damped Holt,\nFeature Importance, Audit Log)"]
+  NewsAI --> Copilot
+  PredAI --> Copilot
+```
 
 ---
 
@@ -83,7 +97,7 @@ GoldPulse/
 │       ├── lib/
 │       │   ├── prediction/          # Module AI Prediction độc lập (model.ts, explainer.ts, service.ts, index.ts)
 │       │   └── ...                  # auth, google-oauth, password-reset, alert-engine, daily-digest-service, email-service, telegram-service, portfolio-math, realtime-service, chat-service, rate-limit, redis-rest, ...
-│       └── tests/                   # 28 test suites (184 tests, Vitest)
+│       └── tests/                   # 35 test suites (226 tests, Vitest)
 ├── packages/
 │   ├── types/                       # Shared DTOs & Adapter Interfaces
 │   ├── database/                    # Prisma schema (10 models — SQLite & PostgreSQL), Client singleton, Seed script (7 tests)
@@ -138,7 +152,7 @@ Mở trình duyệt tại:
 # Kiểm tra ESLint (ESLint CLI)
 npm run lint
 
-# Chạy toàn bộ test suites trong toàn bộ Monorepo (32 test files, 214 tests)
+# Chạy toàn bộ test suites trong toàn bộ Monorepo (apps/web: 35 suites / 226 tests + database + crawler)
 npm test
 
 # Build production toàn bộ workspace
@@ -151,7 +165,7 @@ npm run build
 
 Khuyến nghị triển khai bằng [Dockerfile](Dockerfile) trên **VPS đặt tại Việt Nam/Singapore** hoặc **PaaS Container (Railway / Fly.io / Render)** kết nối **PostgreSQL** (Supabase / Neon / Postgres riêng) vì:
 - Crawler gọi trực tiếp tới `sjc.com.vn`, `giavang.doji.vn`, `giavang.pnj.com.vn`, `api.btmc.vn`, `sbv.gov.vn`, `cafef.vn`, `giacaphe.com` — server gần Việt Nam ổn định và ít bị WAF chặn hơn.
-- Tiến trình Node.js chạy liên tục (`node apps/web/server.js`) giúp Event Bus SSE trong bộ nhớ đẩy giá tức thời, không bị giới hạn timeout serverless đối với AI Chat (`GEMINI_TIMEOUT_MS = 25_000`) hay cron tổng hợp.
+- Tiến trình Node.js chạy liên tục (`node apps/web/server.js`) giúp Event Bus SSE trong bộ nhớ đẩy giá tức thời, không bị giới hạn timeout serverless đối với AI Chat (`GEMINI_TIMEOUT_MS = 15_000`, Streaming SSE) hay cron tổng hợp.
 - Chủ động chạy đủ 5 cron job qua `crontab` / scheduler mà không phụ thuộc giới hạn gói miễn phí.
 
 ```bash

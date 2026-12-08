@@ -16,7 +16,6 @@ const inter = Inter({
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin', 'vietnamese'],
-  weight: ['500', '600', '700', '800'],
   display: 'swap',
   variable: '--font-numeric',
 });
