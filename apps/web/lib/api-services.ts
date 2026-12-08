@@ -150,6 +150,17 @@ export async function getLatestPricesData(): Promise<LatestPricesResponse> {
 
   items.sort((a, b) => (priorityMap[a.symbol] || 99) - (priorityMap[b.symbol] || 99));
 
+  // Kích hoạt cào giá vàng ngầm (Stale-While-Revalidate mỗi 15 phút) mà không chặn response hiện tại
+  if (items.length > 0 && latestUpdate.getTime() > 0) {
+    import('./auto-refresh-prices')
+      .then(({ maybeTriggerBackgroundGoldRefresh }) => {
+        maybeTriggerBackgroundGoldRefresh(latestUpdate);
+      })
+      .catch(() => {
+        // Không làm ảnh hưởng tới response chính
+      });
+  }
+
   return {
     success: true,
     updatedAt: latestUpdate.getTime() > 0 ? latestUpdate.toISOString() : new Date().toISOString(),
@@ -357,8 +368,15 @@ export async function executeCrawlerCron(
   const crawler = crawlerInstance || new CrawlerService();
   const crawlResult = await crawler.crawlAll();
 
-  // Tự động kiểm tra cảnh báo giá và phát tán cập nhật thời gian thực tới client SSE
+  // Tự động kiểm tra cảnh báo giá, xóa cache ngữ cảnh chat và phát tán cập nhật thời gian thực tới client SSE
   if (crawlResult.totalSaved > 0) {
+    try {
+      const { clearChatContextCache } = await import('./chat-context');
+      clearChatContextCache();
+    } catch {
+      // Bỏ qua nếu module chat chưa khởi tạo
+    }
+
     try {
       const { checkAndTriggerPriceAlerts } = await import('./alert-engine');
       await checkAndTriggerPriceAlerts(undefined, { assetType: 'GOLD' });
