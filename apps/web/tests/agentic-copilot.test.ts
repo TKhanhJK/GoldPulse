@@ -541,4 +541,93 @@ describe('Agentic AI Copilot — Tool Calling, SSE Streaming, DB Persistence & T
     expect(content).toContain('ChatAlertDraftCard');
     expect(content).toContain('/api/alerts');
   });
+
+  it('7. Tương thích Gemini 4 Thinking Model: lọc bỏ part thought=true và giữ nguyên thoughtSignature khi gọi Function Calling', async () => {
+    const ctx = createAgenticTestContext();
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    let callCount = 0;
+
+    const mockFetcher = async (_url: string, init: { body: string }) => {
+      callCount += 1;
+      capturedBodies.push(JSON.parse(init.body));
+
+      if (callCount === 1) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [
+                    { text: 'Internal reasoning: calling draft_price_alert...', thought: true },
+                    {
+                      functionCall: {
+                        name: 'draft_price_alert',
+                        args: { symbol: 'SJC_1L', condition: 'BELOW', targetPrice: 85 },
+                      },
+                      thoughtSignature: 'sig-hydrogen-abc123',
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [
+                  { text: 'Internal thought that must not leak to user.', thought: true },
+                  {
+                    text: 'Tôi đã chuẩn bị thẻ xác nhận cảnh báo giá vàng SJC dưới **85.00 triệu VNĐ/lượng**.',
+                    thoughtSignature: 'sig-hydrogen-final',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    };
+
+    const result = await generateChatReply(
+      {
+        message: 'Đặt cảnh báo giá vàng SJC dưới 85 triệu',
+        context: ctx,
+        modelTier: 'deep',
+      },
+      {
+        apiKey: 'fake-hydrogen-key',
+        model: 'gemini-4-hydrogen',
+        fallbackModels: ['gemini-3.5-flash-lite'],
+        fetcher: mockFetcher,
+      }
+    );
+
+    expect(result.mode).toBe('gemini');
+    expect(result.model).toBe('gemini-4-hydrogen');
+    expect(result.reply).toContain('85.00 triệu VNĐ/lượng');
+    expect(result.reply).not.toContain('Internal thought');
+    expect(result.reply).not.toContain('Internal reasoning');
+
+    // Xác minh lượt 2 đã truyền lại nguyên vẹn thoughtSignature của functionCall
+    expect(capturedBodies).toHaveLength(2);
+    const secondTurnContents = capturedBodies[1].contents as Array<{
+      role: string;
+      parts: Array<{ thoughtSignature?: string; functionCall?: { name: string } }>;
+    }>;
+    const echoedModelTurn = secondTurnContents.find(
+      (c) => c.role === 'model' && c.parts.some((p) => p.functionCall?.name === 'draft_price_alert')
+    );
+    expect(echoedModelTurn?.parts[0]?.thoughtSignature).toBe('sig-hydrogen-abc123');
+  });
 });

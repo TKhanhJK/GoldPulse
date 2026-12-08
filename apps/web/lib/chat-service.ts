@@ -1835,6 +1835,8 @@ interface GeminiFunctionCallPart {
 
 interface GeminiResponsePart {
   text?: string;
+  thought?: boolean;
+  thoughtSignature?: string;
   functionCall?: GeminiFunctionCallPart;
 }
 
@@ -1854,7 +1856,10 @@ interface GeminiContentTurn {
   role: 'user' | 'model';
   parts: Array<
     | { text: string }
-    | { functionCall: { name: string; args: Record<string, unknown> } }
+    | {
+        functionCall: { name: string; args: Record<string, unknown> };
+        thoughtSignature?: string;
+      }
     | { functionResponse: { name: string; response: Record<string, unknown> } }
   >;
 }
@@ -1994,22 +1999,27 @@ export async function callGeminiAgentWithTools(params: {
     }
 
     const parts = data?.candidates?.[0]?.content?.parts ?? [];
-    const functionCalls = parts
-      .map((p) => p.functionCall)
+    const functionCallParts = parts
       .filter(
-        (fc): fc is { name: ChatToolName; args: Record<string, unknown> } =>
-          Boolean(fc && typeof fc.name === 'string' && ALLOWED_TOOL_NAMES.has(fc.name as ChatToolName))
+        (p): p is GeminiResponsePart & { functionCall: { name: ChatToolName; args?: Record<string, unknown> } } =>
+          Boolean(
+            p.functionCall &&
+              typeof p.functionCall.name === 'string' &&
+              ALLOWED_TOOL_NAMES.has(p.functionCall.name as ChatToolName)
+          )
       )
-      .map((fc) => ({
-        name: fc.name,
-        args: fc.args && typeof fc.args === 'object' ? fc.args : {},
+      .map((p) => ({
+        name: p.functionCall.name,
+        args: p.functionCall.args && typeof p.functionCall.args === 'object' ? p.functionCall.args : {},
+        thoughtSignature: p.thoughtSignature,
       }));
 
-    if (functionCalls.length > 0 && round < MAX_AGENT_TOOL_ROUNDS) {
+    if (functionCallParts.length > 0 && round < MAX_AGENT_TOOL_ROUNDS) {
       contents.push({
         role: 'model',
-        parts: functionCalls.map((fc) => ({
+        parts: functionCallParts.map((fc) => ({
           functionCall: { name: fc.name, args: fc.args },
+          ...(fc.thoughtSignature ? { thoughtSignature: fc.thoughtSignature } : {}),
         })),
       });
 
@@ -2017,7 +2027,7 @@ export async function callGeminiAgentWithTools(params: {
         functionResponse: { name: string; response: Record<string, unknown> };
       }> = [];
 
-      for (const fc of functionCalls) {
+      for (const fc of functionCallParts) {
         const runningTrace: ChatToolCallTrace = {
           id: `running_${round}_${fc.name}_${Date.now()}`,
           name: fc.name,
@@ -2052,6 +2062,7 @@ export async function callGeminiAgentWithTools(params: {
     }
 
     const replyText = parts
+      .filter((p) => !p.thought)
       .map((p) => p.text || '')
       .join('')
       .trim();
@@ -2152,7 +2163,8 @@ export async function callGeminiApi(params: {
     }
 
     const replyText = data?.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text || '')
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text || '')
       .join('')
       .trim();
 
@@ -2203,7 +2215,7 @@ export async function generateChatReply(
         explicitModel: options?.model,
       });
 
-  const maxOutputTokens = modelTier === 'balanced' ? 1000 : 1500;
+  const maxOutputTokens = modelTier === 'balanced' ? 1500 : 2500;
   const history = input.history ?? [];
   const intentFlags = detectIntentFlags(input.message, input.context);
   const plannedLocalTools = detectLocalAgenticTools(input.message, input.context);
