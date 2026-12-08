@@ -547,9 +547,9 @@ describe('Agentic AI Copilot — Tool Calling, SSE Streaming, DB Persistence & T
     const capturedBodies: Array<Record<string, unknown>> = [];
     let callCount = 0;
 
-    const mockFetcher = async (_url: string, init: { body: string }) => {
+    const mockFetcher = async (_url: string, init: RequestInit) => {
       callCount += 1;
-      capturedBodies.push(JSON.parse(init.body));
+      capturedBodies.push(JSON.parse(String(init.body ?? '{}')));
 
       if (callCount === 1) {
         return {

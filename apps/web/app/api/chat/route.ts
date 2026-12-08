@@ -18,13 +18,14 @@ function formatSseFrame(event: ChatStreamEvent): string {
 
 export async function POST(request: Request) {
   try {
-    // 1. Đọc phiên đăng nhập tùy chọn (khách vãng lai vẫn dùng được chatbox)
-    let user = null;
-    try {
-      user = await getUserFromRequest(request);
-    } catch {
-      user = null;
-    }
+    // 1. Đọc phiên đăng nhập & phân tích JSON song song để giảm độ trễ khởi tạo request
+    const [user, parsedBodyResult] = await Promise.all([
+      getUserFromRequest(request).catch(() => null),
+      request
+        .json()
+        .then((value) => ({ ok: true as const, value }))
+        .catch(() => ({ ok: false as const, value: null })),
+    ]);
 
     // 2. Giới hạn tần suất gọi API (Rate Limiting) chống spam & kiểm soát chi phí Gemini
     const clientIp = getClientIp(request);
@@ -49,16 +50,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Phân tích & kiểm tra hợp lệ JSON payload
-    let rawBody: unknown;
-    try {
-      rawBody = await request.json();
-    } catch {
+    // 3. Kiểm tra hợp lệ JSON payload
+    if (!parsedBodyResult.ok) {
       return NextResponse.json<ChatResponsePayload>(
         { success: false, error: 'Định dạng JSON đầu vào không hợp lệ' },
         { status: 400, headers: { ...rateHeaders, 'Cache-Control': 'no-store' } }
       );
     }
+    const rawBody: unknown = parsedBodyResult.value;
 
     const validation = validateChatRequest(rawBody);
     if (!validation.ok) {
@@ -98,6 +97,7 @@ export async function POST(request: Request) {
               user,
             });
 
+            let persistPromise: Promise<unknown> | null = null;
             const chatResponse = await generateChatReply(
               {
                 message: validation.value.message,
@@ -108,11 +108,29 @@ export async function POST(request: Request) {
               {
                 onEvent: (evt) => {
                   pushEvent(evt);
+                  if (
+                    evt.type === 'done' &&
+                    user &&
+                    evt.payload.success &&
+                    evt.payload.reply &&
+                    !persistPromise
+                  ) {
+                    // Bắt đầu ghi DB ngay khi frame `done` đã đẩy xuống client
+                    persistPromise = persistChatTurn(
+                      user.id,
+                      validation.value.message,
+                      evt.payload
+                    ).catch((err) => {
+                      console.warn('[CHAT PERSIST WARN]', err);
+                    });
+                  }
                 },
               }
             );
 
-            if (user && chatResponse.success && chatResponse.reply) {
+            if (persistPromise) {
+              await persistPromise;
+            } else if (user && chatResponse.success && chatResponse.reply) {
               await persistChatTurn(user.id, validation.value.message, chatResponse).catch((err) => {
                 console.warn('[CHAT PERSIST WARN]', err);
               });

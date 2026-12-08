@@ -35,7 +35,8 @@ export const DEFAULT_GEMINI_FALLBACK_MODELS = [
   'gemini-2.0-flash',
 ] as const;
 
-const GEMINI_TIMEOUT_MS = 25_000;
+const GEMINI_TIMEOUT_MS = 15_000;
+const MAX_GEMINI_HISTORY_TURNS = 6;
 
 export const CHAT_DISCLAIMER =
   'Thông tin từ trợ lý AI GoldPulse dựa trên dữ liệu thị trường thực tế và chỉ mang tính tham khảo, không phải lời khuyên đầu tư tài chính.';
@@ -103,7 +104,31 @@ export type GeminiFetcher = (
   ok: boolean;
   status: number;
   json: () => Promise<unknown>;
+  body?: ReadableStream<Uint8Array> | null;
 }>;
+
+/**
+ * Xác định câu hỏi tra cứu nhanh (hỏi giá, đổi 1 chỉ, spread, chào hỏi, kiểm chứng ngắn)
+ * không cần suy luận chuyên sâu hay gọi công cụ Agentic, để định tuyến sang model tốc độ cao (~1s).
+ */
+export function isFastLookupQuestion(
+  message: string,
+  plannedLocalToolsCount: number
+): boolean {
+  if (plannedLocalToolsCount > 0) return false;
+  const n = normalizeVietnameseText(message);
+  if (!n || n.length > 220) return false;
+
+  const needsDeepReasoning =
+    /(phan tich|du bao|xu huong|tai sao|vi sao|nguyen nhan|ly do|nen mua|nen ban|chien luoc|ke hoach|danh muc|tai san|lai lo|mo phong|what-if|so sanh|tong quan|tom tat|tin tuc|chinh sach|nhnn|rsi|sma|holt|30 ngay|lich su)/.test(
+      n
+    );
+  if (needsDeepReasoning) return false;
+
+  return /(gia vang|gia ca phe|1 chi|bao nhieu|hom nay|spread|chenh lech mua ban|sjc|doji|pnj|btmc|dak lak|robusta|arabica|dung hay sai|co phai|xin chao|chao|hello|hi)/.test(
+    n
+  );
+}
 
 const UNSUPPORTED_GOLD_BRANDS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /(bao tin minh chau|\bbtmc\b)/, label: 'Bảo Tín Minh Châu' },
@@ -1893,6 +1918,66 @@ export interface GeminiAgentLoopResult {
   metrics: ChatHighlightMetric[];
   actionDraft?: ChatAlertDraftAction;
   dataSources: string[];
+  streamedLive?: boolean;
+}
+
+/**
+ * Đọc luồng SSE thật từ Gemini (`:streamGenerateContent?alt=sse`),
+ * đẩy ngay từng mảnh text không phải `thought` qua `onTextDelta` và gom đủ `parts` cho vòng lặp tool.
+ */
+async function readGeminiSseParts(
+  body: ReadableStream<Uint8Array>,
+  onTextDelta?: (text: string) => void
+): Promise<{ parts: GeminiResponsePart[]; streamedAnyText: boolean }> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const collectedParts: GeminiResponsePart[] = [];
+  let streamedAnyText = false;
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) return;
+    const jsonStr = line.slice(5).trim();
+    if (!jsonStr || jsonStr === '[DONE]') return;
+
+    try {
+      const chunk = JSON.parse(jsonStr) as GeminiCandidateResponse;
+      const chunkParts = chunk?.candidates?.[0]?.content?.parts ?? [];
+      for (const part of chunkParts) {
+        collectedParts.push(part);
+        if (!part.thought && typeof part.text === 'string' && part.text.length > 0) {
+          streamedAnyText = true;
+          onTextDelta?.(part.text);
+        }
+      }
+    } catch {
+      // Bỏ qua chunk JSON chưa hoàn chỉnh
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        processLine(line);
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) {
+        processLine(line);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { parts: collectedParts, streamedAnyText };
 }
 
 /**
@@ -1912,13 +1997,19 @@ export async function callGeminiAgentWithTools(params: {
   toolDeps?: ChatToolDependencies;
   onEvent?: (event: ChatStreamEvent) => void;
 }): Promise<GeminiAgentLoopResult> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    params.model
-  )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+  const useLiveSse = Boolean(params.onEvent);
+  const endpoint = useLiveSse
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        params.model
+      )}:streamGenerateContent?alt=sse&key=${encodeURIComponent(params.apiKey)}`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        params.model
+      )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
 
   const contents: GeminiContentTurn[] = [];
+  const recentHistory = params.history.slice(-MAX_GEMINI_HISTORY_TURNS);
 
-  for (const turn of params.history) {
+  for (const turn of recentHistory) {
     contents.push({
       role: turn.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: turn.content }],
@@ -1942,6 +2033,7 @@ export async function callGeminiAgentWithTools(params: {
         ok: res.ok,
         status: res.status,
         json: () => res.json(),
+        body: res.body,
       };
     });
 
@@ -1977,7 +2069,8 @@ export async function callGeminiAgentWithTools(params: {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? GEMINI_TIMEOUT_MS);
 
-    let data: GeminiCandidateResponse;
+    let parts: GeminiResponsePart[] = [];
+    let streamedLive = false;
     try {
       const response = await fetchFn(endpoint, {
         method: 'POST',
@@ -1988,17 +2081,31 @@ export async function callGeminiAgentWithTools(params: {
         signal: controller.signal,
       });
 
-      data = (await response.json()) as GeminiCandidateResponse;
-
       if (!response.ok) {
-        const apiErr = data?.error?.message || `HTTP ${response.status}`;
+        let apiErr = `HTTP ${response.status}`;
+        try {
+          const errData = (await response.json()) as GeminiCandidateResponse;
+          if (errData?.error?.message) apiErr = errData.error.message;
+        } catch {
+          // Giữ mã HTTP nếu phản hồi lỗi không phải JSON
+        }
         throw new Error(`Gemini API trả về lỗi: ${apiErr}`);
+      }
+
+      if (useLiveSse && response.body) {
+        const sseResult = await readGeminiSseParts(response.body, (deltaText) => {
+          params.onEvent?.({ type: 'delta', text: deltaText });
+        });
+        parts = sseResult.parts;
+        streamedLive = sseResult.streamedAnyText;
+      } else {
+        const data = (await response.json()) as GeminiCandidateResponse;
+        parts = data?.candidates?.[0]?.content?.parts ?? [];
       }
     } finally {
       clearTimeout(timer);
     }
 
-    const parts = data?.candidates?.[0]?.content?.parts ?? [];
     const functionCallParts = parts
       .filter(
         (p): p is GeminiResponsePart & { functionCall: { name: ChatToolName; args?: Record<string, unknown> } } =>
@@ -2078,6 +2185,7 @@ export async function callGeminiAgentWithTools(params: {
       metrics: toolMetrics,
       actionDraft: toolActionDraft,
       dataSources: toolDataSources,
+      streamedLive,
     };
   }
 
@@ -2202,23 +2310,34 @@ export async function generateChatReply(
   }
 ): Promise<ChatResponsePayload> {
   const apiKey = (options?.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY)?.trim() || '';
-  const modelTier: ChatModelTier = input.modelTier ?? 'deep';
+  const requestedTier: ChatModelTier = input.modelTier ?? 'deep';
+  const history = input.history ?? [];
+  const intentFlags = detectIntentFlags(input.message, input.context);
+  const plannedLocalTools = detectLocalAgenticTools(input.message, input.context);
+
+  // Smart Routing: câu hỏi tra cứu giá nhanh tự động chạy model Cân bằng tốc độ cao (~1s)
+  // trừ khi caller ghim đích danh `options.model` hoặc `options.fallbackModels`.
+  const effectiveModelTier: ChatModelTier =
+    requestedTier === 'deep' &&
+    !options?.model &&
+    !options?.fallbackModels &&
+    isFastLookupQuestion(input.message, plannedLocalTools.length)
+      ? 'balanced'
+      : requestedTier;
+
   const modelChain = options?.fallbackModels
     ? Array.from(
         new Set([
-          options.model?.trim() || (modelTier === 'balanced' ? BALANCED_GEMINI_MODEL : DEFAULT_GEMINI_MODEL),
+          options.model?.trim() || (effectiveModelTier === 'balanced' ? BALANCED_GEMINI_MODEL : DEFAULT_GEMINI_MODEL),
           ...options.fallbackModels.map((m) => m.trim()).filter(Boolean),
         ])
       )
     : resolveGeminiModelChain({
-        modelTier,
+        modelTier: effectiveModelTier,
         explicitModel: options?.model,
       });
 
-  const maxOutputTokens = modelTier === 'balanced' ? 1500 : 2500;
-  const history = input.history ?? [];
-  const intentFlags = detectIntentFlags(input.message, input.context);
-  const plannedLocalTools = detectLocalAgenticTools(input.message, input.context);
+  const maxOutputTokens = effectiveModelTier === 'balanced' ? 1500 : 2500;
 
   let metrics = buildHighlightMetrics(input.message, input.context);
   const citations = buildRelevantCitations(input.message, input.context);
@@ -2262,11 +2381,12 @@ export async function generateChatReply(
   let mode: ChatProviderMode = 'local-fallback';
   let usedModel = 'goldpulse-local-v1';
   let reply = '';
+  let streamedLive = false;
   let toolCalls: ChatToolCallTrace[] = [];
   let actionDraft: ChatAlertDraftAction | undefined;
 
   if (apiKey) {
-    const marketContextText = serializeMarketContextForPrompt(input.context);
+    const marketContextText = serializeMarketContextForPrompt(input.context, input.message);
 
     for (const candidateModel of modelChain) {
       try {
@@ -2284,6 +2404,7 @@ export async function generateChatReply(
           onEvent: options?.onEvent,
         });
         reply = agentRes.replyText;
+        streamedLive = Boolean(agentRes.streamedLive);
         mode = 'gemini';
         usedModel = candidateModel;
         if (agentRes.toolCalls.length > 0) {
@@ -2377,7 +2498,9 @@ export async function generateChatReply(
     generatedAt: new Date().toISOString(),
   };
 
-  emitChunkedTextDelta(reply, options?.onEvent);
+  if (!streamedLive) {
+    emitChunkedTextDelta(reply, options?.onEvent);
+  }
   options?.onEvent?.({ type: 'done', payload: finalPayload });
 
   return finalPayload;
