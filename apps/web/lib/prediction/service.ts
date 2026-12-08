@@ -13,6 +13,7 @@ import {
   generateTechnicalSignal,
 } from '../forecasting-engine';
 import { getNewsData } from '../api-services';
+import { computeMarketSentimentSummary } from '../news-intelligence';
 import { fetchWorldGoldSnapshot } from '../world-gold-service';
 import { fetchWorldCoffeeSnapshot } from '../world-coffee-service';
 import {
@@ -25,9 +26,12 @@ import {
   isCoffeeSymbol,
 } from '../market-constants';
 import {
+  applyMultivariateFactors,
+  autoTuneDampedHoltParams,
   calculateDampedHoltForecast,
   evaluateWalkForwardMetrics,
 } from './model';
+import { recordAndSummarizePredictionAudit } from './audit';
 import { buildPredictionExplanation } from './explainer';
 
 function round2(value: number): number {
@@ -138,7 +142,7 @@ export async function getAiPredictionData(
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - 90);
 
-  const [historicalPointsRaw, newsResp] = await Promise.all([
+  const [historicalPointsRaw, newsResp, sentimentSummary] = await Promise.all([
     isCoffee
       ? prisma.coffeePrice
           .findMany({
@@ -157,6 +161,7 @@ export async function getAiPredictionData(
           orderBy: { createdAt: 'asc' },
         }),
     getNewsData(1, 3, { category: isCoffee ? 'COFFEE' : 'GOLD' }).catch(() => ({ data: [] })),
+    computeMarketSentimentSummary(isCoffee ? 'COFFEE' : 'GOLD').catch(() => null),
   ]);
 
   const dailyMap = new Map<string, PriceHistoryPoint>();
@@ -235,14 +240,39 @@ export async function getAiPredictionData(
   const sma20 = calculateSMA(sellPrices, 20);
   const signalInfo = generateTechnicalSignal(rsi, sma7, sma20, currentPrice);
 
-  // Ưu tiên external Python ML nếu được cấu hình, mặc định chạy Damped Holt's Linear TypeScript
-  const externalMl = await tryExternalMlService(symbol, horizonDays, sellPrices);
-  const localForecast = calculateDampedHoltForecast(sellPrices, horizonDays);
+  const indicators = {
+    rsi,
+    sma7,
+    sma20,
+    trendSignal: signalInfo.signal,
+    signalReason: signalInfo.reason,
+    volatility: signalInfo.volatility,
+  };
 
-  const modelName = externalMl?.modelName || "Damped Holt's Linear Exponential Smoothing (φ=0.88)";
-  const forecastValues = externalMl?.forecast ?? localForecast.forecast;
-  const lowerBounds = externalMl?.lowerBounds ?? localForecast.lowerBounds;
-  const upperBounds = externalMl?.upperBounds ?? localForecast.upperBounds;
+  // Auto-Tuning Damped Holt + Multivariate Adjustment (Giá thế giới, Kỹ thuật, Tâm lý tin tức)
+  const tunedParams = autoTuneDampedHoltParams(sellPrices);
+  const externalMl = await tryExternalMlService(symbol, horizonDays, sellPrices);
+  const localForecast = calculateDampedHoltForecast(sellPrices, horizonDays, tunedParams);
+
+  const multivariate = applyMultivariateFactors({
+    assetType,
+    symbol,
+    currentPrice,
+    baseForecast: externalMl?.forecast ?? localForecast.forecast,
+    baseLowerBounds: externalMl?.lowerBounds ?? localForecast.lowerBounds,
+    baseUpperBounds: externalMl?.upperBounds ?? localForecast.upperBounds,
+    indicators,
+    worldGold,
+    worldCoffee,
+    sentiment: sentimentSummary,
+  });
+
+  const modelName =
+    externalMl?.modelName ||
+    `Multivariate Damped Holt (α=${tunedParams.alpha}, β=${tunedParams.beta}, φ=${tunedParams.phi})`;
+  const forecastValues = externalMl ? externalMl.forecast : multivariate.forecast;
+  const lowerBounds = externalMl ? externalMl.lowerBounds : multivariate.lowerBounds;
+  const upperBounds = externalMl ? externalMl.upperBounds : multivariate.upperBounds;
 
   const lastDate =
     historicalPoints.length > 0
@@ -288,16 +318,21 @@ export async function getAiPredictionData(
         method: 'Walk-Forward Expanding Window (1-step ahead)',
         note: 'Không tính chỉ số MAE/RMSE/MAPE trên chuỗi DEMO để tránh gây hiểu nhầm về độ chính xác mô hình.',
       }
-    : evaluateWalkForwardMetrics(sellPrices);
+    : evaluateWalkForwardMetrics(sellPrices, tunedParams);
 
-  const indicators = {
-    rsi,
-    sma7,
-    sma20,
-    trendSignal: signalInfo.signal,
-    signalReason: signalInfo.reason,
-    volatility: signalInfo.volatility,
-  };
+  const auditSummary = await recordAndSummarizePredictionAudit({
+    symbol,
+    assetType,
+    horizonDays,
+    modelName,
+    basePrice: currentPrice,
+    predictedPrice: predictedEndPrice,
+    expectedChangePercent,
+    lowerBound: lastPoint?.lowerBound ?? predictedEndPrice,
+    upperBound: lastPoint?.upperBound ?? predictedEndPrice,
+    targetDate: lastPoint ? new Date(lastPoint.timestamp) : new Date(),
+    isDemoData,
+  });
 
   const explanation = buildPredictionExplanation({
     symbol,
@@ -315,6 +350,9 @@ export async function getAiPredictionData(
     worldGold,
     worldCoffee,
     recentNews: newsResp.data || [],
+    sentimentSummary,
+    featureImportance: multivariate.featureImportance,
+    tunedParams,
     isDemoData,
   });
 
@@ -326,6 +364,9 @@ export async function getAiPredictionData(
     unit,
     horizonDays,
     modelName,
+    tunedParams,
+    featureImportance: multivariate.featureImportance,
+    auditSummary,
     isDemoData,
     dataNotice,
     currentPrice,

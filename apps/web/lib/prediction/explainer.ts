@@ -1,7 +1,9 @@
 import {
   AssetType,
+  MarketSentimentSummary,
   NewsItem,
   PredictionExplanation,
+  PredictionFeatureImportance,
   PredictionHorizonDays,
   PredictionUnitLabel,
   PredictionValidationMetrics,
@@ -26,6 +28,9 @@ interface ExplainerInput {
   worldGold: WorldGoldConversion | null;
   worldCoffee?: WorldCoffeeConversion | null;
   recentNews: NewsItem[];
+  sentimentSummary?: MarketSentimentSummary | null;
+  featureImportance?: PredictionFeatureImportance[];
+  tunedParams?: { alpha: number; beta: number; phi: number };
   isDemoData: boolean;
 }
 
@@ -58,6 +63,9 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
     worldGold,
     worldCoffee,
     recentNews,
+    sentimentSummary,
+    featureImportance,
+    tunedParams,
     isDemoData,
   } = input;
 
@@ -82,10 +90,18 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
       ? `RSI(14) = ${indicators.rsi} đang trong vùng quá bán`
       : `RSI(14) = ${indicators.rsi} ở vùng trung tính cân bằng`;
 
+  const tunedLabel = tunedParams
+    ? ` (Auto-Tuned α=${tunedParams.alpha}, β=${tunedParams.beta}, φ=${tunedParams.phi})`
+    : '';
+  const topDriverNote =
+    featureImportance && featureImportance.length > 0
+      ? ` Nhóm yếu tố chi phối lớn nhất là "${featureImportance[0].label}" (${featureImportance[0].weightPercent}%).`
+      : '';
+
   const whySummary =
-    `Mô hình Damped Holt's Linear dự phóng ${displayName} có xu hướng ${trendText} trong ${horizonDays} ngày tới ` +
+    `Mô hình Đa biến & Damped Holt${tunedLabel} dự phóng ${displayName} có xu hướng ${trendText} trong ${horizonDays} ngày tới ` +
     `(từ ${formatExplainPrice(currentPrice, unit)} về vùng kỳ vọng ${formatExplainPrice(predictedEndPrice, unit)} ${unit}). ` +
-    `Kết quả này phản ánh động lượng giá gần nhất khi ${smaContext} và ${rsiContext}.` +
+    `Kết quả này phản ánh động lượng giá gần nhất khi ${smaContext} và ${rsiContext}.${topDriverNote}` +
     (isDemoData
       ? ' Lưu ý: chuỗi lịch sử tham chiếu đang chạy ở chế độ DEMO do chưa đủ dữ liệu lịch sử lưu trữ.'
       : '');
@@ -94,6 +110,12 @@ export function buildPredictionExplanation(input: ExplainerInput): PredictionExp
     `Động lượng kỹ thuật: ${smaContext}; biên độ phân kỳ SMA hiện ở mức ±${indicators.volatility}%.`,
     `Sức mạnh xung lực: ${rsiContext} — cho tín hiệu tham khảo ${indicators.trendSignal}.`,
   ];
+
+  if (sentimentSummary && sentimentSummary.totalAnalyzed > 0) {
+    drivers.push(
+      `Tâm lý tin tức AI: Chỉ số ${sentimentSummary.score}/100 (${sentimentSummary.label}) trên ${sentimentSummary.totalAnalyzed} bài báo (${sentimentSummary.bullishCount} tích cực, ${sentimentSummary.bearishCount} áp lực giảm).`
+    );
+  }
 
   if (isCoffee) {
     if (worldCoffee) {

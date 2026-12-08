@@ -633,6 +633,146 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
           </div>
         </section>
 
+        {/* Explainable AI Feature Importance */}
+        {data.featureImportance && data.featureImportance.length > 0 && (
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
+            <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Brain className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <span>{t.prediction.featureTitle}</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {t.prediction.featureSubtitle}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {data.featureImportance.map((feat) => (
+                <div
+                  key={feat.key}
+                  className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-100">{feat.label}</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          feat.impact === 'POSITIVE'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : feat.impact === 'NEGATIVE'
+                              ? 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                              : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {feat.impact}
+                      </span>
+                      <span className="font-mono font-black text-purple-700 dark:text-purple-300">
+                        {feat.weightPercent}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        feat.impact === 'POSITIVE'
+                          ? 'bg-emerald-500'
+                          : feat.impact === 'NEGATIVE'
+                            ? 'bg-rose-500'
+                            : 'bg-purple-500'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(4, feat.weightPercent))}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{feat.detail}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Real-World Prediction Audit Log */}
+        {data.auditSummary && (
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  <span>{t.prediction.auditTitle}</span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {t.prediction.auditSubtitle}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                  {t.prediction.auditAccuracy}:{' '}
+                  <strong>
+                    {data.auditSummary.directionalAccuracy !== null
+                      ? `${data.auditSummary.directionalAccuracy}%`
+                      : '—'}
+                  </strong>
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                  {t.prediction.auditAvgApe}:{' '}
+                  <strong>
+                    {data.auditSummary.avgApe !== null ? `${data.auditSummary.avgApe}%` : '—'}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            {data.auditSummary.recentLogs.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                {t.prediction.auditEmpty}
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="text-[11px] uppercase text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="py-2 pr-3">Snapshot</th>
+                      <th className="py-2 px-3">Horizon</th>
+                      <th className="py-2 px-3">Target Date</th>
+                      <th className="py-2 px-3 text-right">Predicted</th>
+                      <th className="py-2 px-3 text-right">Actual</th>
+                      <th className="py-2 pl-3 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono">
+                    {data.auditSummary.recentLogs.map((row) => (
+                      <tr key={row.id} className="text-slate-700 dark:text-slate-200">
+                        <td className="py-2 pr-3">{row.snapshotDate}</td>
+                        <td className="py-2 px-3">{row.horizonDays}D</td>
+                        <td className="py-2 px-3">{row.targetDate.slice(0, 10)}</td>
+                        <td className="py-2 px-3 text-right font-semibold">
+                          {formatUnitPrice(row.predictedPrice)}
+                        </td>
+                        <td className="py-2 px-3 text-right font-semibold">
+                          {row.actualPrice !== null ? formatUnitPrice(row.actualPrice) : '—'}
+                        </td>
+                        <td className="py-2 pl-3 text-right font-sans">
+                          {row.actualPrice === null ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                              {t.prediction.auditPending}
+                            </span>
+                          ) : row.directionCorrect ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              {t.prediction.auditHit} ({row.ape ?? 0}%)
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                              {t.prediction.auditMiss} ({row.ape ?? 0}%)
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
         <div className="flex justify-end">
           <Link
             href="/analytics"

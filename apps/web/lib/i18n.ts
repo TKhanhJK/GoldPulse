@@ -532,6 +532,16 @@ export interface Translations {
     analyticsLink: string;
     errLoad: string;
     errConnect: string;
+    featureTitle: string;
+    featureSubtitle: string;
+    auditTitle: string;
+    auditSubtitle: string;
+    auditAccuracy: string;
+    auditAvgApe: string;
+    auditEmpty: string;
+    auditPending: string;
+    auditHit: string;
+    auditMiss: string;
   };
   alertsPage: {
     badge: string;
@@ -1413,6 +1423,16 @@ export const viTranslations: Translations = {
     analyticsLink: 'Xem phân tích lịch sử & so sánh thương hiệu tại /analytics →',
     errLoad: 'Không thể tải dự báo AI.',
     errConnect: 'Mất kết nối tới máy chủ khi tải dự báo AI.',
+    featureTitle: 'Tỷ trọng đóng góp yếu tố (Explainable AI Feature Importance)',
+    featureSubtitle: 'Phân rã mức độ chi phối từ chuỗi thời gian tự tinh chỉnh, sàn thế giới, kỹ thuật và tâm lý tin tức AI',
+    auditTitle: 'Kiểm toán Dự báo Thực chiến (Prediction Audit Log)',
+    auditSubtitle: 'Tự động lưu ảnh chụp dự báo mỗi ngày và đối chiếu sai số thực tế khi đến hạn',
+    auditAccuracy: 'Độ chính xác xu hướng',
+    auditAvgApe: 'Sai số thực tế TB (APE)',
+    auditEmpty: 'Chưa có bản ghi kiểm toán nào cho mã này. Hệ thống tự động lưu ảnh chụp dự báo theo ngày.',
+    auditPending: 'Đang chờ đến hạn',
+    auditHit: 'Đúng hướng',
+    auditMiss: 'Lệch hướng',
   },
   alertsPage: {
     badge: 'Smart Gold Price Alert System',
@@ -2303,6 +2323,16 @@ export const enTranslations: Translations = {
     analyticsLink: 'View historical analytics & brand comparison at /analytics →',
     errLoad: 'Unable to load AI prediction.',
     errConnect: 'Lost connection to server while loading AI prediction.',
+    featureTitle: 'Explainable AI Feature Importance',
+    featureSubtitle: 'Contribution breakdown across Auto-Tuned Time-Series, World Macro, Technicals, and News Sentiment',
+    auditTitle: 'Real-World Prediction Audit Log',
+    auditSubtitle: 'Daily forecast snapshots automatically scored against realized market prices at horizon maturity',
+    auditAccuracy: 'Directional Accuracy',
+    auditAvgApe: 'Avg Realized Error (APE)',
+    auditEmpty: 'No audit snapshots recorded yet for this symbol. Daily predictions are logged automatically.',
+    auditPending: 'Pending maturity',
+    auditHit: 'Hit',
+    auditMiss: 'Miss',
   },
   alertsPage: {
     badge: 'Smart Gold Price Alert System',
