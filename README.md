@@ -18,12 +18,13 @@
    - **Tin tức (`INewsAdapter`)**: Thu thập tin chính sách vàng từ **Ngân hàng Nhà nước (SBV)**, **CafeF** và tin thị trường cà phê, bóc tách `publishedAt`, chống trùng lặp bằng `UNIQUE` trên `News.url` và ghi log `CrawlLog` cách ly lỗi.
 2. **Thị trường Cà phê (`/coffee`) & Phân tích Chuyên sâu (`/analytics`)**:
    - Theo dõi bảng giá Cà phê nội địa (`VNĐ/kg`) và quốc tế (`USD/tấn`, `USc/lb`), quy đổi Robusta London sang VNĐ/kg kèm chênh lệch nội – ngoại.
-   - Lịch sử đa khung thời gian `7d / 30d / 90d / 6m / 1y`, so sánh thương hiệu/vùng miền, quy đổi **XAU/USD** theo **USD/VND** (`1 lượng = 37,5g`) và phát hiện phiên biến động bất thường theo **Z-Score**.
-3. **Dự báo Giá AI Độc lập (`/prediction` — Gold & Coffee AI Prediction)**:
+   - Lịch sử đa khung thời gian `7d / 30d / 90d / 6m / 1y`, so sánh thương hiệu/vùng miền, quy đổi **XAU/USD** theo **USD/VND** (`1 lượng = 37,5g`), phát hiện phiên biến động bất thường theo **Z-Score** kèm **AI Anomaly Attribution** (tự động gắn tin tức liên quan để lý giải nguyên nhân) và **AI News Intelligence** (`BULLISH / BEARISH / NEUTRAL`, điểm tác động 1–5, Chỉ số Tâm lý Thị trường 0–100).
+3. **Dự báo Giá AI Đa biến (`/prediction` — Gold & Coffee AI Prediction)**:
    - Module `apps/web/lib/prediction/` hỗ trợ dự báo **7 / 14 / 30 ngày** cho các mã **Vàng** (SJC, DOJI, PNJ, BTMC, XAU/USD) và **Cà phê** (`COFFEE_VN_AVG`, `COFFEE_DAK_LAK`, `COFFEE_ROBUSTA_LONDON`, `COFFEE_ARABICA_NY`, ...).
-   - Thuật toán **Damped Holt's Linear Trend** (`phi = 0.88`) kèm **khoảng dự báo 95%**, kiểm định sai số bằng **Walk-Forward Expanding-Window Backtest** (`MAE`, `RMSE`, `MAPE`), tự động đánh dấu `DEMO MODE` khi DB chưa có chuỗi lịch sử thực cho `XAU_USD` và đi kèm phần AI giải thích xu hướng.
-4. **Danh mục Đầu tư & Quy đổi Đơn vị Thông minh (`/portfolio`)**:
+   - Tự động **Auto-Tuning tham số (`α, β, φ`)** theo Walk-Forward RMSE cho từng mã, kết hợp **Multivariate Adjustment** (tương quan XAU/USD, ICE Robusta, chỉ báo kỹ thuật RSI/SMA, Tâm lý tin tức AI), hiển thị **Explainable AI Feature Importance (%)**, **khoảng dự báo 95%**, kiểm định **Walk-Forward (`MAE/RMSE/MAPE`)** và **Prediction Audit Log (`PredictionLog`)** chấm điểm thực tế theo thời gian.
+4. **Danh mục Đầu tư, Quét Chứng từ AI Vision & Quy đổi Đơn vị (`/portfolio`)**:
    - Ghi nhận tài sản Vàng (`TAEL`) và Cà phê (`KG | TON | LB`), tự động định giá theo thị trường mới nhất, tính tổng giá vốn, lãi/lỗ (**P&L**) quy đổi về **VNĐ** và tích hợp công cụ quy đổi đơn vị tài sản.
+   - Tích hợp **Multimodal Receipt & Weigh-Ticket OCR (`POST /api/portfolio/scan-receipt`)** qua **Gemini Vision** (kèm mẫu thử & parser tiếng Việt): quét ảnh hóa đơn mua vàng hoặc phiếu cân cà phê để tự động điền vào danh mục.
 5. **Cảnh báo Giá Thông minh (`/alerts` — Multi-Channel Smart Alerts)**:
    - Hỗ trợ 4 điều kiện cho cả Vàng & Cà phê: `ABOVE`, `BELOW`, `PERCENT_UP`, `PERCENT_DOWN`, giới hạn tối đa 20 quy tắc/tài khoản, cooldown 120 phút chống spam và tự cập nhật `baselinePrice`.
    - Gửi đồng thời **Thông báo In-App** (`Notification` + `NotificationBell` tích hợp **Browser Notification**), **Email SMTP / Simulator**, **Telegram Bot API** (`EMAIL | TELEGRAM | BOTH`) và **Bản tin thị trường hàng ngày (08:30 & 17:00)**.
@@ -52,7 +53,7 @@
 | **Trợ lý AI** | `POST /api/chat`, `GET\|DELETE /api/chat/history` | Công khai / User | Agentic Copilot đa tài sản (Gemini Function Calling 5 công cụ + SSE Streaming + biểu đồ JSON + thẻ tạo cảnh báo 1 chạm + đồng bộ lịch sử DB) |
 | **Sức khỏe** | `GET /api/health` | Công khai | Kiểm tra trạng thái DB, độ trễ và số client SSE đang kết nối |
 | **Auth** | `POST /api/auth/{register,login,logout,forgot-password,reset-password}`, `GET /api/auth/{me,providers,google,google/callback,reset-password}`, `PATCH /api/auth/profile` | Cookie JWT / OIDC | Tài khoản Local & Google OAuth PKCE, đặt lại mật khẩu, cài đặt Telegram & Daily Digest |
-| **Danh mục** | `GET`, `POST`, `PATCH`, `DELETE /api/portfolio` | User | Quản lý nắm giữ Vàng & Cà phê, tính giá vốn và P&L quy đổi VNĐ |
+| **Danh mục & OCR** | `GET`, `POST`, `PATCH`, `DELETE /api/portfolio`, `POST /api/portfolio/scan-receipt` | User / Public | Quản lý nắm giữ Vàng & Cà phê, tính giá vốn/P&L VNĐ và quét ảnh hóa đơn vàng / phiếu cân cà phê bằng AI Vision |
 | **Smart Alerts** | `GET`, `POST`, `PATCH`, `DELETE /api/alerts` | User | Quản lý cảnh báo Vàng & Cà phê (`ABOVE/BELOW/PERCENT_UP/PERCENT_DOWN`, `EMAIL/TELEGRAM/BOTH`, tối đa 20) |
 | **In-App & Telegram** | `GET`, `PATCH /api/notifications`, `GET\|POST /api/notifications/telegram/{test,connect,webhook,webhook/setup}` | User / Bot / Admin | Thông báo chưa đọc, Browser Notification, kết nối 1 chạm Telegram (`/start`, `/ask`, `/chatid`, `/price`, `/help`) & cài đặt Webhook |
 | **Quét cảnh báo** | `POST /api/alerts/check` | `ADMIN` hoặc `CRON_SECRET` | Quét toàn bộ cảnh báo, tạo In-App Notification, gửi Email và Telegram |

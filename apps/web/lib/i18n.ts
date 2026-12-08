@@ -425,6 +425,8 @@ export interface Translations {
     alertConfirmedBadge: string;
     alertViewAllLink: string;
     alertLoginHint: string;
+    scanImageTitle: string;
+    scanningImageStatus: string;
   };
   analytics: {
     badge: string;
@@ -807,6 +809,11 @@ export interface Translations {
     noteLabel: string;
     notePlaceholder: string;
     addBtn: string;
+    scanBtn: string;
+    scanningBtn: string;
+    scanDemoGold: string;
+    scanDemoCoffee: string;
+    scanSuccessPrefix: string;
     listTitle: string;
     filterAll: string;
     emptyTitle: string;
@@ -1306,6 +1313,8 @@ export const viTranslations: Translations = {
     alertConfirmedBadge: 'Đã kích hoạt cảnh báo thành công',
     alertViewAllLink: 'Quản lý tại /alerts',
     alertLoginHint: 'Vui lòng đăng nhập tài khoản GoldPulse để kích hoạt cảnh báo này.',
+    scanImageTitle: 'Quét ảnh hóa đơn vàng hoặc phiếu cân cà phê bằng AI Vision',
+    scanningImageStatus: 'Đang đọc thông tin hóa đơn / phiếu cân bằng AI Vision...',
   },
   analytics: {
     badge: 'Advanced Gold Market Analytics',
@@ -1707,6 +1716,11 @@ export const viTranslations: Translations = {
     noteLabel: 'Ghi chú (tùy chọn)',
     notePlaceholder: 'VD: Lô mua đầu tháng, đại lý Đắk Lắk...',
     addBtn: 'Thêm vào danh mục',
+    scanBtn: 'Quét hóa đơn / phiếu cân (AI Vision)',
+    scanningBtn: 'Đang quét AI...',
+    scanDemoGold: 'Mẫu hóa đơn SJC',
+    scanDemoCoffee: 'Mẫu phiếu cân Đắk Lắk',
+    scanSuccessPrefix: 'AI đã điền tự động từ chứng từ',
     listTitle: 'Danh sách lô tài sản nắm giữ',
     filterAll: 'Tất cả',
     emptyTitle: 'Chưa có lô tài sản nào trong danh mục',
@@ -2206,6 +2220,8 @@ export const enTranslations: Translations = {
     alertConfirmedBadge: 'Price alert activated',
     alertViewAllLink: 'Manage in /alerts',
     alertLoginHint: 'Please sign in to your GoldPulse account to activate this alert.',
+    scanImageTitle: 'Scan gold receipt or coffee weigh-ticket with AI Vision',
+    scanningImageStatus: 'Scanning receipt / weigh-ticket with AI Vision...',
   },
   analytics: {
     badge: 'Advanced Gold Market Analytics',
@@ -2607,6 +2623,11 @@ export const enTranslations: Translations = {
     noteLabel: 'Note (optional)',
     notePlaceholder: 'e.g. Monthly gold bar lot, Dak Lak harvest batch...',
     addBtn: 'Add to portfolio',
+    scanBtn: 'Scan Receipt / Weigh-Ticket (AI Vision)',
+    scanningBtn: 'Scanning...',
+    scanDemoGold: 'Sample Gold Receipt',
+    scanDemoCoffee: 'Sample Coffee Ticket',
+    scanSuccessPrefix: 'Auto-filled by AI OCR',
     listTitle: 'Portfolio holdings list',
     filterAll: 'All',
     emptyTitle: 'No holdings in your portfolio yet',

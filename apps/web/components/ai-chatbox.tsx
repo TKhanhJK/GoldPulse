@@ -14,6 +14,7 @@ import {
   ChatResponsePayload,
   ChatStreamEvent,
   ChatToolCallTrace,
+  ScanReceiptResponse,
 } from '@goldpulse/types';
 import {
   Send,
@@ -39,6 +40,7 @@ import {
   Cloud,
   ChevronDown,
   ChevronUp,
+  ImagePlus,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -585,6 +587,7 @@ export function AiChatbox({
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const receiptFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (defaultScope) {
@@ -856,6 +859,79 @@ export function AiChatbox({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void sendMessage(inputValue);
+    }
+  };
+
+  const handleReceiptImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || isSending) return;
+
+    setErrorMessage(null);
+    const userMsg: ChatMessageItem = {
+      id: createMessageId(),
+      role: 'user',
+      content: `📷 [Quét chứng từ] ${file.name}`,
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), userMsg]);
+    setIsSending(true);
+    setStreamingStatus(t.chatbox.scanningImageStatus);
+    setStreamingReply('');
+    setLiveToolCalls([]);
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/portfolio/scan-receipt', {
+        method: 'POST',
+        body: fd,
+      });
+      const json = (await res.json()) as ScanReceiptResponse;
+      if (!res.ok || !json.success || !json.draft) {
+        setErrorMessage(json.error || t.chatbox.errNoReply);
+        return;
+      }
+
+      const d = json.draft;
+      const replyLines = [
+        `**Kết quả quét chứng từ AI Vision (${d.confidence}%):**`,
+        `• Tài sản: **${d.symbol}** (${d.assetType})`,
+        `• Khối lượng: **${d.quantity} ${d.inputUnit}**`,
+        `• Đơn giá ghi nhận: **${d.avgBuyPrice.toLocaleString('vi-VN')}** ${d.assetType === 'COFFEE' ? 'VNĐ/kg' : 'triệu VNĐ/lượng'}`,
+        `• Ngày giao dịch: **${d.boughtAt}**`,
+        `• Bạn có thể mở trang **/portfolio** để kiểm tra và lưu lô tài sản này.`,
+      ].join('\n');
+
+      const assistantMsg: ChatMessageItem = {
+        id: createMessageId(),
+        role: 'assistant',
+        content: replyLines,
+        createdAt: new Date().toISOString(),
+        mode: 'gemini',
+        model: d.provider,
+        metrics: [
+          {
+            label: `${d.symbol} (${d.inputUnit})`,
+            value: String(d.quantity),
+            subtext: `Giá: ${d.avgBuyPrice.toLocaleString('vi-VN')}`,
+          },
+          {
+            label: 'Độ tin cậy OCR',
+            value: `${d.confidence}%`,
+            subtext: d.boughtAt,
+          },
+        ],
+        dataSources: ['Gemini Vision Receipt OCR'],
+      };
+      setMessages((prev) => [...prev.slice(-(MAX_STORED_MESSAGES - 1)), assistantMsg]);
+    } catch {
+      setErrorMessage(t.chatbox.errConnection);
+    } finally {
+      setIsSending(false);
+      setStreamingStatus(null);
+      setStreamingReply('');
+      setLiveToolCalls([]);
     }
   };
 
@@ -1318,6 +1394,23 @@ export function AiChatbox({
             className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-3 pt-2.5 pb-2 shrink-0"
           >
             <div className="flex items-end gap-2">
+              <input
+                ref={receiptFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handleReceiptImageUpload(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={isSending}
+                onClick={() => receiptFileInputRef.current?.click()}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-purple-900/30 text-slate-600 dark:text-slate-300 hover:text-purple-700 dark:hover:text-purple-300 transition-colors disabled:opacity-40 shrink-0"
+                title={t.chatbox.scanImageTitle}
+                aria-label={t.chatbox.scanImageTitle}
+              >
+                <ImagePlus className="w-4 h-4" />
+              </button>
               <textarea
                 ref={inputRef}
                 rows={1}

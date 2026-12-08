@@ -15,6 +15,8 @@ import type {
   GoldPriceItem,
   GoldWeightInputUnit,
   PortfolioSummary,
+  ScannedReceiptDraft,
+  ScanReceiptResponse,
   UserSession,
 } from '@goldpulse/types';
 import {
@@ -52,6 +54,8 @@ import {
   AlertCircle,
   CheckCircle2,
   PieChart as PieChartIcon,
+  Camera,
+  Sparkles,
 } from 'lucide-react';
 
 const GUEST_PORTFOLIO_KEY = 'goldpulse_guest_portfolio_v1';
@@ -128,6 +132,9 @@ export function PortfolioDashboard({
     new Date().toISOString().slice(0, 10)
   );
   const [formNote, setFormNote] = useState<string>('');
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [scanPreview, setScanPreview] = useState<ScannedReceiptDraft | null>(null);
+  const receiptInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setGuestHoldings(loadGuestHoldings());
@@ -191,6 +198,69 @@ export function PortfolioDashboard({
         else setFormCoffeeUnit('KG');
       }
     }
+  };
+
+  const applyScannedDraft = (draft: ScannedReceiptDraft) => {
+    setFormAsset(draft.assetType);
+    setFormSymbol(draft.symbol);
+    setFormQty(String(draft.quantity));
+    if (draft.assetType === 'GOLD') {
+      setFormGoldUnit(draft.inputUnit as GoldWeightInputUnit);
+    } else {
+      setFormCoffeeUnit(draft.inputUnit as CoffeeWeightInputUnit);
+    }
+    setFormAvgBuyPrice(String(draft.avgBuyPrice));
+    setFormBoughtAt(draft.boughtAt);
+    setFormNote(draft.note);
+    setScanPreview(draft);
+    setSuccessMsg(
+      `${t.portfolio.scanSuccessPrefix} (${draft.confidence}% · ${draft.provider}): ${draft.symbol}`
+    );
+  };
+
+  const handleScanReceiptRequest = async (payload: {
+    file?: File;
+    hintText?: string;
+  }) => {
+    setScanningReceipt(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      let res: Response;
+      if (payload.file) {
+        const fd = new FormData();
+        fd.append('file', payload.file);
+        if (payload.hintText) fd.append('hintText', payload.hintText);
+        res = await fetch('/api/portfolio/scan-receipt', {
+          method: 'POST',
+          body: fd,
+        });
+      } else {
+        res = await fetch('/api/portfolio/scan-receipt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hintText: payload.hintText }),
+        });
+      }
+
+      const json = (await res.json()) as ScanReceiptResponse;
+      if (!res.ok || !json.success || !json.draft) {
+        setError(json.error || 'Không thể đọc thông tin chứng từ');
+        return;
+      }
+      applyScannedDraft(json.draft);
+    } catch {
+      setError('Lỗi kết nối khi quét chứng từ AI');
+    } finally {
+      setScanningReceipt(false);
+    }
+  };
+
+  const handleReceiptFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    void handleScanReceiptRequest({ file });
   };
 
   const guestSummary = useMemo(
@@ -600,6 +670,65 @@ export function PortfolioDashboard({
                       <span>{t.coffee.marketSwitchCoffee}</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Multimodal AI Receipt / Weigh-Ticket OCR Bar */}
+                <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <input
+                    ref={receiptInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleReceiptFileChange}
+                    className="hidden"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={scanningReceipt}
+                      onClick={() => receiptInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold transition-colors disabled:opacity-50"
+                    >
+                      {scanningReceipt ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Camera className="w-3.5 h-3.5" />
+                      )}
+                      <span>{scanningReceipt ? t.portfolio.scanningBtn : t.portfolio.scanBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scanningReceipt}
+                      onClick={() =>
+                        void handleScanReceiptRequest({
+                          hintText:
+                            'Hóa đơn SJC TP.HCM - Vàng miếng SJC 1L - Số lượng: 2 lượng - Đơn giá: 88.500.000 đ/lượng - Ngày 05/12/2026',
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-500/30 text-purple-800 dark:text-purple-300 font-semibold hover:bg-purple-100/60 dark:hover:bg-purple-900/40"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>{t.portfolio.scanDemoGold}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scanningReceipt}
+                      onClick={() =>
+                        void handleScanReceiptRequest({
+                          hintText:
+                            'Phiếu cân Đắk Lắk - Cà phê nhân xô - Khối lượng: 1.5 tấn - Đơn giá: 124.500 đ/kg - Ngày 06/12/2026',
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-900/30"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>{t.portfolio.scanDemoCoffee}</span>
+                    </button>
+                  </div>
+                  {scanPreview && (
+                    <span className="text-[11px] font-mono text-purple-800 dark:text-purple-300">
+                      OCR {scanPreview.confidence}% · {scanPreview.provider}
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
