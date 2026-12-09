@@ -171,5 +171,12 @@ export async function executeCoffeeCrawlerCron(
     }
   }
 
+  try {
+    const { evaluateCrawlerHealthAndAlert } = await import('./crawler-health-alert');
+    await evaluateCrawlerHealthAndAlert();
+  } catch (healthErr) {
+    console.error('[CRON COFFEE HEALTH ALERT ERROR]', healthErr);
+  }
+
   return crawlResult;
 }

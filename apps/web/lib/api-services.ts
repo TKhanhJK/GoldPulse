@@ -392,6 +392,13 @@ export async function executeCrawlerCron(
     }
   }
 
+  try {
+    const { evaluateCrawlerHealthAndAlert } = await import('./crawler-health-alert');
+    await evaluateCrawlerHealthAndAlert();
+  } catch (healthErr) {
+    console.error('[CRON CRAWLER HEALTH ALERT ERROR]', healthErr);
+  }
+
   return crawlResult;
 }
 
@@ -405,6 +412,15 @@ export async function executeNewsCrawlerCron(
   verifyCronAuthHeader(authHeader);
 
   const newsCrawler = newsCrawlerInstance || new NewsCrawlerService();
-  return await newsCrawler.crawlAllNews();
+  const result = await newsCrawler.crawlAllNews();
+
+  try {
+    const { evaluateCrawlerHealthAndAlert } = await import('./crawler-health-alert');
+    await evaluateCrawlerHealthAndAlert({ sources: ['NEWS'] });
+  } catch (healthErr) {
+    console.error('[CRON NEWS HEALTH ALERT ERROR]', healthErr);
+  }
+
+  return result;
 }
 

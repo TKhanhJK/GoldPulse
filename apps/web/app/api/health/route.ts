@@ -1,15 +1,17 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@goldpulse/database';
 import { getActiveSubscriberCount } from '@/lib/realtime-service';
+import { getCrawlerHealthSummary } from '@/lib/crawler-health-alert';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const startedAt = Date.now();
   try {
-    const [priceCount, newsCount] = await Promise.all([
+    const [priceCount, newsCount, crawlerHealth] = await Promise.all([
       prisma.goldPrice.count(),
       prisma.news.count(),
+      getCrawlerHealthSummary(),
     ]);
 
     return NextResponse.json(
@@ -23,6 +25,7 @@ export async function GET() {
           goldPrices: priceCount,
           news: newsCount,
         },
+        crawlerHealth,
         timestamp: new Date().toISOString(),
       },
       {
