@@ -1,9 +1,9 @@
-# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v3.0 — FINTECH INTELLIGENCE)
+# TÀI LIỆU PHƯƠNG ÁN KỸ THUẬT: GOLDPULSE PLATFORM (v4.0 — DUAL-ASSET FINTECH INTELLIGENCE)
 
-> **Dự án**: GoldPulse – Fintech Intelligence (Nền tảng Phân tích, Dự báo AI & Cảnh báo Giá vàng Việt Nam)  
-> **Phiên bản**: 3.0 (Fintech Intelligence)  
-> **Ngày cập nhật**: 2026-12-01  
-> **Trạng thái**: Đã nghiệm thu & Đạt 100% kiểm thử tự động (129/129 tests passed across 3 workspaces)
+> **Dự án**: GoldPulse – Fintech Intelligence (Nền tảng Phân tích, Dự báo AI & Cảnh báo Giá Vàng & Cà phê Việt Nam)  
+> **Phiên bản**: 4.0 (Dual-Asset + PWA Web Push + Observability & OHLC Retention)  
+> **Ngày cập nhật**: 2026-12-09  
+> **Trạng thái**: Đã nghiệm thu — 13 Prisma Models (đồng bộ SQLite/PostgreSQL), 0 lỗi TypeScript/ESLint, 280+ Vitest tests & Playwright E2E passed
 
 ---
 
@@ -95,9 +95,14 @@ GoldPulse/
 
 ---
 
-## 2. Thiết kế Cơ sở Dữ liệu Toàn diện (Prisma Schema v2.0)
+## 2. Thiết kế Cơ sở Dữ liệu Toàn diện (Prisma Schema v4.0 — 13 Models)
 
-Cơ sở dữ liệu quản lý 6 thực thể có quan hệ chặt chẽ, tối ưu hóa chỉ mục (Indexes) phục vụ truy vấn tốc độ cao cho dữ liệu chuỗi thời gian (Time-series) và kiểm toán (Audit Logging).
+Cơ sở dữ liệu hiện quản lý **13 thực thể** (được kiểm tra đồng bộ tự động 100% giữa `schema.prisma` SQLite và `schema.postgresql.prisma` PostgreSQL qua `packages/database/tests/schema-sync.test.ts`):
+- **Nhóm Thị trường & Lưu trữ dài hạn**: `GoldPrice`, `CoffeePrice`, `DailyPriceRollup` (OHLC theo ngày cho dữ liệu > 90 ngày), `News` (kèm AI sentiment/impactScore), `CrawlLog`.
+- **Nhóm Người dùng & Bảo mật**: `User` (Local + Google OAuth + Telegram + Daily Digest), `PasswordResetToken`, `PushSubscription` (PWA Web Push VAPID theo thiết bị).
+- **Nhóm Cảnh báo, Danh mục & AI**: `PriceAlert`, `AlertLog`, `Notification`, `PortfolioHolding`, `ChatMessage`, `PredictionLog`.
+
+Dưới đây là cấu trúc cốt lõi của các thực thể nền tảng (chi tiết đầy đủ 13 models xem tại `packages/database/prisma/schema.prisma`):
 
 ### 2.1. Cấu trúc 6 Thực thể Dữ liệu
 
@@ -500,7 +505,7 @@ Trước khi chọn nền tảng deploy, cần nắm 5 đặc điểm runtime th
 
 ### 10.3. Cấu hình Serverless, Cron Jobs (`vercel.json`) & Lưu ý Vercel
 
-Cấu hình `vercel.json` hiện tại định nghĩa **5 Cron Jobs** (giờ UTC; múi giờ Việt Nam là UTC+7):
+Cấu hình `vercel.json` hiện tại định nghĩa **6 Cron Jobs** (giờ UTC; múi giờ Việt Nam là UTC+7):
 
 ```json
 {
@@ -524,15 +529,20 @@ Cấu hình `vercel.json` hiện tại định nghĩa **5 Cron Jobs** (giờ UTC
     {
       "path": "/api/cron/daily-digest?session=EVENING",
       "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/retention",
+      "schedule": "0 2 * * *"
     }
   ]
 }
 ```
 
-- `/api/cron/crawl` (`0 * * * *`): Cào giá vàng (SJC, DOJI, PNJ, BTMC), quét cảnh báo `GOLD` và phát tán cập nhật SSE.
-- `/api/cron/crawl-coffee` (`15 * * * *`): Cào giá cà phê nội địa & sàn quốc tế, quét cảnh báo `COFFEE`.
+- `/api/cron/crawl` (`0 * * * *`): Cào giá vàng (SJC, DOJI, PNJ, BTMC), quét cảnh báo `GOLD`, phát tán SSE và kiểm tra cảnh báo lỗi crawler liên tiếp (`crawler-health-alert.ts`).
+- `/api/cron/crawl-coffee` (`15 * * * *`): Cào giá cà phê nội địa & sàn quốc tế, quét cảnh báo `COFFEE` và kiểm tra sức khỏe crawler.
 - `/api/cron/crawl-news` (`0 */2 * * *`): Cào tin tức chính sách Vàng & Cà phê kèm khử trùng lặp URL.
 - `/api/cron/daily-digest?session=MORNING` (`30 1 * * *` UTC = 08:30 giờ VN) & `EVENING` (`0 10 * * *` UTC = 17:00 giờ VN): Gửi bản tin thị trường qua Email/Telegram.
+- `/api/cron/retention` (`0 2 * * *` UTC = 09:00 giờ VN): Tổng hợp OHLC theo ngày vào `DailyPriceRollup` cho dữ liệu > 90 ngày và nén các bản ghi intraday dư thừa.
 
 **4 lưu ý bắt buộc khi triển khai lên Vercel:**
 1. **Lịch Cron trên Vercel Hobby:** Gói miễn phí (Hobby) giới hạn số lượng và tần suất cron (không cho phép chạy hàng giờ như cấu hình trên). Nếu dùng Vercel Hobby, cần lược bỏ cron dày đặc trong `vercel.json` và dùng **GitHub Actions (`schedule`)** hoặc **cron-job.org** gọi HTTP `GET`/`POST` tới các endpoint `/api/cron/*` kèm header `Authorization: Bearer <CRON_SECRET>`.
@@ -586,6 +596,7 @@ Trên VPS, cấu hình `crontab` gọi trực tiếp vào `http://127.0.0.1:3000
 | **Google OAuth** | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Tùy chọn | Authorized redirect URI: `https://<domain>/api/auth/google/callback` |
 | **Email SMTP** | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Tùy chọn | Để trống sẽ chạy Fintech Email Simulator |
 | **Telegram Bot** | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | Tùy chọn | Để trống sẽ chạy Telegram Simulator |
+| **PWA Web Push** | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Tùy chọn | Tạo bằng `npx web-push generate-vapid-keys`; để trống sẽ chạy Web Push Simulator |
 | **AI Chat (Gemini)** | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_BALANCED_MODEL`, `GEMINI_FALLBACK_MODELS` | Tùy chọn | Mặc định chuỗi `gemini-2.5-pro` → `gemini-2.5-flash` → `gemini-2.0-flash`; thiếu key tự động chạy phân tích nội bộ |
 | **Redis & SSE** | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `SSE_MAX_LIFETIME_MS` | Khuyến nghị (Serverless) | Đồng bộ rate limit & cache đa instance; `SSE_MAX_LIFETIME_MS` mặc định `55000` |
 | **ML mở rộng** | `AI_PREDICTION_SERVICE_URL` | Dự phòng | Biến tùy chọn dự phòng cho Python ML microservice ngoài |
@@ -593,5 +604,5 @@ Trên VPS, cấu hình `crontab` gọi trực tiếp vào `http://127.0.0.1:3000
 ### 10.6. Checklist Go-Live & Giám sát Vận hành
 
 1. **Xác minh HTTPS & Cookies:** Đảm bảo Reverse Proxy/CDN kết thúc SSL chuẩn và truyền `X-Forwarded-Proto: https` / `X-Forwarded-Host` để đăng nhập JWT và Google OAuth PKCE hoạt động bình thường.
-2. **Kiểm tra Health Check:** Gắn endpoint `GET /api/health` (`apps/web/app/api/health/route.ts`) vào hệ thống giám sát uptime hoặc container healthcheck (trả HTTP `200`, `status: 'ok'`, `database: 'up'`, `latencyMs`, `activeSseSubscribers`).
+2. **Kiểm tra Health Check:** Gắn endpoint `GET /api/health` (`apps/web/app/api/health/route.ts`) vào hệ thống giám sát uptime hoặc container healthcheck (trả HTTP `200`, `status: 'ok'`, `database: 'up'`, `latencyMs`, `activeSseSubscribers`, `crawlerHealth`).
 3. **Chạy thử Crawler & Cron sau deploy:** Gọi kiểm tra `/api/cron/crawl`, `/api/cron/crawl-coffee`, `/api/cron/crawl-news` bằng `CRON_SECRET` và kiểm tra nhật ký trong `/admin` (`CrawlLog`) để chắc chắn IP máy chủ không bị các trang nguồn Việt Nam chặn.

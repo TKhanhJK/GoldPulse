@@ -14,7 +14,7 @@ describe('Deployment Documentation & Configuration Consistency Tests', () => {
     };
 
     expect(Array.isArray(vercelConfig.crons)).toBe(true);
-    expect(vercelConfig.crons?.length).toBe(5);
+    expect(vercelConfig.crons?.length).toBe(6);
 
     for (const cron of vercelConfig.crons ?? []) {
       const cleanPath = cron.path.split('?')[0].replace(/^\/api\//, '');
