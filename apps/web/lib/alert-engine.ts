@@ -311,6 +311,19 @@ export async function checkAndTriggerPriceAlerts(
             }),
           ]);
 
+          // Best-effort gửi thông báo đẩy Web Push (PWA) tới các thiết bị đã đăng ký của user
+          try {
+            const { sendWebPushToUser } = await import('./web-push-service');
+            await sendWebPushToUser(alert.user.id, {
+              title: notifTitle,
+              body: `${triggerDescription}${deliverySuffix}`,
+              url: '/alerts',
+              tag: `goldpulse-alert-${alert.id}`,
+            });
+          } catch (pushErr) {
+            console.error('[ALERT WEB PUSH ERROR]', pushErr);
+          }
+
           triggeredAlertIds.push(alert.id);
         } else {
           // Kênh gửi thất bại: ghi log FAILED và vẫn lưu In-App Notification để user không bỏ lỡ biến động,

@@ -18,6 +18,7 @@ export function buildContentSecurityPolicy(isProduction = process.env.NODE_ENV =
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https:",
     "connect-src 'self' https:",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

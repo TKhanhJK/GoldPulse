@@ -20,6 +20,7 @@ import {
   showBrowserNotification,
 } from '@/lib/browser-notifications';
 import { SiteNavbar } from './site-navbar';
+import { PwaPushManager } from './pwa-push-manager';
 import { usePreferences } from './preferences-provider';
 import {
   getPriceUnitForSymbol,
@@ -1013,6 +1014,7 @@ export function SmartAlertsPage({
                 </div>
               </div>
             </section>
+            <PwaPushManager authenticated={Boolean(user)} />
           </>
         )}
       </main>
