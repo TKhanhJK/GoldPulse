@@ -6,7 +6,7 @@ import { PreferencesProvider } from '@/components/preferences-provider';
 import { SiteFooter } from '@/components/site-footer';
 import { AppBootPreloader } from '@/components/app-boot-preloader';
 import { RouteProgressBar } from '@/components/route-progress-bar';
-import { getInitPreferencesScript } from '@/lib/preferences';
+import { getHydrationSanitizerScript, getInitPreferencesScript } from '@/lib/preferences';
 
 const inter = Inter({
   subsets: ['latin', 'vietnamese'],
@@ -96,11 +96,15 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: getInitPreferencesScript() }} />
+        <script dangerouslySetInnerHTML={{ __html: getHydrationSanitizerScript() }} />
         <noscript>
           <style>{'#gp-boot-splash{display:none!important}'}</style>
         </noscript>
       </head>
-      <body className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-amber-100 selection:text-amber-900 dark:selection:bg-amber-500/30 dark:selection:text-amber-200 transition-colors">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-amber-100 selection:text-amber-900 dark:selection:bg-amber-500/30 dark:selection:text-amber-200 transition-colors"
+      >
         <PreferencesProvider>
           {/* Màn hình khởi động có thương hiệu + Preload nền toàn hệ thống (1 lần / phiên) */}
           <AppBootPreloader />
