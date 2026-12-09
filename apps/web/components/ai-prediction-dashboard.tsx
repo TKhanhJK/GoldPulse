@@ -15,6 +15,7 @@ import {
 } from 'recharts';
 import { AiPredictionResponse, PredictionHorizonDays } from '@goldpulse/types';
 import { SiteNavbar } from './site-navbar';
+import { AiAccuracyScorecard } from './ai-accuracy-scorecard';
 import { usePreferences } from './preferences-provider';
 import {
   fetchWithCache,
@@ -688,6 +689,9 @@ export function AiPredictionDashboard({ initialPrediction }: AiPredictionDashboa
             </div>
           </section>
         )}
+
+        {/* AI Prediction Accuracy Scorecard & Leaderboard */}
+        <AiAccuracyScorecard activeSymbol={symbol} />
 
         {/* Real-World Prediction Audit Log */}
         {data.auditSummary && (

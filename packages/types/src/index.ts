@@ -847,5 +847,75 @@ export interface ScanReceiptResponse {
   error?: string;
 }
 
+// 18. AI Prediction Accuracy Scorecard & Leaderboard DTOs
+export type PredictionTrustGrade = 'A' | 'B' | 'C' | 'PENDING';
+
+export interface ScorecardOverallStats {
+  totalLogged: number;
+  evaluatedCount: number;
+  pendingCount: number;
+  directionalAccuracy: number | null; // %
+  avgApe: number | null; // %
+  avgMae: number | null;
+  bandHitRate: number | null; // % giá thực tế nằm trong [lowerBound, upperBound]
+  trustGrade: PredictionTrustGrade;
+}
+
+export interface SymbolScorecardRow {
+  symbol: string;
+  assetType: AssetType;
+  totalLogged: number;
+  evaluatedCount: number;
+  directionalAccuracy: number | null;
+  avgApe: number | null;
+  avgMae: number | null;
+  bandHitRate: number | null;
+  trustGrade: PredictionTrustGrade;
+  lastEvaluatedAt: string | null;
+}
+
+export interface HorizonAccuracyStat {
+  horizonDays: PredictionHorizonDays;
+  totalLogged: number;
+  evaluatedCount: number;
+  directionalAccuracy: number | null;
+  avgApe: number | null;
+  bandHitRate: number | null;
+}
+
+export interface ScorecardTimelinePoint {
+  id: string;
+  symbol: string;
+  assetType: AssetType;
+  horizonDays: number;
+  snapshotDate: string;
+  targetDate: string;
+  basePrice: number;
+  predictedPrice: number;
+  actualPrice: number;
+  lowerBound: number;
+  upperBound: number;
+  absError: number;
+  ape: number | null;
+  directionCorrect: boolean;
+  withinBand: boolean;
+}
+
+export interface PredictionScorecardResponse {
+  success: boolean;
+  generatedAt: string;
+  filters: {
+    assetType: 'ALL' | AssetType;
+    horizonDays: PredictionHorizonDays | null;
+    symbol: string | null;
+  };
+  overall: ScorecardOverallStats;
+  byHorizon: HorizonAccuracyStat[];
+  leaderboard: SymbolScorecardRow[];
+  timelineSymbol: string | null;
+  timeline: ScorecardTimelinePoint[];
+}
+
+
 
 

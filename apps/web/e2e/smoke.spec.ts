@@ -17,6 +17,12 @@ test.describe('GoldPulse E2E Browser Smoke Suite', () => {
     expect(json.status).toBe('ok');
     expect(json.database).toBe('up');
     expect(json.crawlerHealth).toBeDefined();
+
+    const scorecardRes = await request.get('/api/prediction/scorecard?assetType=ALL');
+    expect(scorecardRes.status()).toBe(200);
+    const scorecardJson = await scorecardRes.json();
+    expect(scorecardJson.success).toBe(true);
+    expect(Array.isArray(scorecardJson.byHorizon)).toBe(true);
   });
 
   test('tất cả 6 trang cốt lõi tải thành công (HTTP 200) với 0 lỗi console/hydration và 0 pageerror', async ({
