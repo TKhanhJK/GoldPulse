@@ -88,6 +88,7 @@ model User {
   holdings            PortfolioHolding[]
   passwordResetTokens PasswordResetToken[]
   chatMessages        ChatMessage[]
+  pushSubscriptions   PushSubscription[]
 }
 
 // 5. Cấu hình Cảnh báo Giá (Price Alert Rules — Vàng & Cà phê)
@@ -216,4 +217,42 @@ model PredictionLog {
   @@unique([symbol, horizonDays, snapshotDate])
   @@index([symbol, horizonDays, createdAt])
   @@index([targetDate, evaluatedAt])
+}
+
+// 12. Tổng hợp OHLC theo ngày cho dữ liệu chuỗi thời gian dài hạn (Time-Series Rollup)
+model DailyPriceRollup {
+  id          String   @id @default(uuid())
+  symbol      String
+  assetType   String   @default("GOLD") // GOLD | COFFEE
+  dateKey     String   // YYYY-MM-DD (UTC)
+  openBuy     Float
+  highBuy     Float
+  lowBuy      Float
+  closeBuy    Float
+  openSell    Float
+  highSell    Float
+  lowSell     Float
+  closeSell   Float
+  sampleCount Int      @default(1)
+  unit        String   @default("MILLION_VND_PER_TAEL")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([symbol, dateKey])
+  @@index([assetType, symbol, dateKey])
+}
+
+// 13. Đăng ký Thông báo Đẩy Trình duyệt (PWA Web Push Subscriptions)
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

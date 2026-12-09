@@ -160,7 +160,8 @@ describe('User Authentication & Security Layer', () => {
 
       const refreshed = await prisma.user.findUnique({ where: { id: created.id } });
       expect(refreshed?.name).toBe('Tên Mới Đã Đổi');
-      expect(await verifyPassword('NewPassword456!', refreshed!.passwordHash)).toBe(true);
+      expect(refreshed?.passwordHash).toBeTruthy();
+      expect(await verifyPassword('NewPassword456!', refreshed!.passwordHash!)).toBe(true);
     } finally {
       await prisma.user.delete({ where: { id: created.id } });
     }

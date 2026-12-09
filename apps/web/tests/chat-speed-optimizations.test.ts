@@ -85,6 +85,8 @@ function createFullMockContext(): ChatMarketContext {
         coffeeType: 'ROBUSTA',
         price: 125000,
         unit: 'VND_PER_KG',
+        currency: 'VND',
+        source: 'GIACAPHE',
         delta: 1000,
         deltaPercent: 0.8,
         updatedAt: new Date().toISOString(),

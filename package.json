@@ -13,6 +13,7 @@
     "test:prepare": "node scripts/prepare-test-db.mjs",
     "test": "npm run test:prepare && npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "db:generate": "npm run generate --workspace=packages/database",
     "db:push": "npm run db:push --workspace=packages/database",
     "db:seed": "npm run seed --workspace=packages/database",
