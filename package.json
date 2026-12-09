@@ -12,6 +12,7 @@
     "build": "npm run build --workspaces --if-present",
     "test:prepare": "node scripts/prepare-test-db.mjs",
     "test": "npm run test:prepare && npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e --workspace=apps/web",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "db:generate": "npm run generate --workspace=packages/database",

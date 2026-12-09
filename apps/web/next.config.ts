@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   output: process.env.DOCKER_BUILD === '1' ? 'standalone' : undefined,
   outputFileTracingRoot: path.join(__dirname, '../../'),
   transpilePackages: ['@goldpulse/database', '@goldpulse/crawler', '@goldpulse/types'],
+  serverExternalPackages: ['web-push'],
   experimental: {
     optimizePackageImports: ['lucide-react', 'recharts'],
   },
